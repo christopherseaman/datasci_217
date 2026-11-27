@@ -19,7 +19,7 @@ All checks passed.
 How the files are read:
 
 - Each check is scored on its own, so one mistake costs only that check's points.
-- A mistake that reaches several checks, such as a formula without `age` or `bmi`, a wrong availability rule carried into the models, a split on `visit_time`, skipping the fit-row cut, or RMSE without its square root in Tasks 3.1 and 3.2, costs points once, at the first check that finds it. So do rows saved under each other's labels.
+- A mistake that reaches several checks costs points at the first check that finds it. Later checks name that first check. Examples include using `visit_time` to split, skipping a label cutoff, or reporting MSE for RMSE.
 - When a later check of the same file is wrong in the same rows for a reason the checks do not recognize, it prints `PASS` with a line naming the first check: `Likely the same cause as ...`. Fix the first check and run the checks again; a second mistake in those rows then shows its own message.
 - A missing column, or one saved under another name with the right values, costs only the columns check; values in the other columns are still checked. An empty table or one with no recognizable rows earns no value points.
 - Spacing, line endings, quoting, column order, and row order never cost points, and cells may be separated by commas, semicolons, or tabs.
@@ -58,7 +58,7 @@ Grading totals 100 points and reads these files relative to the assignment root.
 | `output/availability_decisions.csv` | Each `decision` keeps the available features and excludes the rest. | availability: decision values | 2 |
 | `output/split_summary.csv` | Its columns are the four in the Task 2.2 header line. | split summary: columns | 2 |
 | `output/split_summary.csv` | It holds `train`, `fit`, `validation`, and `test`, once each. | split summary: one row per partition | 2 |
-| `output/split_summary.csv` | Each `row_count` counts the part's visits, split on `followup_time`. | split summary: row_count values | 4 |
+| `output/split_summary.csv` | Each `row_count` counts the part's visits after splitting on `followup_time` and applying the fitting and selection cutoffs. | split summary: row_count values | 4 |
 | `output/split_summary.csv` | Each `first_target_time` is the part's earliest `followup_time`. | split summary: first_target_time values | 2 |
 | `output/split_summary.csv` | Each `last_target_time` is the part's latest `followup_time`. | split summary: last_target_time values | 2 |
 | `output/validation_metrics.csv` | Its columns are the four in the Task 3.1 header line. | validation metrics: columns | 2 |

@@ -24,9 +24,9 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 <callout icon="🧭" color="blue_bg">
 	# This Lecture
 	## Covers
-	- **Dated data**: timestamps, panels, trend and seasonality, Python `datetime`, the DatetimeIndex, and calendar slicing.
+	- **Dated data**: timestamps, panels, Python `datetime`, the DatetimeIndex, and calendar slicing.
 	- **Resampling and rolling windows**: time bins, missing readings, per-patient grids, gap runs, and count and time windows.
-	- **Time series visualization**: spacing and profile checks, a smoother over raw readings, and line breaks at gaps.
+	- **Time series visualization**: trend, seasonal cycles, and gaps at different timescales.
 	- **Clocks and honest history**: UTC conversion, clock changes, past-only windows, and availability at prediction time.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 9.2, 11.1 to 11.4, 11.6, and 11.7.
 	## Enables
@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 # Understanding Time Series Data
 
 - **Time series**: one measurement repeated over time, such as an ICU heart rate every minute or a hospital's daily flu admissions.
-- Row order carries meaning: "what was the previous reading?" needs tools that read dates and times.
+- Timestamps put readings in order. The distance between two timestamps tells how much time passed.
 
 ![Tufte, _The Visual Display of Quantitative Information_, p. 74: Connecticut traffic deaths for 1955 and 1956 alone suggest a crackdown worked; the 1951 to 1959 series shows 1955 was the peak year.](media/tufte_vdqi_p74_traffic_deaths.png)
 
@@ -59,43 +59,13 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 | **Regular** | A repeating rule (daily, hourly, monthly) | Daily patient temperature readings |
 | **Irregular** | Variable intervals, recorded when something happens | Clinic visit dates |
 
-_Some time series are as regular as a Swiss watch; others are as unpredictable as a toddler's nap schedule._
+An empty hour on an hourly monitor means a scheduled reading is missing. Two clinic visits can be days apart with no visit expected in between.
 
 ![Regular: an hourly monitor on January 5, 2024, with 14 of 24 readings and no rows 08:00 to 17:00. Irregular: one patient charted at 02:00, 03:30, 04:30, 08:00, and 09:00 UTC (the worldwide reference clock) on November 3, 1 to 3.5 hours apart.](media/regular_irregular.png)
 
-## Single Series and Panels
+# Ordering and Selecting Observations
 
-- **Single series**: one history, such as one patient's weight.
-- **Panel**: one history per **entity** (a patient, sensor, or site) stacked in one table with an entity column such as `patient_id`; most calculations run per entity with `groupby()`.
-- **Grain**: what one row represents, stated before computing anything: "one heart-rate reading for one patient at one time."
-
-![A panel: three patients' charted heart rates on November 3, 2024, one line per patient_id; P01 rises from 88 to 118 bpm, P02 stays near 70, and P03 falls from 104 to 92.](media/icu_panel_hr_utc.png)
-
-## Trend, Seasonality, and Noise
-
-- **Trend**: the slow drift in a series' level, such as clinic visits rising over a year.
-- **Seasonality**: a cycle that repeats on the calendar, such as winter flu waves or Monday peaks.
-- **Noise**: the reading-to-reading scatter that remains.
-
-![A year of daily clinic visits is the sum of a trend rising from 100 to 120, a seasonal cycle of plus or minus 10 that peaks in January, and noise of a few visits a day.](media/series_components.png)
-
-### Reference Card: Time Series Questions
-
-| Question | Tool |
-| --- | --- |
-| When was each reading taken? | `pd.to_datetime()` and a DatetimeIndex |
-| What happened in March? | `.loc['2024-03']` |
-| What is the hourly or daily summary, and which bins are empty? | `resample()`, `asfreq()` |
-| What is the level under the noise? | `rolling()` |
-| Is there a trend, a cycle, or a gap? | A line plot |
-| Which event came first across sites? | `tz_localize()`, `tz_convert('UTC')` |
-| What did the chart show before this moment? | `groupby().shift()` and past-only windows |
-
-# Date and Time Data Types
-
-- **Datetime**: one value holding a date and a clock time, which Python can compare, subtract, and format; subtracting two text times such as `"2023-12-25 14:30"` raises `TypeError`.
-- **Parsing** turns text into datetimes; **formatting** turns datetimes into text.
-- Python's `datetime` module handles one value, such as a lab report's stamp; pandas converts a whole column.
+A **datetime** represents a date and clock time. Subtract two datetimes to measure the interval between observations. Timestamps stored as text need **parsing** first. Python's `datetime` handles one value, and pandas can parse a whole column. **Formatting** turns a datetime back into text.
 
 ## Python datetime Module
 
@@ -172,15 +142,14 @@ Index([8, 20, 8], dtype='int32', name='recorded_at')
 
 <callout icon="⚠️" color="yellow_bg">
 	## Sort by time first
-	A date slice on unsorted rows can raise `KeyError`; run `sort_index()` first. A panel sorted by patient, then time, is not in time order: use a mask, `df[(df['recorded_at'] >= '2024-03-01') & (df['recorded_at'] < '2024-03-08')]`. A date alone means midnight, so the end is `<` the next day.
+	A date slice on unsorted rows can raise `KeyError`. Use `sort_index()` first. For rows grouped by patient, a mask such as `df[(df['recorded_at'] >= '2024-03-01') & (df['recorded_at'] < '2024-03-08')]` selects dates in any order. The end is midnight at the start of the next day.
 </callout>
 
 ![xkcd 2867: DateTime. T2 minus T1 looks like simple subtraction until time zones and clock changes, later in this lecture, get involved.](media/xkcd_2867.png)
 
 ## Selecting Rows by Date
 
-- **Time series selection**: picking rows by recording time, such as a whole month or a date range, on a sorted DatetimeIndex.
-- **Partial-string indexing**: `.loc` on a DatetimeIndex accepts partial dates such as `'2024-03'`.
+With timestamps in order, one date can select every reading taken that day. **Partial-string indexing** lets `.loc` select a whole month with `'2024-03'` or a single minute with `'2024-03-01 08:00'`.
 
 ![Hourly heart rate, January 1 to 28, 2024: a `.loc` date range from January 15 to 17 selects all 72 hours of the three fever days, and `.loc` on January 5 selects that day's 14 rows, none from 08:00 to 17:00.](media/time_series_indexing.png)
 
@@ -209,15 +178,17 @@ display(study_day.loc['2024-01-30':'2024-02-02'])
 Freq: D, Name: value, dtype: int64
 ```
 
-# Date Ranges and Frequencies
+# Resampling Readings into Time Intervals
 
-- **Frequency**: the repeating rule of a regular series, such as daily or hourly.
-- **Alias**: its short text name, such as `'D'` (daily) or `'h'` (hourly).
-- Frequencies build schedules such as weekly check-in dates, name a series' spacing, and define reporting bins.
+- Selecting one day keeps every observation that day. **Resampling** divides the timeline into intervals at a chosen **frequency**, such as one day or one hour.
+- **Downsampling**: many readings combined into fewer, longer **bins** (consecutive time spans, such as each hour).
+- **Upsampling**: readings spread over more, shorter slots, most of which start empty.
 
-## Date Range Generation
+![Downsampling: 91 daily home weights (gray) become 3 month-end means, 82.02, 82.00, and 82.34 kg, each labeled with its month's last day; March's mean barely shows the 84.4 kg peak.](media/resampling_example.png)
 
-`pd.date_range(start, end, freq=...)` or `pd.date_range(start, periods=n, freq=...)` builds timestamps at a chosen frequency.
+## Date Ranges and Frequencies
+
+A frequency **alias** names a repeating rule. For an hourly monitor, `pd.date_range(start, end, freq='h')` gives the expected recording times. The same `'h'` defines hourly reporting bins.
 
 ![`pd.date_range('2024-01-01', '2024-03-31', freq=...)`: `W-MON` gives 13 Mondays from January 1, `MS` the first of each month, and `ME` each month's last day, including February 29.](media/date_range_aliases.png)
 
@@ -243,17 +214,9 @@ DatetimeIndex(['2024-01-01 08:00:00', '2024-01-01 09:00:00',
               dtype='datetime64[us]', freq='h')
 ```
 
-# Resampling and Frequency Conversion
+## How Many Readings Support Each Mean?
 
-- **Resampling**: changing a time series' frequency, such as minute-by-minute heart rates into hourly summaries for a ward report.
-- **Downsampling**: many readings combined into fewer, longer **bins** (consecutive time spans, such as each hour).
-- **Upsampling**: readings spread over more, shorter slots, most of which start empty.
-
-![Downsampling: 91 daily home weights (gray) become 3 month-end means, 82.02, 82.00, and 82.34 kg, each labeled with its month's last day; March's mean barely shows the 84.4 kg peak.](media/resampling_example.png)
-
-## Basic Resampling
-
-`resample()` works like `groupby()`: it splits rows into time bins and needs an aggregation such as `.mean()` to make each bin one row. Any `groupby()` aggregation works, including several at once and named aggregation: a maximum heart rate flags a crisis, and a reading count shows whether the monitor stayed connected.
+`resample()` works like `groupby()`: it groups readings into separate time intervals. Pair the mean with a count. On January 5 the hourly monitor's daily mean represents only 14 of 24 scheduled readings.
 
 ![`resample('D').count()` on an hourly monitor, January 1 to 28, 2024: 24 readings on 27 days and 14 on January 5, when it was unplugged for 10 hours.](media/daily_reading_counts.png)
 
@@ -263,29 +226,28 @@ DatetimeIndex(['2024-01-01 08:00:00', '2024-01-01 09:00:00',
 - `ts.resample('D').mean()`: Daily means, labeled with the date; also `.sum()`, `.max()`, `.min()`, `.std()`
 - `ts.resample('W').mean()`: Weekly means, labeled with each week's ending Sunday
 - `ts.resample('ME').mean()`: Monthly means, labeled with the month's last day
-- `ts.resample('D').count()`: Non-missing readings per bin; `0` marks an empty bin; report it beside every mean or sum
+- `ts.resample('D').count()`: Non-missing readings per bin; a zero means no measured values
 - `ts.resample('D').agg(['mean', 'std', 'min', 'max'])`: Multiple aggregations
 - `df.resample('W').agg({'temperature': ['mean', 'std'], 'heart_rate': 'mean'})`: Different summaries per column; `df.resample('ME').mean()` on a table with a text column raises `TypeError`
 
 ### Code Snippet: Weekly Summaries
 
-`daily` has eight rows, January 1 (a Sunday) to 8, 2023, indexed by date: `temperature` (°F) 98.6, 98.4, 98.8, 99.6, 100.2, 99.1, 98.5, 98.4 and `heart_rate` (bpm) 72, 74, 76, 80, 82, 76, 72, 71.
+`heart_rate` holds one reading per day from Sunday, January 1 through Sunday, January 8.
 
 ```python
-display(daily.resample('W').agg({'temperature': ['mean', 'max'], 'heart_rate': ['mean', 'count']}).round(1))
+display(heart_rate.resample('W').agg(['mean', 'count']).round(1))
 ```
 
-|  | temperature |  | heart_rate |  |
-| --- | --- | --- | --- | --- |
-|  | mean | max | mean | count |
-| 2023-01-01 | 98.6 | 98.6 | 72.0 | 1 |
-| 2023-01-08 | 99.0 | 100.2 | 75.9 | 7 |
+|  | mean | count |
+| --- | --- | --- |
+| 2023-01-01 | 72.0 | 1 |
+| 2023-01-08 | 75.9 | 7 |
 
 `count` shows the first weekly mean describes one day and the second seven.
 
 ## Missing Readings in a Bin
 
-Aggregations skip `NaN`, and `resample()` still returns a row for a bin with nothing in it:
+A low count can mean missing values in recorded rows or missing rows on the schedule. Compare the reading count with the row count:
 
 - **Partly missing bin**: the summary uses the readings that remain, so one reading can stand for the whole hour.
 - **All-missing or empty bin**: `.mean()` is `NaN`, but `.sum()` is `0`, which reads as a real total.
@@ -375,24 +337,19 @@ display(pd.DataFrame({
 
 ![xkcd 2316: Hair Growth Rate. The same monthly total fits steady growth or one five-foot hair on the hour; an upsampled grid fills slots nobody observed, so its filled values are guesses.](media/xkcd_2316.png)
 
+## Single Series and Panels
+
+- **Single series**: one history, such as one patient's weight.
+- **Panel**: one history per **entity** (a patient, sensor, or site) stacked in one table with an entity column such as `patient_id`; most calculations run per entity with `groupby()`.
+- **Grain**: what one row represents, stated before computing anything: "one heart-rate reading for one patient at one time."
+
+![A panel: three patients' charted heart rates on November 3, 2024, one line per patient_id; P01 rises from 88 to 118 bpm, P02 stays near 70, and P03 falls from 104 to 92.](media/icu_panel_hr_utc.png)
+
 ## Resampling Each Patient Separately
 
 **Grouped resampling** bins each patient's readings separately (split-apply-combine), so no bin mixes patients.
 
 ![Two-hour bins on March 1, 2024: P1's means are 73.5 and 80.0 bpm and P2's 90.0 and 94.0; the whole-table means, 79.0 and 87.0, fall between the patients and describe neither.](media/per_patient_bins.png)
-
-The chain reads one step per line, and every grouped resample below reuses its first two steps as `per_patient`:
-
-```python
-(
-    df.set_index('recorded_at')    # 1. time becomes the index
-    .groupby('patient_id')         # 2. split the rows by patient
-    ['heart_rate']                 # 3. pick the column
-    .resample('2h')                # 4. two-hour bins inside each patient
-    .mean()                        # 5. one summary per patient per bin
-    .reset_index()                 # 6. patient and time back as columns
-)
-```
 
 ### Reference Card: Grouped Resampling
 
@@ -448,7 +405,7 @@ P1's three `NaN` rows look alike; the flags show the grid created 09:00 and 10:0
 
 ## Gap Runs
 
-A **gap run** is consecutive grid hours with no reading, such as a monitor unplugged for three hours. A running count of real readings stays flat through each run, so its hours share a number:
+A **gap run** is a stretch of consecutive empty slots on one patient's grid. The running count of observed rows stays flat across the gap, giving its hours the same number.
 
 ![`cumsum()` of `source_observed` stays flat through each gap: P1 has runs of 2 and 3 hours (run_id 1 and 2), and P2 has one 1-hour run (run_id 2).](media/gap_run_tiles.png)
 
@@ -468,7 +425,7 @@ A **gap run** is consecutive grid hours with no reading, such as a monitor unplu
 
 ### Code Snippet: Count Gap Runs per Patient
 
-`hours` is sorted by patient and hour: P1 has the sequence above, P2 `True, True, False, True`.
+`hours` holds the hourly slots in the gap diagram, in order within each patient. P1 has two gaps, lasting two and three hours. P2 has one missing hour.
 
 ```python
 hours['run_id'] = hours.groupby('patient_id')['source_observed'].cumsum()
@@ -497,14 +454,13 @@ A patient with no gaps has no rows in `runs`; report 0 runs for them.
 
 # Rolling Window Operations
 
-- **Rolling window**: a fixed-size frame that slides along a series and computes a statistic at every row, such as the mean of the last seven daily blood pressures; averaging smooths the noise so the trend shows.
-- `resample('W').mean()` returns one row per week; `rolling(7).mean()` returns one row per original reading.
+A weekly bin gives one mean per calendar week. A **rolling window** moves the interval along the series, giving a mean at each reading. With irregular readings, the last two rows can span minutes or days.
 
 ![xkcd 605: Extrapolating. Two readings make a line, not a trend; a rolling mean over several readings is steadier than any single change.](media/xkcd_605.png)
 
-## Basic Rolling Operations
+## Choosing the Length and Position of a Window
 
-![Daily mean heart rate (gray dots), its 7-day rolling mean (blue) with a ±1 SD band, and a 7-day centered mean (dashed): after the January 15 to 17 fever the rolling mean stays near 84.7 bpm from January 17 to 21, while the centered mean is that high from January 14 to 18, around the fever and one day before it starts.](media/daily_hr_rolling.png)
+![Daily heart rate in gray, trailing seven-day mean in blue, and centered mean dashed. The fever starts January 15. The centered mean peaks January 14 because it includes the next three days. The trailing mean peaks January 17.](media/daily_hr_rolling.png)
 
 ### Reference Card: Rolling Windows
 
@@ -538,53 +494,19 @@ display(compare)
 | 2024-03-01 11:00:00 | 130 | 137.5 | 130.0 |
 | 2024-03-01 11:30:00 | 180 | 155.0 | 155.0 |
 
-# Time Series Visualization
+# Reading Patterns at Different Timescales
 
-- **Time-series plot**: readings drawn in order against time on the x-axis, showing trends, seasonal cycles, and gaps a summary table hides.
-- Draw raw readings faintly under a smoother such as a rolling mean, let the line break where data is missing, and label each axis with its unit.
+A **time series plot** places readings on a time axis. Draw the observations beneath their rolling mean so brief spikes remain visible. Break the line at missing intervals and label each axis with its unit.
 
 ![Tufte, _The Visual Display of Quantitative Information_, p. 30: New York City's weather for 1980 shows 1,888 numbers, daily highs and lows against the normal range plus monthly precipitation and daily humidity.](media/tufte_vdqi_p30_nyc_weather.jpg)
 
-## Exploring a Time Series (EDA)
+## Trend, Seasonality, and Noise
 
-Check three things in a new series:
+- **Trend** is a lasting change in level. A rolling mean makes a gradual rise easier to see.
+- **Seasonality** is a repeating pattern. Comparing the same hour, weekday, or month across cycles reveals when demand regularly peaks.
+- **Noise** is the scatter around those patterns. A longer average smooths that scatter but can also hide a short event.
 
-- **Spacing and gaps**: whether readings arrive at one interval, and where it jumps.
-- **Level and trend**: the typical value, and whether it drifts over weeks.
-- **Hour and weekday profiles**: repeating cycles, such as ED arrivals peaking at midday and on Mondays.
-
-![Four weeks of hourly ED arrivals: hourly spacing with one 6-hour gap and a flat daily level; arrivals peak at midday and on Mondays.](media/time_series_eda.png)
-
-### Reference Card: Time Series EDA
-
-- `s.index.diff().value_counts()`: Count of each spacing; one value means a regular series, and a larger one is a gap.
-- `s.asfreq('h')`: Regular hourly grid with `NaN` in missing hours; `.isna().sum()` counts them.
-- `s.resample('D').mean().plot()`: Daily level, to spot a trend or a step.
-- `s.groupby(s.index.hour).mean()`: Hour-of-day profile; `s.index.dayofweek` (Monday `0`) gives the weekday profile.
-
-### Code Snippet: Spacing and Hour Profile
-
-`arrivals` holds hourly ED arrival counts for four weeks of March 2024, with a DatetimeIndex and no rows for a 6-hour feed outage.
-
-```python
-display(arrivals.index.diff().value_counts())
-grid = arrivals.asfreq('h')
-print('Missing hours:', grid.isna().sum())
-by_hour = arrivals.groupby(arrivals.index.hour).mean().round(1)
-print('Quietest hour:', by_hour.idxmin(), by_hour.min(), ' busiest hour:', by_hour.idxmax(), by_hour.max())
-```
-
-| | count |
-| --- | --- |
-| 0 days 01:00:00 | 664 |
-| 0 days 07:00:00 | 1 |
-
-```text
-Missing hours: 6
-Quietest hour: 4 2.4  busiest hour: 11 13.8
-```
-
-## Basic Time Series Plots
+![A year of daily clinic visits is the sum of a trend rising from 100 to 120, a seasonal cycle of plus or minus 10 that peaks in January, and noise of a few visits a day.](media/series_components.png)
 
 ![Daily influenza-like illness visits (gray) with the 30-day rolling mean (blue): smoother, and about two weeks behind, so it sits above the readings while visits fall and below them while they rise](media/viz_ili_rolling.png)
 
@@ -610,11 +532,43 @@ ts.rolling(window=30).mean().plot(ax=ax, linewidth=2, label='30-Day Rolling Mean
 ax.set(title='Influenza-like Illness Visits with Rolling Mean', xlabel='Date', ylabel='Visits per day')
 ax.legend()
 plt.show()
+```
 
-fig, ax = plt.subplots(figsize=(8, 4))
-ts.groupby(ts.index.month).mean().plot(kind='bar', ax=ax, rot=0, title='Mean Daily Visits by Calendar Month',
-                                       xlabel='Month', ylabel='Visits per day')
-plt.show()
+## Exploring a Time Series (EDA)
+
+In the ED arrivals plot, the daily mean stays level even though arrivals rise and fall within each day:
+
+- **Spacing and gaps**: the seven-hour jump between readings marks six missing hourly counts.
+- **Level and trend**: daily means reveal whether the level drifts over the four weeks.
+- **Hour and weekday profiles**: averaging by hour reveals the midday peak. Averaging by weekday reveals the Monday peak.
+
+![Four weeks of hourly ED arrivals: hourly spacing with one 6-hour gap and a flat daily level; arrivals peak at midday and on Mondays.](media/time_series_eda.png)
+
+### Reference Card: Time Series EDA
+
+- `s.index.diff().value_counts()`: Count of each spacing. On an hourly schedule, a seven-hour interval spans six missing hours.
+- `s.asfreq('h')`: Regular hourly grid with `NaN` in missing hours; `.isna().sum()` counts them.
+- `s.resample('D').mean().plot()`: Daily level, to spot a trend or a step.
+- `by_hour = s.groupby(s.index.hour).mean()`: Average at each hour. For weekday profiles, group by `s.index.dayofweek` (Monday `0`).
+- `by_hour.idxmin()` and `by_hour.idxmax()`: Clock hours with the lowest and highest averages.
+
+### Code Snippet: Spacing and Hour Profile
+
+`arrivals` holds hourly ED arrival counts for four weeks of March 2024, with a DatetimeIndex and no rows for a 6-hour feed outage.
+
+```python
+display(arrivals.index.diff().value_counts())
+by_hour = arrivals.groupby(arrivals.index.hour).mean()
+print("Busiest hour:", by_hour.idxmax(), "Mean arrivals:", round(by_hour.max(), 1))
+```
+
+| | count |
+| --- | --- |
+| 0 days 01:00:00 | 664 |
+| 0 days 07:00:00 | 1 |
+
+```text
+Busiest hour: 11 Mean arrivals: 13.8
 ```
 
 ![xkcd 2023: Y-Axis. Readers now check where the axis starts, so the graph bends the gridlines instead; label the axes and let the readings, not the drawing, carry the trend.](media/xkcd_2023.png)
@@ -626,9 +580,9 @@ plt.show()
 # Time Zone Handling
 
 - **Time zone**: a region's rule for turning an instant into a **wall-clock** reading (what a local clock shows), including when **daylight saving time** shifts the clocks an hour in spring and fall.
-- A multi-site trial records visits on each clinic's wall clock: 09:00 in New York and 09:00 in Chicago are different moments, so ordering visits needs one shared clock.
+- A window ending at 09:00 in New York must exclude Chicago's 08:30 visit that day. The Chicago visit happens half an hour later. A shared clock puts both visits in order.
 
-## Basic Time Zone Operations
+## Putting Local Times on a Shared Clock
 
 - A **naive** timestamp is a clock reading with no zone, like `2024-03-09 09:00`; pandas cannot tell which instant it means.
 - An **aware** timestamp carries a zone or UTC offset, like `2024-03-09 09:00-05:00`, so it pins down one instant.
@@ -710,10 +664,9 @@ _Time series analysis is 90% datetime wrangling, 5% actual analysis, and 5% swea
 
 # Entity-Aware Features and Past-Only Windows
 
-- **Feature**: an input column for a risk score or model.
-- **Past-only feature**: a summary of only a patient's earlier rows, such as the previous heart rate or the last two hours' mean for an early-warning score.
-- **Prediction time**: when the score runs.
-- **Future leakage**: reading a row from after the prediction time. It makes the score look better than it will be and raises no error.
+A **feature** is an input to a score. The centered fever curve reaches its peak a day before the fever because its average includes later readings. At **prediction time**, when the score runs, those readings are still unknown.
+
+A **past-only feature** uses earlier observations from the same patient. Including information unavailable when the score runs causes **future leakage**, which can inflate measured performance.
 
 ## Shifting and Lagging
 
@@ -787,36 +740,30 @@ Sort by patient and time first: `shift()` reads row order, so on unsorted rows a
 
 ```python
 vitals = vitals.sort_values(['patient_id', 'recorded_at'])
-vitals['previous_hr'] = vitals.groupby('patient_id')['heart_rate'].shift(1)
-vitals['mean_prev_2'] = vitals.groupby('patient_id')['heart_rate'].transform(
-    lambda s: s.shift(1).rolling(2, min_periods=1).mean()
-)
-prev_2h = (
-    vitals.set_index('recorded_at').groupby('patient_id')['heart_rate']
-    .rolling('2h', closed='left').mean().rename('mean_prev_2h').reset_index()
-)
-vitals = vitals.merge(prev_2h, on=['patient_id', 'recorded_at'], validate='one_to_one')
+hr = vitals.groupby('patient_id')['heart_rate']
+vitals['previous_hr'] = hr.shift(1)
+vitals['mean_prev_2'] = hr.transform(lambda s: s.shift(1).rolling(2, min_periods=1).mean())
 display(vitals)
 ```
 
-|  | patient_id | recorded_at | heart_rate | previous_hr | mean_prev_2 | mean_prev_2h |
-| --- | --- | --- | --- | --- | --- | --- |
-| 0 | P1 | 2024-03-01 08:00:00 | 72 | NaN | NaN | NaN |
-| 1 | P1 | 2024-03-01 09:00:00 | 80 | 72.0 | 72.0 | 72.0 |
-| 2 | P1 | 2024-03-01 11:30:00 | 95 | 80.0 | 76.0 | NaN |
-| 3 | P2 | 2024-03-01 09:00:00 | 88 | NaN | NaN | NaN |
-| 4 | P2 | 2024-03-01 10:00:00 | 86 | 88.0 | 88.0 | 88.0 |
-| 5 | P2 | 2024-03-01 11:00:00 | 84 | 86.0 | 87.0 | 87.0 |
+|  | patient_id | recorded_at | heart_rate | previous_hr | mean_prev_2 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | P1 | 2024-03-01 08:00:00 | 72 | NaN | NaN |
+| 1 | P1 | 2024-03-01 09:00:00 | 80 | 72.0 | 72.0 |
+| 2 | P1 | 2024-03-01 11:30:00 | 95 | 80.0 | 76.0 |
+| 3 | P2 | 2024-03-01 09:00:00 | 88 | NaN | NaN |
+| 4 | P2 | 2024-03-01 10:00:00 | 86 | 88.0 | 88.0 |
+| 5 | P2 | 2024-03-01 11:00:00 | 84 | 86.0 | 87.0 |
 
-At P1's 11:30, the previous two readings average 76, but none falls in the prior two hours, so `mean_prev_2h` is `NaN`.
+At 11:30, P1's previous two readings average 76 bpm. Both are older than two hours, so a window limited to the preceding two hours is empty.
 
 ![xkcd 2289: Scenario 4. The fourth scenario's curve bends back in time; a feature that reads rows from after the prediction time is the same kind of time travel.](media/xkcd_2289.png)
 
 ## Availability at Prediction Time
 
-- A timestamp says when something happened, not when anyone could know it: a lab is resulted after collection.
-- **Available**: a feature whose inputs were all reported at or before the prediction time; use their availability times, not their measurement times.
-- **Chronological holdout**: build a method on rows before a cutoff and test it on the rest. The cutoff is one date for the whole table; a prediction time is per patient stay. A patient can have readings on both sides, so it tests later readings, not unseen patients.
+- **Who gets scored?** Start with the patients on the unit at the prediction time. A patient whose monitor has gone silent still belongs on that list.
+- **Available feature**: all its inputs have been reported by the prediction time. A lab drawn at 10:30 can still be pending at 11:00.
+- **Chronological holdout**: choose a rule using outcomes already known by a single cutoff date, then test it on later predictions. The same patient can contribute readings on both sides.
 
 ![Prediction time 11:00 on March 1, 2024: lactate (resulted 08:45) and troponin (10:50) are available, creatinine (resulted 11:15) is not; with the holdout cutoff drawn at the same 11:00 to share an axis, 4 vitals are `earlier` and 2, including P2's 11:00, are `later_holdout`.](media/lab_availability_timeline.png)
 

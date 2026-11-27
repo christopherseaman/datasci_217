@@ -39,12 +39,12 @@ parameters = json.loads(model_spec["parameters_json"])
 validation_predictions = pd.read_csv("output/q7_validation_predictions.csv")
 print(model_spec["estimator_class"], parameters)
 
-# TODO: Load the Q6 train, validation, and test X and y files and check that their row_id values line up.
+# TODO: Load the Q6 train and validation X and y files and check that their row_id values line up.
 ```
 
 ## 8.2 Refit and Test Once
 
-Import the same regressor class as in Q7 and create it with the same arguments, which `parameters` records, such as `Ridge(alpha=parameters["alpha"], random_state=217)`. Put it in the same preprocessing pipeline, fit it on train plus validation together (`pd.concat`), and predict the test rows once.
+Import the same regressor class as in Q7 and recreate it with the saved parameters. Put it in the same preprocessing pipeline and fit it on train plus validation (`pd.concat`). Then load the test X and y files, check that their `row_id` values line up, and predict the test rows once.
 
 ```python
 TEST_PREDICTION_COLUMNS = [
@@ -55,6 +55,7 @@ TEST_PREDICTION_COLUMNS = [
 METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 # TODO: Rebuild and refit the frozen pipeline without changing the Q7 choice.
+# TODO: Load and align the test X and y files after fitting.
 # TODO: Save output/q8_test_predictions.csv and output/q8_test_metrics.csv.
 ```
 

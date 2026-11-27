@@ -2,7 +2,7 @@
 
 ## Overview
 
-Audit a wearable heart-rate feed by New York calendar day, measure each episode's monitoring gaps, compare three heart-rate alert rules, put lab times on UTC, build past-only features at a fixed prediction time, and summarize a chronological holdout, saving each result for the checks.
+Audit a wearable heart-rate feed and compare three alert rules. Then use the admission roster to identify patients due for a day-one score, reconstruct their available readings and lab results, and evaluate the rule on later episodes.
 
 All three files are synthetic and come from one New York health system's **hospital-at-home** program, with admissions from January 5 to March 27, 2026 and readings until April 1: patients with an acute illness (pneumonia, a COPD or heart failure flare, cellulitis, a urinary infection) are treated in their own homes instead of a hospital ward. A wearable patch sends a heart rate every 10 minutes, and a visiting nurse draws blood. An **episode** runs from admission to the program until the patient is discharged home or **escalated**, sent back to the hospital because they got worse.
 
@@ -104,18 +104,18 @@ A patch that stops sending, because the home hub lost its connection, the patch 
 
 ### 2.2 Compare three heart-rate alert rules
 
-The clinical lead wants to know which rule should page a nurse when the heart rate reaches `ALERT_BPM` (120 bpm). A single reading can spike when the patient moves (a **motion artifact**); a whole hour, or three in a row, is harder to fake. Lecture 09's "Resampling Aggregations" and "Rolling Windows" cards, and Demo 2's independent practice 2 (the morning huddle list), compare the same choices. In the Task 2.2 cell:
+The clinical lead asks how often three rules reach `ALERT_BPM` (120 bpm) in completed episode records. A single reading can spike when the patient moves (a **motion artifact**). An hourly median gives a brief spike less weight. Use Lecture 09's "Resampling Aggregations" and "Rolling Windows" cards for Task 2.2.
 
 1. Build `hourly`: each episode's hourly median heart rate from a grouped `resample("h").median()`, with `reset_index()`. An hour with no reading is `NaN`.
 2. Add `rolling_3h`: within each episode, the mean of the current hour's median and the two before it, from `rolling(3)` inside a grouped `transform()` (Lecture 09's "Past-Only Panel Features" card shows the pattern). With the default `min_periods`, a window with an empty hour is `NaN`, so the rule needs three straight hours.
     - Expect: `hourly: (108293, 4)`.
 3. Build `peaks`, one row per episode and one column per rule, each the episode's highest value: `any_reading` (the raw `heart_rate`), `hourly_median` (`hourly`'s `heart_rate`), and `rolling_3h`. A grouped `max()` gives each one, and `pd.DataFrame()` of a dict of Series lines them up by episode, as Lecture 09's "Upsampling Choices" snippet does. The cell compares it with `ALERT_BPM` (`>=`) to make `flags`, and marks the escalated episodes with `isin()`.
 4. Build `alert_rules`, one row per rule, with the columns `rule`, `episodes_flagged` (the flagged episodes), and `escalations_flagged` (the flagged episodes that escalated), as Lecture 04's `sum()` of a Boolean column counts `True` values. On `flags`, `sum()` counts each column at once, and `flags[escalated]` keeps the escalated episodes' rows. The rule names land in the index: `reset_index()` and rename that column from `index` to `rule`.
-    - Expect: `escalated: 179`, and `any_reading` flags 1,211 episodes, 138 of them escalations: almost every patient trips it, so a nurse paged by it learns to ignore it.
+    - Expect: `escalated: 179`. At least one raw reading reached 120 bpm in 1,211 episodes, including 138 that escalated.
 5. Save `alert_rules` to `ALERT_RULES_PATH` with `index=False`.
 
 > **Checkpoint: `output/alert_rules.csv`**
-> The header line `rule,episodes_flagged,escalations_flagged`, then 3 rows, one per rule. `any_reading,1211,138` is the first. The hourly median flags about one episode in 20 and the rolling rule about half as many. Compare how many of each rule's flags are escalations, and how many of the 179 escalations each rule misses: a fever or a fast atrial fibrillation raises the heart rate and settles at home, and some patients get worse without a fast heart rate.
+> The header line `rule,episodes_flagged,escalations_flagged`, then 3 rows, one per rule. `any_reading,1211,138` is the first. The hourly median flags about one episode in 20 and the rolling rule about half as many. A raw reading can trigger a warning when it arrives. The two hourly rules can warn only once their hour closes.
 
 ### 2.3 Plot one escalated episode
 
@@ -126,11 +126,11 @@ This step saves nothing. Episode `H00839`, a 77-year-old treated for pneumonia, 
 - a dashed line at `ALERT_BPM` with `ax.axhline()`,
 - a title, `xlabel="Time (UTC)"`, a `ylabel` with the unit, and a legend.
 
-Expect dots between about 85 and 110 bpm for all five days, with two isolated spikes above 150 that the hourly median ignores, and breaks in both lines where the feed stopped, including the February 17 outage. The lines never come near 120: this patient got worse without a fast heart rate, so no heart-rate rule would have paged a nurse before the escalation at 19:14 UTC on February 20.
+Expect dots between about 85 and 110 bpm for all five days, with two isolated spikes above 150 that the hourly median ignores, and breaks in both lines where the feed stopped, including the February 17 outage. The raw rule flags both spikes before the February 20 escalation. Neither hourly rule reaches 120 bpm.
 
-## Task 3: Score each episode at 24 hours
+## Task 3: Reconstruct the day-one score
 
-The program's early-warning score runs once per episode, at the **prediction time**: the hour the episode was admitted (`admitted_at` rounded down with `.dt.floor("h")`) plus `SCORE_AFTER`, 24 hours. It may use only what was known by then.
+Reconstruct the evidence at the **prediction time**. Round `admitted_at` down with `.dt.floor("h")`, then add `SCORE_AFTER` (24 hours). An admission at 14:37 gets a prediction time of 14:00 the next day. Use only values available by that hour.
 
 ### 3.1 Put the lab times on UTC and measure turnaround
 
@@ -147,39 +147,40 @@ The lab system writes New York wall-clock text. On the spring-forward night, Mar
 
 ### 3.2 Build past-only features at the prediction time
 
-Each feature must use only hours that had ended by the prediction time. `hourly`'s row labeled 14:00 holds the readings from 14:00 to 14:59, which a score running at 14:00 has not seen yet, so every feature starts with a grouped `shift(1)`. The grouping matters because `hourly` stacks the episodes one after another: an ungrouped `shift(1)` hands each episode's first hour the last hour of the episode above it. Lecture 09's "Grouped Past-Only Features" snippet and Demo 3's steps 3 to 5 build features the same way. In the Task 3.2 cell:
+The admission roster tells the nurse who needs a score. A silent patch leaves a gap in that patient's history. At a 14:00 prediction time, the most recent completed hour began at 13:00. Demo 3, steps 4 and 5, shows how to keep eligible patients when a measurement is missing.
 
-1. Build `scored` from `episodes`' `episode_id`, `admitted_at`, and `outcome`, and add `prediction_time` as defined above Task 3.1.
-2. `features` starts as `hourly`'s `episode_id`, `recorded_at`, and `heart_rate`. Within each episode, add:
-    - `prev_hour_hr`: the previous hour's median, from a grouped `shift(1)`.
-    - `mean_prev_6h`: the mean of the six hours before, `shift(1)` then `rolling(6, min_periods=1)` inside a grouped `transform()`. `min_periods=1` keeps the mean when some of those hours are empty.
-3. Check that no feature crosses episodes. Keep each episode's first row of `features` as `first_hours` with `groupby("episode_id").head(1)` (Lecture 08's "Apply Operations" card), and save its `episode_id`, `prev_hour_hr`, and `mean_prev_6h` to `FIRST_HOUR_PATH` with `index=False`. An episode's first hour has no hour before it, so both features are blank there.
-    - Expect: `first hours: 1400  with prev_hour_hr: 0  with mean_prev_6h: 0`, and a table whose two feature columns read `NaN`. Without the grouping the counts are `1395` and `1399`, and `H00002`'s first hour shows `81.5`, the last hour of `H00001`.
-4. Merge `scored` onto `features` by `episode_id` (`validate="many_to_one"`), and keep the rows whose `recorded_at` equals their `prediction_time` as `score_features`. An episode that ended, or whose patch went silent for good, before its prediction time has no row then and gets no score.
-    - Expect: `scored: 1359`.
-5. Find each episode's latest lactate known by then: merge the `Lactate` rows of `labs` with `scored`'s `prediction_time`, keep the results with `resulted_at <=` the prediction time, sort by `resulted_at`, and keep each episode's last row with `groupby().tail(1)` (Lecture 08, Demo 3's step 5), then only its `episode_id` and `value`, renamed `last_lactate`. A result set aside as `NaT` fails the comparison, so it counts as not known.
-    - Expect: `lactates: 1253  known: 708 from 618 episodes`.
-6. Left-merge `last_lactate` onto `score_features` (`validate="one_to_one"`): a blank means no lactate had been reported, not a normal result.
+1. Add `prediction_time` to `roster` as defined above Task 3.1. Build `active` from episodes admitted by that time and still in the program. An episode ending exactly at its prediction time has already left.
+    - Expect 1,364 active episodes from 1,400 admissions.
+2. The cell builds the expected hours from admission through hour 24 and drops hours starting at or after the episode ends. Left-merge the hourly medians onto this grid by `episode_id` and `recorded_at` (`validate="one_to_one"`), as in Lecture 06's "Find missing reports with a cross join." Sort by episode and hour. Using Lecture 09's "Grouped Past-Only Features" snippet, add:
+    - `prev_hour_hr`: the median in the immediately preceding clock hour, from a grouped `shift(1)`. An empty hour stays blank.
+    - `mean_prev_6h`: the mean of the available hourly medians from the preceding six clock hours. Use `shift(1)` then `rolling(6, min_periods=1)` inside a grouped `transform()`. Six empty hours give a blank.
+3. Keep the first row of `features` per episode with `groupby("episode_id").head(1)`. Save its `episode_id`, `prev_hour_hr`, and `mean_prev_6h` to `FIRST_HOUR_PATH` with `index=False`. Both features must be blank at admission.
+    - Expect: `first hours: 1400  with prev_hour_hr: 0  with mean_prev_6h: 0`.
+4. Start `score_features` with the episode IDs and prediction times from `active`. Left-merge the two past-only features on episode ID and the matching clock hour, using `validate="one_to_one"`. The median for the prediction hour is still unknown.
+    - Expect: `scored: 1364`. For `H00277`, the previous hour is empty but earlier hours still contribute to the six-hour mean.
+5. Merge the `Lactate` rows of `labs` with `active`'s episode IDs and prediction times. Keep results reported by prediction time, including that instant. Sort by `resulted_at` and use `groupby().tail(1)` to select each episode's latest result. Keep its `episode_id` and `value`, renamed `last_lactate`. A missing report time fails the cutoff.
+    - Expect: `lactates: 1202  known: 662 from 588 episodes`.
+6. Left-merge `last_lactate` onto `score_features` with `validate="one_to_one"`. A blank means no lactate had been reported by that time.
 7. Save the columns `episode_id`, `prev_hour_hr`, `mean_prev_6h`, and `last_lactate` to `FEATURES_PATH` with `index=False`.
 
 > **Checkpoint: `output/score_features.csv`**
-> The header line `episode_id,prev_hour_hr,mean_prev_6h,last_lactate`, then 1,359 rows. `H00001`, scored at `2026-01-06 14:00:00+00:00`, reads `H00001,86.5,78.75,` with no lactate yet; `H00007` has a `last_lactate` of `1.71`. `prev_hour_hr` is blank for 82 episodes whose previous hour was a gap.
+> The header line `episode_id,prev_hour_hr,mean_prev_6h,last_lactate`, then 1,364 rows. The row `H00277,,96.7,2.53` retains an active patient whose patch went silent. Across the roster, 84 previous-hour medians and 10 six-hour means are blank.
 
 > **Checkpoint: `output/first_hour_features.csv`**
-> The header line `episode_id,prev_hour_hr,mean_prev_6h`, then 1,400 rows, each an episode ID followed by two blanks, such as `H00002,,`. A number there is another patient's heart rate.
+> The header line `episode_id,prev_hour_hr,mean_prev_6h`, then 1,400 rows, each an episode ID followed by two blanks, such as `H00002,,`. A number here means the feature used the current hour or another episode's history.
 
 ### 3.3 Summarize a chronological holdout
 
-The team picked the flag `mean_prev_6h >= FLAG_BPM` (100 bpm) while looking at the winter's episodes. A chronological holdout tests it on later ones, the way it would meet next month's patients (Lecture 09's "Availability and Chronological Blocks" card and Demo 3's step 6). In the Task 3.3 cell, `blocks` starts as a copy of `score_features`:
+Apply the preset flag `mean_prev_6h >= FLAG_BPM` (100 bpm) to both periods. Count outcomes once the episodes have ended. At the March 1 cutoff, 26 earlier episodes still had outcomes pending, so those outcomes could only be used for later evaluation. The Task 3.3 cell now joins each scored episode to its eventual outcome for evaluation.
 
 1. Add `block`: `earlier` where `prediction_time` is before `HOLDOUT_FROM` (`2026-03-01 00:00` UTC, `<`) and `later_holdout` otherwise, with `np.where()`.
 2. Add three Boolean columns: `escalated` (`outcome` is `escalated`), `flagged` (`mean_prev_6h` is at least `FLAG_BPM`), and `flagged_escalation` (both, with `&`).
 3. Build `holdout`, one row per block, with `groupby("block", as_index=False)` and named aggregation: `episodes` (`"size"`), then the `"sum"` of each Boolean column as `escalations`, `flagged`, and `flagged_escalations`.
 4. Save it to `HOLDOUT_PATH` with `index=False`. The cell then prints each block's escalation rate and the share of flagged episodes that escalated.
-    - Expect: an escalation rate of `0.108` in `earlier` and `0.085` in `later_holdout`, as the flu season fades. About 4 in 10 flagged episodes escalate in `earlier`, but March flags only 6 episodes, too few to show the rule holds.
+    - Expect escalation rates of `0.112` in `earlier` and `0.085` in `later_holdout`. Of 41 earlier flagged episodes, 19 escalated. March flags only six episodes, too few to judge how reliably the flag identifies later escalations.
 
 > **Checkpoint: `output/holdout_summary.csv`**
-> The header line `block,episodes,escalations,flagged,flagged_escalations`, then 2 rows. `earlier` holds 994 episodes and 107 escalations; `later_holdout` holds 365.
+> The header line `block,episodes,escalations,flagged,flagged_escalations`, then 2 rows. The earlier block has 999 episodes and the holdout has 365. Together they account for all 1,364 scored episodes.
 
 ## Check your work
 

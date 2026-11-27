@@ -1,4 +1,6 @@
-"""Build the synthetic health-system extracts for the Lecture 10 demos.
+"""Reproduce the synthetic health-system extracts used by earlier Lecture 10 notebooks.
+
+From this directory, run `uv run --extra legacy-data python3 generate_data.py`.
 
 build() writes four Parquet tables under data/:
 

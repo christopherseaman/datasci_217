@@ -2,7 +2,7 @@
 
 ## Overview
 
-Forecast each Chicago beach weather station's air temperature one hour ahead: clean the sensor data, build a station-by-hour panel and past-only features, split by time, fit one scikit-learn pipeline against a persistence baseline, test once, and write a report. Nine notebooks: Q1 to Q8 each save files in `output/`, and Q9 completes `report.md`.
+Does a model forecast each beach station’s temperature one hour ahead more accurately than repeating its current reading? Check where each station recorded both a current temperature and a next-hour outcome. Compare forecasts on those hours, then use the saved evidence to answer the question in `report.md`.
 
 `data/chicago_beach_sensors_2022_2024.csv` is a frozen extract of the City of Chicago's beach weather sensors: 50,895 hourly readings from Foster Weather Station and Oak Street Weather Station, for local 2022-01-01 through 2024-12-31.
 
@@ -68,17 +68,22 @@ assignment/
     - Expect: every section that saves a file ends with a **Checkpoint** naming the file and its first line and line count, or saying it is a PNG image.
 3. When stuck, open [`HINTS.md`](HINTS.md): one nudge per question, naming the lecture that taught the tool.
 
-| Question | Notebook | What you build | Points |
-| --- | --- | --- | ---: |
-| Q1 | [`q1_setup_exploration.ipynb`](q1_setup_exploration.ipynb) | Audit the release against its manifest, measure each station's coverage, and plot a first look | 5 |
-| Q2 | [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb) | Convert times to UTC, apply the sensor rules, and record what changed | 10 |
-| Q3 | [`q3_data_wrangling.ipynb`](q3_data_wrangling.ipynb) | Build the complete station-by-hour panel and summarize its gaps | 10 |
-| Q4 | [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb) | Build the next-hour target and the past-only predictors | 12 |
-| Q5 | [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb) | Describe monthly and hourly patterns in the training period only | 5 |
-| Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Split the eligible rows into train, validation, and test by time | 10 |
-| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | Fit one scikit-learn pipeline and compare it with persistence on validation | 12 |
-| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Refit the frozen choice and evaluate the test period once | 11 |
-| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Complete `report.md` | 25, human review |
+| Question | Notebook | Decision and evidence | Lecture 11 taxi example | Points |
+| --- | --- | --- | --- | ---: |
+| Q1 | [`q1_setup_exploration.ipynb`](q1_setup_exploration.ipynb) | Which stations and hours does the release cover? Verify the source and plot training-period readings. | [1. Audit the release][taxi1] | 5 |
+| Q2 | [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb) | Which readings survive the timestamp and sensor rules? Record the changes. | [1. Audit the records][taxi1] | 10 |
+| Q3 | [`q3_data_wrangling.ipynb`](q3_data_wrangling.ipynb) | Where are the gaps in the hourly grid? Preserve absent sensor readings as missing. | [2. Check the grid][taxi2] | 10 |
+| Q4 | [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb) | At each cutoff, which predictors are available and which temperature is the target? | [2. Trace one forecast row][taxi2] | 12 |
+| Q5 | [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb) | What monthly and hourly patterns appear before the fixed training cutoff? | [3. Explore training patterns][taxi3] | 5 |
+| Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Which eligible targets belong to each period? Save aligned predictor and outcome tables. | [3. Apply the split][taxi3] | 10 |
+| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | How does the pipeline compare with persistence on validation? Record the model and settings. | [4. Compare and freeze][taxi4] | 12 |
+| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station? | [4. Judge held-out errors][taxi4] | 11 |
+| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [4. Report the finding][taxi4] | 25, human review |
+
+[taxi1]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/01_setup.md
+[taxi2]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/02_wrangling.md
+[taxi3]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/03_model_prep.md
+[taxi4]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/04_modeling.md
 
 ## Check your work
 

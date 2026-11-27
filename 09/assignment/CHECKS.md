@@ -54,12 +54,12 @@ Grading totals 100 points and reads these files relative to the assignment root.
 | `output/lab_turnaround.csv` | Each `orders` counts the test's rows and `timed_results` those whose result time was not set aside. | lab turnaround: orders and timed_results values | 4 |
 | `output/lab_turnaround.csv` | Each `median_turnaround_h` is the median hours from collection to result, both in UTC. | lab turnaround: median_turnaround_h values | 4 |
 | `output/score_features.csv` | Its columns are the four in the Task 3.2 header line. | score features: columns | 3 |
-| `output/score_features.csv` | It holds each of the 1,359 episodes with an hourly row at its prediction time once. | score features: one row per scored episode | 4 |
-| `output/score_features.csv` | Each `prev_hour_hr` is the episode's hourly heart rate in the hour before the prediction time. | score features: prev_hour_hr values | 4 |
-| `output/score_features.csv` | Each `mean_prev_6h` is the mean of the six hours before the prediction time. | score features: mean_prev_6h values | 4 |
+| `output/score_features.csv` | Each of the 1,364 episodes active at its prediction time appears once, including episodes with silent patches. | score features: one row per scored episode | 4 |
+| `output/score_features.csv` | Each `prev_hour_hr` is the median of the previous clock hour, blank when that hour has no usable reading. | score features: prev_hour_hr values | 4 |
+| `output/score_features.csv` | Each `mean_prev_6h` averages available hourly medians in the six completed hours before prediction, blank when all six are missing. | score features: mean_prev_6h values | 4 |
 | `output/score_features.csv` | Each `last_lactate` is the latest lactate reported by the prediction time, empty when none was. | score features: last_lactate values | 4 |
 | `output/first_hour_features.csv` | Its columns are the three in the Task 3.2 header line. | first-hour features: columns | 2 |
-| `output/first_hour_features.csv` | It holds the first hourly row of each of the 1,400 episodes once. | first-hour features: one row per episode | 2 |
+| `output/first_hour_features.csv` | It holds the admission-hour row of each of the 1,400 episodes once. | first-hour features: one row per episode | 2 |
 | `output/first_hour_features.csv` | Every `prev_hour_hr` and `mean_prev_6h` is empty: features built per episode have no earlier hour to read. | first-hour features: prev_hour_hr and mean_prev_6h values | 4 |
 | `output/holdout_summary.csv` | Its columns are the five in the Task 3.3 header line. | holdout summary: columns | 2 |
 | `output/holdout_summary.csv` | It holds `earlier` and `later_holdout` once each. | holdout summary: one row per block | 2 |

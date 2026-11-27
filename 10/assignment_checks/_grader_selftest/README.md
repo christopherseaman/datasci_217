@@ -3,7 +3,7 @@
 Course-side QA for the checks, not a second grading mode. It builds
 submissions in ignored `scratch/a10_selftest/` and confirms that:
 
-- every frozen value in `_value_checks.py`, the 20 common wrong answers
+- every frozen value in `_value_checks.py`, the 21 common wrong answers
   included, matches a fresh computation from `10/assignment/data/` by
   `scripts/build_assignment10_data.py`;
 - a correct submission scores 100, through `grade_submission()` and both
@@ -22,12 +22,12 @@ submissions in ignored `scratch/a10_selftest/` and confirms that:
   one-row key changed (the rows check), one wrong cell (each values check),
   or bytes that are not a PNG; each message says what was found and what was
   expected;
-- each of the 20 common wrong answers costs exactly one check, the first it
+- each of the 21 common wrong answers costs exactly one check, the first it
   reaches, whose message names its cause: a formula without `age` or `bmi`,
   90% intervals, `"size"` counting the patients with no BMI, residuals with
   the sign flipped, the availability rules `< 0`, `== 0`, and no audit (each
   also carried into Tasks 3.1 and 3.2), a split on `visit_time`, ranges read
-  from `visit_time`, skipping the fit-row cut, a baseline fitted on the
+  from `visit_time`, skipping either label cutoff, a baseline fitted on the
   validation rows, RMSE without its root and swapped `r2_score` arguments (in
   Tasks 3.1 and 3.2), Task 3.1 scored on the test rows, a refit on the
   validation rows, test metrics scored on the validation rows, mean errors

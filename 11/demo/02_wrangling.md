@@ -12,19 +12,15 @@ jupyter:
     name: python3
 ---
 
-# Demo 2: Build a past-only model table
+# Demo 2: Choose what the dispatcher can use before the next hour
 
-The model table has one row per zone and target hour: the `pickup_count` to predict, plus features known before that hour starts.
+The dispatch planning team needs one forecast per zone for the hour about to start. Use the verified full counts from Demo 1. Check the hourly grid first so a one-row shift really moves back one hour.
 
-- Rebuild the expected zone-hour grid and confirm the panel fills it.
-- Add local calendar fields.
-- Add past-only lags and rolling means.
-
-Run the cells from top to bottom; an **Expect** line after each step says what you should see.
+Run the cells from top to bottom.
 
 ```python
-# Installs the course's pandas in Colab (uv sync already did locally); if Colab asks, restart and rerun from the top
-%pip install -q --no-warn-conflicts pandas==3.0.5
+# If Colab asks for a restart, restart and rerun from the top.
+%pip install -q --no-warn-conflicts pandas==3.0.5 pyarrow==25.0.0
 ```
 
 This notebook reads two of Demo 1's release files: the manifest and the zone-hour panel. This supplied cell keeps any file already in `data/` and downloads the rest.
@@ -44,12 +40,9 @@ for filename in ["demo_release_manifest.json", "yellow_taxi_2023_h1_zone_hour_co
     path = data_dir / filename
     if not path.exists():
         urlretrieve(f"{REPO_RAW}/{filename}", path)
-    print(filename, path.stat().st_size, "bytes")
 ```
 
-**Expect:** two lines: `demo_release_manifest.json 3585 bytes` and `yellow_taxi_2023_h1_zone_hour_counts.parquet 138733 bytes`.
-
-## 1. Load the verified panel
+## 1. Load the counts that will supply the target
 
 Check the panel against the hash the manifest records, as Demo 1 did.
 
@@ -65,21 +58,13 @@ assert panel_sha256 == manifest["artifacts"]["panel"]["sha256"], "The panel chan
 
 panel = pd.read_parquet(panel_path).sort_values(["target_hour_utc", "pickup_zone_id"]).reset_index(drop=True)
 display(panel.head())
-print("Shape:", panel.shape)
-print("Pickups in the selected zones:", f"{panel['pickup_count'].sum():,}")
 ```
 
-**Expect:**
+**Expect:** the first hour starts at 05:00 UTC on January 1, which is midnight in New York. Zone 132, JFK Airport, has 258 recorded pickups in that hour.
 
-- Five rows for the first hour: `2023-01-01 05:00:00+00:00` in `target_hour_utc`, which is local midnight (`2023-01-01 00:00:00-05:00`) in `target_hour_local`; zone 132 had 258 pickups.
-- `Shape: (52116, 4)` and `Pickups in the selected zones: 8,607,337`.
+## 2. Decide what an empty hour means
 
-## 2. Confirm that the panel is complete
-
-A **complete panel** has a row for every zone at every hour.
-
-1. Build the expected grid: every elapsed UTC hour from local 2023-01-01 00:00 up to local 2023-07-01 00:00, cross-joined with the 12 selected zones.
-2. Left-merge the panel onto it with `indicator=True`; a zone-hour missing from the panel comes back `left_only`.
+A **complete panel** has one row for every zone at every elapsed hour. Cross-join the 12 zones with the UTC hours from local midnight January 1 up to local midnight July 1. Compare both sets of keys with an outer merge. A `left_only` row marks a missing zone-hour. A `right_only` row marks an unexpected one.
 
 ```python
 start = pd.Timestamp("2023-01-01", tz="America/New_York").tz_convert("UTC")
@@ -88,8 +73,10 @@ hours = pd.DataFrame({"target_hour_utc": pd.date_range(start, end, freq="h", inc
 zones = pd.DataFrame({"pickup_zone_id": manifest["top_zone_selection"]["zone_ids"]})
 expected = zones.merge(hours, how="cross")
 
-coverage = expected.merge(panel, on=["pickup_zone_id", "target_hour_utc"], how="left",
-                          validate="one_to_one", indicator=True)
+coverage = expected.merge(
+    panel, on=["pickup_zone_id", "target_hour_utc"], how="outer",
+    validate="one_to_one", indicator=True,
+)
 display(pd.DataFrame({
     "count": {
         "elapsed hours in the window": len(hours),
@@ -99,28 +86,19 @@ display(pd.DataFrame({
 }))
 display(coverage["_merge"].value_counts().to_frame())
 
-assert (coverage["_merge"] == "both").all() and len(panel) == len(expected)
+assert (coverage["_merge"] == "both").all()
+assert panel["pickup_count"].notna().all() and panel["pickup_count"].ge(0).all()
 ```
 
-**Expect:**
+**Expect:** all 52,116 zone-hours match. There are 4,343 elapsed hours, one fewer than 181 × 24 because clocks sprang forward on March 12. Use UTC to step through elapsed hours and New York time to describe the local schedule.
 
-- A three-row table: `elapsed hours in the window` 4343 (one fewer than 181 days × 24, because the clocks sprang forward on 12 March), `expected zone-hours` 52116, and `panel zone-hours with 0 pickups` 375.
-- A merge table with all 52,116 rows `both`, and 0 `left_only` and 0 `right_only`.
+The builder assigned zero to 375 zone-hours with no qualifying trips in the source. Zero means no recorded pickups under the release rules. A provider outage could also leave an empty hour, and a complete grid cannot detect that outage. For Chicago beach weather, an empty station-hour stays missing. Set `source_observed` to false and leave temperature missing, since 0 °C is a real reading.
 
-Every expected zone-hour is present and the panel has no extras, so its grain is exactly one zone at one UTC hour.
+## 3. Align the target with information available at dispatch time
 
-- The release builder filled its 375 empty zone-hours with zero counts, treating the trip feed as complete.
-- Grid completeness alone cannot prove complete event capture.
-- For sensor readings, an hour without a reading stays missing, and `source_observed` records which rows came from the source.
+At local midnight on January 8, the team predicts JFK Airport's pickups from midnight to 01:00. Midnight is the **forecast cutoff**, the instant the prediction uses to decide which data are available. The count for 23:00 to midnight can serve as a predictor if the operational feed provides the completed count at midnight. This exercise assumes immediate availability. The monthly TLC release provides historical counts and cannot verify that assumption. If counts arrive late, use hours whose counts have arrived by the cutoff.
 
-## 3. Add local calendar fields and past-only history
-
-At prediction time for hour _t_, the count for hour _t_ is not yet known, so every history feature starts with `shift`:
-
-- `lag_1`, `lag_24`, `lag_168`: the count 1, 24, and 168 elapsed hours earlier, shifted within each zone. Across a daylight-saving change these can differ from the same local clock hour yesterday or last week.
-- `rolling_mean_24`, `rolling_mean_168`: shift by one hour before averaging, so the 24-hour mean covers hours _t−24_ through _t−1_.
-- Calendar fields come from local New York time, because rush hour is at local 08:00 whatever the UTC clock says.
-- A zone's first 168 hours have no week-old lag, so those rows are dropped.
+The taxi table is indexed by **target hour**, the start of the interval being predicted. The current row's `pickup_count` is the target. Within each zone, use `shift(1)` for the preceding completed hour. Shift before rolling so the 24-hour average ends at that same hour. The 24-hour and 168-hour lags use elapsed hours, which can cross a daylight-saving change. The target's local weekday and hour come from the calendar, so the dispatcher already knows both.
 
 ```python
 def build_model_table(panel):
@@ -150,50 +128,52 @@ display(model_table.head())
 print("Rows after dropping incomplete history:", f"{len(model_table):,}")
 ```
 
-**Expect:**
+**Expect:** 50,100 rows after dropping the first 168 hours of each zone, which lack a week-old count. The first retained target hour is Sunday, January 8 at local midnight.
 
-- The first rows are local midnight on Sunday 8 January (`hour_of_day` 0, `day_of_week` 6, `is_weekend` 1).
-- Zone 132's row has `pickup_count` 194, `lag_1` 297.0, `lag_168` 258.0 (the panel's first hour, one week earlier), and `rolling_mean_24` about 214.92.
-- `Rows after dropping incomplete history: 50,100`, which is 52,116 minus 168 hours for each of the 12 zones.
+## 4. Check what one JFK forecast can read
 
-## 4. Check one row by hand
-
-A feature that silently read the target hour would make the model look better than it can be. Check zone 132's first row against the panel:
-
-- `lag_1` must equal the count one hour earlier.
-- `rolling_mean_24` must average the 24 hours before the target, not including it.
+Read the three hours around the cutoff. Recompute the model inputs from the verified panel. The midnight count becomes available after the target interval ends, so it serves as the label for scoring.
 
 ```python
-zone_panel = panel[panel["pickup_zone_id"] == 132].set_index("target_hour_utc")
+zone_panel = (
+    panel[panel["pickup_zone_id"] == 132].set_index("target_hour_utc").sort_index()
+)
 example = model_table[model_table["pickup_zone_id"] == 132].iloc[0]
 target_hour = example["target_hour_utc"]
 one_hour = pd.Timedelta(hours=1)
 
 previous_count = zone_panel.loc[target_hour - one_hour, "pickup_count"]
-past_24 = zone_panel.loc[target_hour - 24 * one_hour: target_hour - one_hour, "pickup_count"]
-print("Target hour:", target_hour)
+past_24 = zone_panel.loc[target_hour - 24 * one_hour : target_hour - one_hour, "pickup_count"]
+near_cutoff = zone_panel.loc[
+    target_hour - 2 * one_hour : target_hour, ["target_hour_local", "pickup_count"]
+].copy()
+near_cutoff["role"] = ["history", "lag_1", "target"]
+display(near_cutoff)
 display(pd.DataFrame({
     "model table": [example["lag_1"], round(example["rolling_mean_24"], 3)],
     "recomputed from panel": [previous_count, round(past_24.mean(), 3)],
 }, index=["lag_1", "rolling_mean_24"]))
 
+assert len(past_24) == 24
+assert example["pickup_count"] == zone_panel.loc[target_hour, "pickup_count"]
 assert example["lag_1"] == previous_count
 assert round(example["rolling_mean_24"], 6) == round(past_24.mean(), 6)
 ```
 
-**Expect:** `Target hour: 2023-01-08 05:00:00+00:00` and a two-row table with matching columns: `lag_1` 297.000 in both columns, `rolling_mean_24` 214.917 in both columns. Label slicing with `.loc` includes both ends, so the slice holds exactly the 24 hours from _t−24_ to _t−1_.
+**Expect:** the 22:00, 23:00, and 00:00 New York rows have 414, 297, and 194 pickups. The model uses 297 as `lag_1` and scores its prediction against 194. The prior 24 hours average 214.917. The `.loc` slice includes both endpoints, so the last included count is 297.
 
-## 5. Save the model table
+The Chicago weather table starts from the cutoff reading. If the cutoff is 23:00, the 23:00 temperature can be a predictor and `shift(-1)` supplies the midnight target. A weather row marks an instant when the reading is available. A taxi row marks the start of an interval whose count takes an hour to accumulate.
 
-Parquet keeps every dtype, including the time zones.
+## 5. Save the rows for training and evaluation
+
+Parquet keeps the UTC key and the New York calendar fields. Demo 3 uses this table to reserve later targets for validation and testing. In a fresh runtime it reads the published copy of this checkpoint.
 
 ```python
 output_dir = Path("output")
 output_dir.mkdir(exist_ok=True)
 model_path = output_dir / "02_model_table.parquet"
 model_table.to_parquet(model_path, index=False)
-print("Saved", model_path, f"({model_path.stat().st_size:,} bytes)")
-print("Final checks passed: complete grain and strictly past-only features.")
+print("Saved", len(model_table), "rows to", model_path)
 ```
 
-**Expect:** `Saved output/02_model_table.parquet (631,133 bytes)`; the size can differ slightly with another pyarrow version. Then `Final checks passed: complete grain and strictly past-only features.`
+**Expect:** `Saved 50100 rows to output/02_model_table.parquet`.

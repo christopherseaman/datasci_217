@@ -42,12 +42,20 @@ and GitHub runs agree.
 `09/assignment/data/` from a fixed seed and rewrites the GENERATED block of
 `_value_checks.py` with the values each artifact should hold, plus the values
 three upstream slips produce (hourly means, UTC days, lab clocks localized as
-UTC), which later checks accept so each slip is charged once. The block also
-freezes `UNSCORED`, the block and outcome of the 41 episodes with no row at
-the prediction time. It then copies
-`_value_checks.py` over its handout twin. Rerun it after any change to the
-generator, and commit the Parquet files and both copies together. The notebook
-downloads the Parquet files from `main` when a student's `data/` lacks them.
+UTC), which later checks accept so each slip is charged once. Run the generator
+with `--checks-only` to read the released Parquet files and update the handout
+and course checker copies.
+
+The scoring roster contains the 1,364 episodes active at prediction time
+(`admitted_at <= prediction_time < ended_at`). The row check catches missing
+active episodes when a first-to-last telemetry grid ends before prediction.
+It also catches extra episodes that ended at or before prediction. The block
+freezes `UNSCORED`, the block and outcome of the 36 episodes that ended by
+prediction time, so the holdout check can follow a student's saved score rows.
+The first-hour audit uses each episode's admission-hour feature grid slot.
+The first-hour check accepts a matching admission-hour heart rate only when
+the corresponding score feature already fails its values check.
+The notebook downloads missing Parquet files from `main`.
 
 A change to the check list or to `POINTS` belongs in `_value_checks.py` and
 `grading.py` at once, in the same order: `grading.py` pairs the checks with

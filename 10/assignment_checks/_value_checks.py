@@ -181,13 +181,13 @@ RESIDUAL_BAND_VALUES = {
 SPLIT_VALUES = {
     ('train',): {'row_count': 327532, 'first_target_time': '2024-01-15T19:05:00Z', 'last_target_time': '2025-06-30T23:54:00Z'},
     ('fit',): {'row_count': 245361, 'first_target_time': '2024-01-15T19:05:00Z', 'last_target_time': '2025-04-08T18:48:00Z'},
-    ('validation',): {'row_count': 97175, 'first_target_time': '2025-07-01T15:00:00Z', 'last_target_time': '2025-09-30T23:54:00Z'},
+    ('validation',): {'row_count': 8629, 'first_target_time': '2025-07-01T15:00:00Z', 'last_target_time': '2025-07-09T15:22:00Z'},
     ('test',): {'row_count': 91043, 'first_target_time': '2025-10-01T15:00:00Z', 'last_target_time': '2026-01-01T00:54:00Z'},
 }
 VALIDATION_VALUES = {
-    ('mean_baseline',): {'mae': 11.515797, 'rmse': 14.393123, 'r2': -0.045204},
-    ('persistence',): {'mae': 10.948958, 'rmse': 13.748351, 'r2': 0.046343},
-    ('linear_pipeline',): {'mae': 9.010549, 'rmse': 11.29333, 'r2': 0.35652},
+    ('mean_baseline',): {'mae': 11.77263, 'rmse': 14.74743, 'r2': -0.056676},
+    ('persistence',): {'mae': 10.949936, 'rmse': 13.737878, 'r2': 0.083044},
+    ('linear_pipeline',): {'mae': 9.140049, 'rmse': 11.484981, 'r2': 0.35913},
 }
 TEST_METRIC_VALUES = {
     ('linear_pipeline',): {'mae': 8.956891, 'rmse': 11.244381, 'r2': 0.359695},
@@ -228,55 +228,60 @@ VARIANTS = {
         'bands': {('18-39',): {'mean_residual': -1.787162}, ('40-49',): {'mean_residual': 0.593267}, ('50-59',): {'mean_residual': 1.388758}, ('60-69',): {'mean_residual': 1.221691}, ('70-79',): {'mean_residual': -0.179978}, ('80+',): {'mean_residual': -2.635436}},
     },
     'features_strict_zero': {
-        'validation': {('linear_pipeline',): {'mae': 9.893964, 'rmse': 12.420803, 'r2': 0.221622}},
+        'validation': {('linear_pipeline',): {'mae': 10.107466, 'rmse': 12.742455, 'r2': 0.211112}},
         'test': {('linear_pipeline',): {'mae': 9.711498, 'rmse': 12.201532, 'r2': 0.246046}},
         'clinics': {('Alameda',): {'mae': 9.417094, 'mean_error': 0.26834}, ('Berkeley',): {'mae': 9.547963, 'mean_error': -0.841759}, ('Eastmont',): {'mae': 10.316266, 'mean_error': 4.646131}, ('Fremont',): {'mae': 9.530944, 'mean_error': -0.183841}, ('Fruitvale',): {'mae': 10.086709, 'mean_error': 2.810256}, ('Hayward',): {'mae': 9.543356, 'mean_error': 1.68011}, ('San Leandro',): {'mae': 9.597597, 'mean_error': 0.038786}, ('Union City',): {'mae': 9.644885, 'mean_error': -0.993615}},
     },
     'features_equals_zero': {
-        'validation': {('linear_pipeline',): {'mae': 9.435836, 'rmse': 11.823598, 'r2': 0.294673}},
+        'validation': {('linear_pipeline',): {'mae': 9.581002, 'rmse': 12.006547, 'r2': 0.299601}},
         'test': {('linear_pipeline',): {'mae': 9.362059, 'rmse': 11.753005, 'r2': 0.300458}},
         'clinics': {('Alameda',): {'mae': 9.147821, 'mean_error': -0.24564}, ('Berkeley',): {'mae': 9.218272, 'mean_error': -0.806924}, ('Eastmont',): {'mae': 9.704482, 'mean_error': 3.402747}, ('Fremont',): {'mae': 9.320776, 'mean_error': -0.586719}, ('Fruitvale',): {'mae': 9.642318, 'mean_error': 2.118365}, ('Hayward',): {'mae': 9.213379, 'mean_error': 0.849307}, ('San Leandro',): {'mae': 9.412617, 'mean_error': -0.142474}, ('Union City',): {'mae': 9.250508, 'mean_error': -1.271924}},
     },
     'features_no_audit': {
-        'validation': {('linear_pipeline',): {'mae': 8.332521, 'rmse': 10.436147, 'r2': 0.450495}},
+        'validation': {('linear_pipeline',): {'mae': 8.420719, 'rmse': 10.580346, 'r2': 0.456113}},
         'test': {('linear_pipeline',): {'mae': 8.31909, 'rmse': 10.443836, 'r2': 0.447622}},
         'clinics': {('Alameda',): {'mae': 8.097149, 'mean_error': 0.184181}, ('Berkeley',): {'mae': 8.108692, 'mean_error': 0.411789}, ('Eastmont',): {'mae': 8.778889, 'mean_error': 3.803521}, ('Fremont',): {'mae': 8.250476, 'mean_error': -0.133148}, ('Fruitvale',): {'mae': 8.665942, 'mean_error': 2.942949}, ('Hayward',): {'mae': 8.120193, 'mean_error': 0.941937}, ('San Leandro',): {'mae': 8.286407, 'mean_error': 0.58255}, ('Union City',): {'mae': 8.256188, 'mean_error': -0.664472}},
     },
     'split_on_visit_time': {
-        'split': {('train',): {'row_count': 360700, 'last_target_time': '2025-09-22T19:57:00Z'}, ('fit',): {'row_count': 327569, 'last_target_time': '2025-07-01T15:00:00Z'}, ('validation',): {'row_count': 98434, 'first_target_time': '2025-07-15T15:00:00Z', 'last_target_time': '2025-12-24T00:09:00Z'}, ('test',): {'row_count': 56616, 'first_target_time': '2025-10-15T15:00:00Z'}},
-        'validation': {('mean_baseline',): {'mae': 11.248582, 'rmse': 14.105883, 'r2': -0.011231}, ('persistence',): {'mae': 11.030721, 'rmse': 13.843167, 'r2': 0.026085}, ('linear_pipeline',): {'mae': 8.99428, 'rmse': 11.276607, 'r2': 0.353741}},
+        'split': {('train',): {'row_count': 360700, 'last_target_time': '2025-09-22T19:57:00Z'}, ('fit',): {'row_count': 327569, 'last_target_time': '2025-07-01T15:00:00Z'}, ('validation',): {'row_count': 64042, 'first_target_time': '2025-07-15T15:00:00Z', 'last_target_time': '2025-10-01T15:00:00Z'}, ('test',): {'row_count': 56616, 'first_target_time': '2025-10-15T15:00:00Z'}},
+        'validation': {('mean_baseline',): {'mae': 11.322285, 'rmse': 14.180311, 'r2': -0.018567}, ('persistence',): {'mae': 10.980482, 'rmse': 13.78599, 'r2': 0.037293}, ('linear_pipeline',): {'mae': 8.961238, 'rmse': 11.231237, 'r2': 0.361041}},
         'test': {('linear_pipeline',): {'mae': 8.976106, 'rmse': 11.275079, 'r2': 0.358481}},
         'clinics': {('Alameda',): {'test_visits': 9804, 'mae': 8.769004, 'mean_error': 1.066627}, ('Berkeley',): {'test_visits': 8835, 'mae': 8.87042, 'mean_error': 0.983315}, ('Eastmont',): {'test_visits': 8301, 'mae': 9.31084, 'mean_error': 3.690172}, ('Fremont',): {'test_visits': 7421, 'mae': 8.960698, 'mean_error': 0.896759}, ('Fruitvale',): {'test_visits': 6995, 'mae': 9.27345, 'mean_error': 2.934862}, ('Hayward',): {'test_visits': 6089, 'mae': 8.799598, 'mean_error': 1.860745}, ('San Leandro',): {'test_visits': 5286, 'mae': 8.926409, 'mean_error': 1.086622}, ('Union City',): {'test_visits': 3885, 'mae': 8.862189, 'mean_error': 0.594844}},
     },
     'ranges_from_visit_time': {
-        'split': {('train',): {'first_target_time': '2024-01-01T16:02:00Z', 'last_target_time': '2025-06-16T23:54:00Z'}, ('fit',): {'first_target_time': '2024-01-01T16:02:00Z', 'last_target_time': '2025-03-25T23:54:00Z'}, ('validation',): {'first_target_time': '2025-04-08T18:48:00Z', 'last_target_time': '2025-09-16T23:54:00Z'}, ('test',): {'first_target_time': '2025-07-09T15:22:00Z', 'last_target_time': '2025-12-18T00:54:00Z'}},
+        'split': {('train',): {'first_target_time': '2024-01-01T16:02:00Z', 'last_target_time': '2025-06-16T23:54:00Z'}, ('fit',): {'first_target_time': '2024-01-01T16:02:00Z', 'last_target_time': '2025-03-25T23:54:00Z'}, ('validation',): {'first_target_time': '2025-04-08T18:48:00Z', 'last_target_time': '2025-06-25T23:54:00Z'}, ('test',): {'first_target_time': '2025-07-09T15:22:00Z', 'last_target_time': '2025-12-18T00:54:00Z'}},
     },
     'fit_not_trimmed': {
         'split': {('fit',): {'row_count': 327532, 'last_target_time': '2025-06-30T23:54:00Z'}},
-        'validation': {('mean_baseline',): {'mae': 11.40178, 'rmse': 14.277624, 'r2': -0.028497}, ('linear_pipeline',): {'mae': 8.987286, 'rmse': 11.265441, 'r2': 0.359694}},
+        'validation': {('mean_baseline',): {'mae': 11.650427, 'rmse': 14.616927, 'r2': -0.038057}, ('linear_pipeline',): {'mae': 9.081316, 'rmse': 11.41637, 'r2': 0.366765}},
         'test': {('linear_pipeline',): {'mae': 9.005316, 'rmse': 11.306346, 'r2': 0.352618}},
         'clinics': {('Alameda',): {'mae': 8.811251, 'mean_error': 0.98851}, ('Berkeley',): {'mae': 8.839157, 'mean_error': 0.774074}, ('Eastmont',): {'mae': 9.337862, 'mean_error': 3.593047}, ('Fremont',): {'mae': 8.951372, 'mean_error': 0.842916}, ('Fruitvale',): {'mae': 9.315867, 'mean_error': 2.837603}, ('Hayward',): {'mae': 8.912227, 'mean_error': 1.79083}, ('San Leandro',): {'mae': 9.01567, 'mean_error': 1.243106}, ('Union City',): {'mae': 8.852904, 'mean_error': 0.397517}},
     },
+    'validation_not_trimmed': {
+        'split': {('validation',): {'row_count': 97175, 'last_target_time': '2025-09-30T23:54:00Z'}},
+        'validation': {('mean_baseline',): {'mae': 11.515797, 'rmse': 14.393123, 'r2': -0.045204}, ('persistence',): {'mae': 10.948958, 'rmse': 13.748351, 'r2': 0.046343}, ('linear_pipeline',): {'mae': 9.010549, 'rmse': 11.29333, 'r2': 0.35652}},
+    },
     'baseline_from_validation': {
-        'validation': {('mean_baseline',): {'mae': 11.170152, 'rmse': 14.078439, 'r2': 0}},
+        'validation': {('mean_baseline',): {'mae': 11.358702, 'rmse': 14.346483, 'r2': 0}},
     },
     'rmse_not_rooted': {
-        'validation': {('mean_baseline',): {'rmse': 207.161986}, ('persistence',): {'rmse': 189.017144}, ('linear_pipeline',): {'rmse': 127.539306}},
+        'validation': {('mean_baseline',): {'rmse': 217.486695}, ('persistence',): {'rmse': 188.729285}, ('linear_pipeline',): {'rmse': 131.904789}},
         'test': {('linear_pipeline',): {'rmse': 126.43611}},
     },
     'r2_args_swapped': {
-        'validation': {('mean_baseline',): {'r2': 0}, ('persistence',): {'r2': 0.054446}, ('linear_pipeline',): {'r2': -0.748445}},
+        'validation': {('mean_baseline',): {'r2': 0}, ('persistence',): {'r2': 0.061732}, ('linear_pipeline',): {'r2': -0.780563}},
         'test': {('linear_pipeline',): {'r2': -0.677188}},
     },
     'validation_on_test_rows': {
         'validation': {('mean_baseline',): {'mae': 11.184855, 'rmse': 14.054485, 'r2': -0.000336}, ('persistence',): {'mae': 10.989895, 'rmse': 13.810772, 'r2': 0.034056}, ('linear_pipeline',): {'mae': 8.956891, 'rmse': 11.244381, 'r2': 0.359695}},
     },
     'refit_on_validation': {
-        'test': {('linear_pipeline',): {'mae': 8.975172, 'rmse': 11.267877, 'r2': 0.357016}},
-        'clinics': {('Alameda',): {'mae': 8.789702, 'mean_error': 0.728013}, ('Berkeley',): {'mae': 8.824194, 'mean_error': 0.493182}, ('Eastmont',): {'mae': 9.27391, 'mean_error': 3.332162}, ('Fremont',): {'mae': 8.933741, 'mean_error': 0.579229}, ('Fruitvale',): {'mae': 9.259589, 'mean_error': 2.557412}, ('Hayward',): {'mae': 8.88087, 'mean_error': 1.529385}, ('San Leandro',): {'mae': 8.996015, 'mean_error': 0.963515}, ('Union City',): {'mae': 8.848031, 'mean_error': 0.128995}},
+        'test': {('linear_pipeline',): {'mae': 8.962927, 'rmse': 11.252082, 'r2': 0.358817}},
+        'clinics': {('Alameda',): {'mae': 8.782544, 'mean_error': 0.561274}, ('Berkeley',): {'mae': 8.821241, 'mean_error': 0.324168}, ('Eastmont',): {'mae': 9.239595, 'mean_error': 3.175693}, ('Fremont',): {'mae': 8.931279, 'mean_error': 0.407587}, ('Fruitvale',): {'mae': 9.232789, 'mean_error': 2.393619}, ('Hayward',): {'mae': 8.867282, 'mean_error': 1.361563}, ('San Leandro',): {'mae': 8.989148, 'mean_error': 0.793484}, ('Union City',): {'mae': 8.850303, 'mean_error': -0.048112}},
     },
     'test_scored_on_validation': {
-        'test': {('linear_pipeline',): {'mae': 9.010549, 'rmse': 11.29333, 'r2': 0.35652}},
+        'test': {('linear_pipeline',): {'mae': 9.140049, 'rmse': 11.484981, 'r2': 0.35913}},
+        'clinics': {('Alameda',): {'test_visits': 1490, 'mae': 9.210627, 'mean_error': -2.329993}, ('Berkeley',): {'test_visits': 1337, 'mae': 9.459105, 'mean_error': -2.984443}, ('Eastmont',): {'test_visits': 1295, 'mae': 9.079508, 'mean_error': 0.048759}, ('Fremont',): {'test_visits': 1110, 'mae': 9.329062, 'mean_error': -2.827459}, ('Fruitvale',): {'test_visits': 1085, 'mae': 9.112831, 'mean_error': 0.020104}, ('Hayward',): {'test_visits': 910, 'mae': 8.593568, 'mean_error': -1.333564}, ('San Leandro',): {'test_visits': 831, 'mae': 8.964342, 'mean_error': -2.283727}, ('Union City',): {'test_visits': 571, 'mae': 9.157029, 'mean_error': -3.944133}},
     },
     'mean_error_sign_flipped': {
         'clinics': {('Alameda',): {'mean_error': -0.489512}, ('Berkeley',): {'mean_error': -0.245931}, ('Eastmont',): {'mean_error': -3.114131}, ('Fremont',): {'mean_error': -0.333324}, ('Fruitvale',): {'mean_error': -2.32368}, ('Hayward',): {'mean_error': -1.292296}, ('San Leandro',): {'mean_error': -0.716793}, ('Union City',): {'mean_error': 0.125664}},
@@ -317,8 +322,8 @@ CAUSES = {
         "hours, by the end of the visit, is available too, so the rule is <= 0."
     ),
     "features_equals_zero": (
-        "Those values come from the rule hours_after_visit == 0, which drops prior_sbp, known 672 hours before the "
-        "visit; the rule is <= 0."
+        "Those values come from hours_after_visit == 0, which drops prior_sbp from the previous visit. "
+        "Use <= 0 to keep features that are already known."
     ),
     "features_no_audit": (
         "Those values come from a model that also uses a1c_result, callback_sbp, and refill_gap_days, which are "
@@ -334,6 +339,10 @@ CAUSES = {
     "fit_not_trimmed": (
         "Those values come from fitting on every training row; the fit rows are the training rows whose "
         "followup_time is on or before the first validation visit_time."
+    ),
+    "validation_not_trimmed": (
+        "That validation set includes labels measured after the first test prediction. Keep validation rows "
+        "whose followup_time is on or before the earliest test visit_time."
     ),
     "baseline_from_validation": (
         "The mean baseline was fitted on the validation rows; fit it on the fit rows, so it predicts their mean."
@@ -390,15 +399,16 @@ FEATURE_ROWS = {
 }
 FEATURE_CHECK = "availability: available values"
 SPLIT_SLIPS = tuple(_slip(name, "split", CAUSES[name]) for name in (
-    "split_on_visit_time", "ranges_from_visit_time", "fit_not_trimmed"))
+    "split_on_visit_time", "ranges_from_visit_time", "fit_not_trimmed", "validation_not_trimmed"))
 UPSTREAM = ("features_strict_zero", "features_equals_zero", "features_no_audit", "split_on_visit_time",
             "fit_not_trimmed")
 VALIDATION_SLIPS = tuple(_slip(name, "validation", CAUSES[name]) for name in (
-    *UPSTREAM, "baseline_from_validation", "rmse_not_rooted", "r2_args_swapped", "validation_on_test_rows"))
+    *UPSTREAM, "validation_not_trimmed", "baseline_from_validation", "rmse_not_rooted", "r2_args_swapped",
+    "validation_on_test_rows"))
 TEST_SLIPS = tuple(_slip(name, "test", CAUSES[name]) for name in (
     *UPSTREAM, "refit_on_validation", "test_scored_on_validation", "rmse_not_rooted", "r2_args_swapped"))
 CLINIC_SLIPS = tuple(_slip(name, "clinics", CAUSES[name]) for name in (
-    *UPSTREAM, "refit_on_validation", "mean_error_sign_flipped"))
+    *UPSTREAM, "refit_on_validation", "test_scored_on_validation", "mean_error_sign_flipped"))
 READMISSION_SLIPS = tuple(_slip(name, "readmission", CAUSES[name]) for name in (
     "lace_strictly_greater", "flag_passed_first"))
 SLIPS = (*FORMULA_SLIPS, *INTERVAL_SLIPS, *BAND_SLIPS, *AVAILABILITY_SLIPS, *SPLIT_SLIPS, *VALIDATION_SLIPS,
@@ -523,7 +533,7 @@ RESIDUAL_PLOT = "output/residuals_vs_fitted.png"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _REPORTED_OUTSIDE: set[str] = set()
 # The mistakes run_checks() has charged so far in this run.
-_CHARGED: set[str] = set()
+_CHARGED: dict[str, str] = {}
 
 
 
@@ -1597,9 +1607,9 @@ CHECKS = (
         "split summary: row_count values",
         values_check(
             SPLIT, ("row_count",),
-            "split on followup_time: train is before VALIDATION_START, validation runs up to TEST_START, test is "
-            "from TEST_START on, and fit keeps the training rows whose followup_time is on or before "
-            "valid['visit_time'].min().",
+            "split on followup_time at VALIDATION_START and TEST_START. Keep validation labels measured on or "
+            "before the first test visit_time. Keep fit labels measured on or before the first remaining "
+            "validation visit_time.",
             SPLIT_SLIPS,
         ),
     ),
@@ -1774,11 +1784,11 @@ def run_checks(root: Path) -> list[tuple[str, str | None]]:
                     unnamed.append((path, check.name, keys))
                     features = features or check.name == FEATURE_CHECK
             if mistake and mistake in charged and ABSENT not in message:
-                results.append((check.name, None))
-            else:
-                results.append((check.name, message))
-                if mistake:
-                    charged.add(mistake)
+                SHARED.add(check.name)
+                message = f'{message} The {SAME_CAUSE} "{charged[mistake]}" costs no points here.'
+            elif mistake:
+                charged.setdefault(mistake, check.name)
+            results.append((check.name, message))
         else:
             results.append((check.name, None))
     return results

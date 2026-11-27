@@ -19,6 +19,8 @@ jupyter:
 
 Choose one regressor from the pinned scikit-learn. Fit candidates on the training rows only and use validation performance to freeze your choice. A simple model is enough, and it does not need to beat persistence. Do not open any Q6 test file in this notebook.
 
+Choose settings that `json.dumps()` can save and that the same regressor accepts after `json.loads()` in Q8. Ridge and a random forest both work with ordinary numeric settings.
+
 [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) and its [Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md) build the same kind of pipeline and compare it on a validation set.
 
 ## 7.1 Setup

@@ -371,11 +371,14 @@ def ols_tables(patients: pd.DataFrame, formula: str = FORMULA, alpha: float = 0.
     return results, coefficients, intervals, residual_bands
 
 
-def split(visits: pd.DataFrame, on: str = "followup_time", trim: bool = True, ranges: str = "followup_time"):
+def split(visits: pd.DataFrame, on: str = "followup_time", trim: bool = True, ranges: str = "followup_time",
+          trim_validation: bool = True):
     """The four partitions of Task 2.2 and their summary rows."""
     train = visits[visits[on] < VALIDATION_START]
     valid = visits[(visits[on] >= VALIDATION_START) & (visits[on] < TEST_START)]
     test = visits[visits[on] >= TEST_START]
+    if trim_validation:
+        valid = valid[valid["followup_time"] <= test["visit_time"].min()]
     fit = train[train["followup_time"] <= valid["visit_time"].min()] if trim else train
     parts = {"train": train, "fit": fit, "validation": valid, "test": test}
     summary = {(name,): {"row_count": len(part), "first_target_time": _instant(part[ranges].min()),
@@ -494,6 +497,9 @@ def expected(tables: dict[str, pd.DataFrame]) -> dict[str, object]:
     untrimmed, s = split(visits, trim=False)
     v, t, k = modeling(untrimmed, features, baseline_rows="train")
     add("fit_not_trimmed", split=s, validation=v, test=t, clinics=k)
+    late_validation, s = split(visits, trim_validation=False)
+    v, _, _ = modeling(late_validation, features)
+    add("validation_not_trimmed", split=s, validation=v)
     v, _, _ = modeling(parts, features, baseline_rows="validation")
     add("baseline_from_validation", validation=v)
     v, t, _ = modeling(parts, features, rooted=False)
@@ -504,8 +510,8 @@ def expected(tables: dict[str, pd.DataFrame]) -> dict[str, object]:
     add("validation_on_test_rows", validation=v)
     _, t, k = modeling(parts, features, refit=True)
     add("refit_on_validation", test=t, clinics=k)
-    _, t, _ = modeling(parts, features, test_scored="validation")
-    add("test_scored_on_validation", test=t)
+    _, t, k = modeling(parts, features, test_scored="validation")
+    add("test_scored_on_validation", test=t, clinics=k)
     add("mean_error_sign_flipped",
         clinics={key: {**row, "mean_error": -row["mean_error"]} for key, row in clinics.items()})
     add("lace_strictly_greater", readmission=readmission(stays, strict=True))

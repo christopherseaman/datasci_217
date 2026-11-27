@@ -15,7 +15,7 @@ Use these nudges after trying the question yourself. Each names the lecture that
 - `"|".join(weather.columns)` joins the column names in file order (Lecture 02's string methods).
 - Parse the source timestamps with `pd.to_datetime()` first. They are naive Chicago wall times, so `.dt.tz_localize("America/Chicago", ambiguous="NaT", nonexistent="NaT")` (Lecture 09's clock-change snippet) marks the times that cannot name one instant.
 - Build the expected hours from the two local endpoints converted to UTC, with `pd.date_range(start, end, freq="h", inclusive="left")` (Lecture 09). Its length is the expected hour count.
-- A histogram of one sensor and a line plot of a daily mean (`resample("D")`, Lecture 09) for each station make a readable pair of panels (Lecture 07).
+- For both plots, compare localized observation times with `pd.Timestamp("2024-01-01", tz="America/Chicago")` (Lecture 09). A histogram and a daily mean line for each station (`resample("D")`) make a readable pair of panels (Lecture 07).
 
 ## Q2: Cleaning Without Inventing Data
 
@@ -60,7 +60,7 @@ Use these nudges after trying the question yourself. Each names the lecture that
 
 ## Q7: Train-Fitted Pipeline
 
-- [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) and its [Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md) build a `ColumnTransformer` with a `OneHotEncoder` and a `SimpleImputer` inside a `Pipeline`.
+- Lecture 10's mixed-column snippet and Lecture 11's taxi pipeline show how one `ColumnTransformer` can encode a category and impute numeric inputs. [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) · [Taxi model comparison](https://github.com/christopherseaman/datasci_217/blob/main/11/demo/04_modeling.md)
 - Fitting the whole pipeline on training rows fits the imputer and the encoder on training rows too, which keeps validation out of preprocessing.
 - `LinearRegression`, `Ridge`, and `RandomForestRegressor` are all in the pinned scikit-learn. Check `model.get_params(deep=False)` for `random_state` and `n_jobs` before setting them.
 - RMSE is `np.sqrt(mean_squared_error(actual, prediction))` (Lecture 10).

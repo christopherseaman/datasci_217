@@ -17,6 +17,10 @@ confirms that:
   a byte-order mark, UTF-16, quoted or padded cells, labels and headers in
   another letter case, US dates, rounded means, `NaN` for an empty cell, and
   every file separated by semicolons (with decimal commas) or by tabs;
+- the two feature paths agree on all 1,364 active episodes and both holdout
+  rows. Removing vitals at or after each prediction time and lab results after
+  it leaves those artifacts unchanged. Five active episodes have no telemetry
+  at or after their prediction times;
 - a mistake is charged once: an omitted value column, a key-only file, and two
   columns renamed with the right values cost only the columns check; two
   renamed with wrong values also cost both values checks; lost key columns
@@ -25,8 +29,9 @@ confirms that:
   cause: UTC days in Task 1.2 (readings only, not episodes); `count()` for
   `size`; hourly means in Task 2.2 (charged once, though Tasks 3.2 and 3.3 are
   built from them); a window that includes the prediction hour (Task 3.3, built
-  from it, still passes, and so does the first-hour file, which accepts each
-  first hour's own heart rate); a rolling mean with neither the shift nor the
+  from it, still passes, and the first-hour check follows the same mistake);
+  first-hour features that use their own hour while score features are correct
+  (the first-hour values check names the current-hour reading); a rolling mean with neither the shift nor the
   `groupby` (the first-hour values check fails too, naming the missing
   `groupby`); a first-hour file holding every hourly row (the rows check, and
   the values check saying "Same cause"); a `shift(1)` or rolling window run without the
@@ -35,8 +40,9 @@ confirms that:
   `first()` or `tail(1)` (only the first-hour values check fails, naming
   `head(1)`); lab clocks localized as UTC
   (charged in Task 3.1, not in `last_lactate`); lactates picked by collection time; episodes with no gap
-  dropped or left blank; extra `score_features` rows from a last-row-before
-  filter (rows check only, Task 3.3 follows the student's file); rule names
+  dropped or left blank; five missing `score_features` rows when the roster
+  depends on the observed grid, or extra rows from a last-row-before filter
+  (rows check only, Task 3.3 follows the student's file); rule names
   lost with the index (the `reset_index()` hint appears for that mistake
   alone); `rolling_3h` with `min_periods=1` (two failures, the second saying
   "same cause");

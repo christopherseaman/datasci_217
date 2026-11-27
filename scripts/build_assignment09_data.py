@@ -18,6 +18,8 @@ against, and copies that file over its handout twin (and the handout's
 `.checks/` cache when present), so the two stay byte-identical. The seed is
 fixed, so every run writes the same bytes.
 
+Pass `--checks-only` to refresh the checks from the released Parquet files.
+
 Columns are generated in this causal order (an arrow means "is an input to"):
 
     patient: neighborhood -> deprivation decile (1 least, 10 most deprived)
@@ -38,6 +40,7 @@ Columns are generated in this causal order (an arrow means "is an input to"):
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import re
 import shutil
@@ -419,14 +422,17 @@ def answers(tables: dict[str, pd.DataFrame], hourly_stat: str = "median", day_zo
                                           median_turnaround_h=("turnaround_h", "median")).reset_index()
 
     # 3.2: past-only features at each episode's prediction time.
-    scored = episodes[["episode_id", "admitted_at", "outcome"]].copy()
-    scored["prediction_time"] = scored["admitted_at"].dt.floor("h") + pd.Timedelta(hours=SCORE_AFTER_H)
-    features = hourly[["episode_id", "recorded_at", "heart_rate"]].copy()
-    by_episode = features.groupby("episode_id")["heart_rate"]
-    features["prev_hour_hr"] = by_episode.shift(1)
-    features["mean_prev_6h"] = by_episode.transform(lambda s: s.shift(1).rolling(6, min_periods=1).mean())
-    features = features.merge(scored, on="episode_id", validate="many_to_one")
-    features = features[features["recorded_at"] == features["prediction_time"]]
+    roster = episodes[["episode_id", "admitted_at", "ended_at", "outcome"]].copy()
+    roster["admission_hour"] = roster["admitted_at"].dt.floor("h")
+    roster["prediction_time"] = roster["admission_hour"] + pd.Timedelta(hours=SCORE_AFTER_H)
+    scored = roster[(roster["admitted_at"] <= roster["prediction_time"])
+                    & (roster["prediction_time"] < roster["ended_at"])]
+    history = hourly.merge(scored[["episode_id", "prediction_time"]], on="episode_id", validate="many_to_one")
+    age = history["prediction_time"] - history["recorded_at"]
+    prev = history[age == pd.Timedelta(hours=1)].set_index("episode_id")["heart_rate"].rename("prev_hour_hr")
+    last_six = history[age.between(pd.Timedelta(hours=1), pd.Timedelta(hours=6))]
+    mean = last_six.groupby("episode_id")["heart_rate"].mean().rename("mean_prev_6h")
+    features = scored.join(pd.concat([prev, mean], axis=1), on="episode_id", validate="one_to_one")
     lactate = labs[labs["test"] == "Lactate"].merge(scored[["episode_id", "prediction_time"]], on="episode_id")
     known = lactate[lactate["resulted_at"] <= lactate["prediction_time"]].sort_values("resulted_at")
     last = known.groupby("episode_id")["value"].last().rename("last_lactate").reset_index()
@@ -445,11 +451,14 @@ def answers(tables: dict[str, pd.DataFrame], hourly_stat: str = "median", day_zo
     # Lactate results whose time was set aside as NaT are unknown, so the checks skip those episodes' last_lactate.
     unknown = set(labs.loc[(labs["test"] == "Lactate") & labs["resulted_at"].isna(), "episode_id"])
     # Every episode's block and outcome, so a holdout summary built from extra score_features rows can be followed.
-    all_blocks = scored.assign(block=np.where(scored["prediction_time"] < HOLDOUT_FROM, "earlier", "later_holdout"),
-                               escalated=scored["outcome"] == "escalated")
+    all_blocks = roster.assign(block=np.where(roster["prediction_time"] < HOLDOUT_FROM, "earlier", "later_holdout"),
+                               escalated=roster["outcome"] == "escalated")
+    admission_hours = roster[["episode_id", "admission_hour"]].rename(columns={"admission_hour": "recorded_at"})
+    first_hour = admission_hours.merge(hourly[["episode_id", "recorded_at", "heart_rate"]],
+                                      on=["episode_id", "recorded_at"], how="left", validate="one_to_one")
     return {"daily": daily, "coverage": coverage, "rules": rules, "turnaround": turnaround, "features": features,
             "blocks": blocks, "holdout": holdout, "unknown_lactate": unknown, "labs": labs, "all_blocks": all_blocks,
-            "first_hour": hourly.groupby("episode_id").head(1).set_index("episode_id")["heart_rate"]}
+            "first_hour": first_hour.set_index("episode_id")["heart_rate"]}
 
 
 def expected(tables: dict[str, pd.DataFrame]) -> dict[str, object]:
@@ -496,12 +505,11 @@ def expected(tables: dict[str, pd.DataFrame]) -> dict[str, object]:
                       _number(utc_features.at[episode, "last_lactate"]))
             for episode in features.index
         },
-        # Block and escalated for the episodes with no hourly row at the prediction time, which a Task 3.2 filter
-        # other than the equality test may save; Task 3.3's own-artifact counts include them.
+        # Block and outcome for episodes that ended by prediction time, so Task 3.3 can follow an enlarged roster.
         "UNSCORED": {row.episode_id: (row.block, bool(row.escalated)) for row in main["all_blocks"].itertuples()
                      if row.episode_id not in features.index},
-        # Each episode's first hourly heart rate, as a median and as a mean: what mean_prev_6h holds in the
-        # first-hour file when the window includes its own hour, which Task 3.2's score features check charges.
+        # The admission-hour median and mean, which the first-hour file can hold when a feature includes its own
+        # hour. Task 3.2's score features check charges that mistake.
         "FIRST_HOUR_HR": {episode: (_number(value), _number(mean["first_hour"].at[episode]))
                           for episode, value in main["first_hour"].items()},
     }
@@ -533,6 +541,13 @@ def write_checks(values: dict[str, object]) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--checks-only", action="store_true", help="read the released Parquet files")
+    if parser.parse_args().checks_only:
+        write_checks(expected({name: pd.read_parquet(DATA / f"{name}.parquet")
+                               for name in ("episodes", "vitals", "labs")}))
+        return
+
     tables = build()
     DATA.mkdir(exist_ok=True)
     for name, table in tables.items():

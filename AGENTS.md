@@ -9,7 +9,7 @@ Adapted from DataSci 223's lecture style guide (`../datasci_223/AGENTS.md`): con
 - A lecture is all the content the instructor talks through and students come back to: explanations, visuals, reference cards, snippets. It is presentation material, not a speaking script or an executable document: no narration, transitions, or asides.
 - A demo is what students redo alone after class or in place of a missed one: step-by-step instructions, visible output, expected results, and enough context to work through it alone.
 - Concise and clear everywhere, assignments included: prefer a few bullets to paragraphs (when listing terms, start each bullet with a bold label), and diagrams, screenshots, and real output over prose. Show rather than describe; drop snippets that exist only to fill the pattern.
-- Humor, comics, and emojis, sparingly, between sections rather than inside explanations; core explanations stay clear. Lecture 03 sets the level: a comic or visual joke about every 150 lines, at least one per block, each tied to the topic beside it, plus a few one-line jokes. Keep only one-liners that land. Preserve relevant humor when editing; never reuse a comic another lecture shows.
+- Place humor between relevant sections and keep core explanations clear. Lecture 03 sets the level: a comic or visual joke about every 150 lines, at least one per block, each tied to the topic beside it, plus a few one-line jokes. Keep only one-liners that land. Preserve relevant humor when editing. Use each xkcd comic once across DataSci 217 and 223.
 - No time estimates, instructor instructions, recaps or summaries, or filler that repeats a heading.
 - Lecture pages carry no pointers to other course pages beyond their top BONUS and demo links: no links or callouts to other pages, and no sentences promoting BONUS, other lectures, or assignments. Notion's page hierarchy and the course overview connect them. Exceptions: a clause connecting a topic to an earlier lecture, Lecture 11's map back to the lectures that taught each skill, and a demo extension's `Prerequisite: BONUS.md, ...` line.
 
@@ -27,7 +27,7 @@ Adapted from DataSci 223's lecture style guide (`../datasci_223/AGENTS.md`): con
 ### Organization
 
 - Each major topic blends concepts, reference material, practical examples, and hands-on demos.
-- Order topics so each uses only what came before. Python follows McKinney's _Python for Data Analysis_ progression.
+- Order topics by what students need to understand. For example, once students see two observations competing for one pivot cell, they can explain why aggregation needs a rule. Group alternative methods around the question they answer. Choose the clearest example for each concept, even when that changes the dataset, story, or code. Python follows McKinney's _Python for Data Analysis_ progression.
 - A section that develops one tool fits, where it helps: problem → basic tool → options → pitfalls and safeguards.
 - Topics form blocks, each ending at a demo break where a conceptual group finishes, not at a word count. Usually three demos near the first third, second third, and end; Lecture 01 keeps four (Git/GitHub setup, shell, Python basics, control structures and debugging); Lecture 08 keeps four (a mini EDA demo, Demo 0, after its opening EDA topic); Lecture 11 keeps one.
 - Place breaks from the lecture (timing, grouping), then move demo sections so each demo practices the block before it. A break may move and topics may be reordered to balance blocks. Demo placement and content change together; a demo that needs untaught material names the sections to move; it is never a reason to leave the break where it is.
@@ -139,7 +139,7 @@ Images and comics:
 
 - The link text is the caption (Notion caption and site `figcaption`); never a separate italic caption paragraph. One line: what it shows or the point, not a restatement of the prose. No source citations such as `Screenshots: VS Code documentation`.
 - Comics are local images between topics, captioned `xkcd NNNN: Title. The joke or point.`, as in the example above.
-- Find and fetch comics with shark-repellent's `xkcd.py` (`X=https://raw.githubusercontent.com/christopherseaman/shark-repellent/main/xkcd/xkcd.py`): `uv run $X index` once, then `uv run $X search TERMS --root .` marks comics already used, `uv run $X used --root .` flags any shared across lectures, and `uv run $X fetch NNNN --outdir NN/media` saves `xkcd_NNNN.png`.
+- Find and fetch comics with shark-repellent's `xkcd.py` (`X=https://raw.githubusercontent.com/christopherseaman/shark-repellent/main/xkcd/xkcd.py`): `uv run $X index` once, then `uv run $X search TERMS --root .` marks comics already used, `uv run $X used --root .` flags any shared across lectures, and `uv run $X fetch NNNN --outdir NN/media` saves `xkcd_NNNN.png`. Before adding one, run `uv run "$X" used --root ../datasci_223` too. Search both courses’ published sources for the ID and title. For legacy files named by topic, check their captions and filenames against `../datasci_223/refs/all_xkcd.csv` and inspect the image when its identity is unclear.
 
 Callouts:
 
@@ -189,7 +189,7 @@ Returns a new `DataFrame`; `left` and `right` are unchanged.
 
 Organization first, styling last. Fix substance (add the missing explanation, visual, or example from the course sources; reorder or move material) rather than only reporting it.
 
-1. Map it: topics in order, the parts each has, and the block leading to each demo.
+1. Read the outline with the example names removed. What idea does each topic use, extend, or call into question? Move or recast sections whose only connection is a shared example. Check where each block leads to a demo.
 2. Organization: blended topics; incremental order with the working path before safeguards; problem → tool → options → pitfalls where it fits; each block builds to a demo that uses only earlier material; lean, with advanced material in BONUS; teaches what its demos and assignment need.
 3. Topics: intros explain (what, why, key ideas, new terms) without story, recap, or detour; subsections carry no unneeded intros; teaching comes before the card; a visual precedes code; cards cover the task; snippets are minimal and correct for Python 3.13 and pandas 3.0.5, with outputs matching real output.
 4. Styling: fix rule violations, not taste. `python3 scripts/lecture_lint.py` checks heading levels, demo markers, pseudo-headings, horizontal rules, and captions, and exits non-zero on a violation.
@@ -205,8 +205,8 @@ Organization first, styling last. Fix substance (add the missing explanation, vi
 - Core content uses only material taught before its break. Label optional extensions and link any approved BONUS prerequisite.
 - Charts may preview a tool taught later, such as seaborn in Lecture 06, when they make a step's result easier to see. The demo's first chart cell opens with `# Preview: plotting is taught later`; the `%pip` line pins the plotting package and lets pip choose its dependencies.
 - Lecture 01 uses plain `print()`; f-strings start in Lecture 02.
-- Build progressive workflows from preceding material, with realistic data and edge cases where they serve the lesson.
-- From Lecture 08 on, a lecture's demos form one believable project for a named stakeholder: each demo opens with the ask, steps are named after the project question (never after a method) and still name the method they use, and independent practice items are follow-up requests. Every concept gets visual output.
+- Build progressive workflows from preceding material. Open with a concrete ask from a named stakeholder when the demo models analyst work. Use short bullets for decisions students must make. At each meaningful decision, show the table, plot, or check that informs the next step.
+- From Lecture 08 on, the demos form one project for a named stakeholder. Name each step after its project question and identify the method in the step. Make independent practice a follow-up request. Give every concept visual output.
 - Demo data come from a seeded generator (`NN/demo/generate_data.py`, `dowhy.gcm` from Lecture 08 on) that declares a causal graph between columns, so confounding and effects arise from the graph and each lesson holds in the fitted numbers. Large (hundreds of thousands to millions of rows), deterministic, Parquet. Fixing a generator to keep a lesson honest is routine work.
 - Show intermediate values, tables, diffs, or saved files after meaningful steps, with concrete expected results.
 - Label an intentional failure's expected error and show the fix. Otherwise demos run end to end without errors.
@@ -221,7 +221,7 @@ Organization first, styling last. Fix substance (add the missing explanation, vi
 - Setup follows Lecture 03 (`uv venv --seed`, activate, `uv sync` on the supplied `pyproject.toml` and `uv.lock`). Terminal and git-identity setup appear only in Assignment 01, git identity as a fallback for when a commit or push asks for it. No Windows or troubleshooting paragraphs.
 - Check your work is very brief. Homework notebooks list both the manual `python3 check_assignment.py` run and the notebook's final `run_checks()` cell (GitHub runs the latest checks on push), then commit the outputs. Exams: Restart and Run All, then commit and push, with no file table or shell checks (each task's Checkpoint names its artifact, header, and line count) and no separate Submit section. The positive, artifact-based completion contract lives in a linked `CHECKS.md`. Say "checks," not "public checks."
 - Checks run on every push; a new fork may need Actions enabled once.
-- Structure each assignment (its split, tasks, and artifacts) to teach the material the way an analyst would most likely use it; this file sets no per-assignment structure.
+- Let students repeat the decisions taught in lecture and demo independently. Follow the order an analyst would use for the assignment’s data and outputs. Use the end-to-end demo workflow as the template for the final.
 - Size: homework stays near Assignment 04 (about 9 subtasks, 6 artifacts); the midterm is the larger, cumulative task.
 - Exams withhold graded counts; give worked examples on tiny samples, self-check invariants, and a `HINTS.md` for diagnosis instead.
 
@@ -229,6 +229,7 @@ Organization first, styling last. Fix substance (add the missing explanation, vi
 
 - Generated data (05 and 06): the handout ships a seeded stdlib `generate_data.py` and `data_manifest.json`; `data/` is gitignored, and the notebook's first cell builds and verifies it. Several MB, so students must use code; identical bytes on every platform and Python 3.9 to 3.13.
 - Hosted data (08 to 10): `scripts/build_assignmentNN_data.py` builds a large fixed dataset into `NN/assignment/data/*.parquet`, committed here; the scaffold's first cells download it from `main` when missing.
+- When eligibility depends on who was enrolled at a cutoff, start from that roster. Keep eligible patients with missing readings. Use records and labels available by each decision cutoff. In predictive workflows, audit release coverage on the full source. Use training rows for exploratory analysis that informs modeling.
 - Graded outputs are small CSV summaries an analyst would hand over (audits, counts, logs, fixed small extracts) and charts; checks grade what an artifact shows, never its file size.
 - Parquet is the default for generated datasets and saved demo tables from Lecture 05 on; graded artifacts stay CSV.
 - Files that do not depend on a validation gate save before its `assert`.
@@ -252,7 +253,7 @@ Organization first, styling last. Fix substance (add the missing explanation, vi
 
 - Use ignored `scratch/` or `tmp/` in this repo, not the system temporary disk.
 - Keep images local, with paths relative to the referring document; verify their contents before embedding. Screenshots show the actual action or state; reuse a relevant local asset over adding decoration.
-- Check every demo break against the content before it. Execute changed scripts, or regenerate and execute changed notebooks, and inspect outputs, not just exit status.
+- Check which earlier idea makes each later lecture topic understandable. At each demo break, check that students have learned the methods the practical steps use. Execute changed scripts, or regenerate and execute changed notebooks, and inspect outputs, not just exit status.
 - Verify assignments with fresh scratch completions using only preceding lectures and demos, graded by the authoritative checks, plus a valid alternative solution where grading changes.
 - Run the Eleventy build for site configuration, template, navigation, or rendering changes; it does not replace content review or demo execution.
 
@@ -274,7 +275,7 @@ Instructor decisions; do not reopen them in reviews.
 - 06 keeps the join-type comparison and cross-join audit. 07 keeps its accepted compaction.
 - 08 keeps SSH/tmux/Jupyter in the lecture, with `gh codespace ssh --config` named as a practice machine; its demos carry no terminal steps until the instructor sets up a course server. 08 also keeps filter thresholds, within-group apply (sorting, `nlargest`), the MultiIndex result, the `.values` length error, the instructor's video, PDFs, and bookmark after the callout, and `research.png`.
 - 09's blocks are dated data plus all resampling (bins, missing readings, grids, per-patient resampling, gap runs), then rolling windows and visualization, then clocks (time zones) and honest entity history; Demo 2 still practices grids and gap runs along with rolling windows; its Python `datetime` section stays in main; frequency inference, specialized schedules, clock-time alternatives, percentage changes, and Grouper are BONUS.
-- 10 keeps XGBoost and Keras, the Zoolander hook, and the lab-analyzer, practice-exam, and scrambled-chart analogies. Demo 10's prospective workflow uses only labels available at its first validation cutoff.
-- 11 stays at its pre-pacing version plus "A Step-by-Step EDA Pass" and the EDA step in Demo 03. Lecture 11 uses NYC taxis; Assignment 11 uses Chicago beach weather.
+- 10 keeps XGBoost and Keras, the Zoolander hook, and the lab-analyzer, practice-exam, and scrambled-chart analogies. Its demos use visualization-friendly datasets bundled with scikit-learn and statsmodels. Its prospective forecasts use only labels available at each fitting or selection cutoff.
+- 11 keeps one demo break and the training-only EDA pass. Its four core NYC taxi notebooks model the complete Chicago beach weather final workflow, from release coverage to a report comparing both frozen forecasts on the same test rows.
 - The midterm is `06/mid-term`; its data keep `E04` as an unmatched satellite code and 70/250 mmHg as teaching boundaries. Assignment 01's report gets full credit when the summary prints sit inside the loop.
 - Spoken-practice material (mock interviews, talk-through prompts) is covered by another course. Colab validation is out of scope.

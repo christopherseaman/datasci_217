@@ -2,7 +2,7 @@
 
 Every figure is computed from the lecture's snippet data (the 60-patient `clinic`
 table), from scikit-learn's diabetes and breast-cancer datasets, or from small simulated
-home readings. None uses the demos' data; the numbers each caption states are asserted below.
+home readings. Assertions check the values reported in the captions.
 
 Run from the repository root. TensorFlow is needed for the four biopsy-model figures
 (xgboost_early_stopping, keras_loss_curves, keras_dropout_curves, model_comparison),
@@ -27,6 +27,7 @@ import pandas as pd  # noqa: E402
 import statsmodels.formula.api as smf  # noqa: E402
 from cycler import cycler  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Rectangle  # noqa: E402
+from sklearn.base import clone  # noqa: E402
 from sklearn.datasets import load_breast_cancer, load_diabetes  # noqa: E402
 from sklearn.dummy import DummyRegressor  # noqa: E402
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestClassifier  # noqa: E402
@@ -139,12 +140,14 @@ def diabetes_split():
         model.fit(X_train, y_train)
         valid_mae[name] = mean_absolute_error(y_valid, model.predict(X_valid))
     assert [round(v, 2) for v in valid_mae.values()] == [64.13, 42.94, 42.62, 42.45]
-    final = Pipeline([("scale", StandardScaler()), ("model", Lasso(alpha=2.0))])
+    winner = min(valid_mae, key=valid_mae.get)
+    final = clone(models[winner])
     final.fit(X_train_valid, y_train_valid)
     test_mae = mean_absolute_error(y_test, final.predict(X_test))
     assert round(test_mae, 2) == 42.84
     return dict(X_train=X_train, X_valid=X_valid, y_train=y_train, y_valid=y_valid,
-                models=models, valid_mae=valid_mae, test_mae=test_mae)
+                models=models, valid_mae=valid_mae, winner=winner, test_mae=test_mae,
+                n_test=len(y_test))
 
 
 @cache
@@ -363,7 +366,7 @@ def bootstrap_interval():
     ax.set_ylim(-top * 0.18, top * 1.08)
     ax.set_xlim(min(boot) - 0.05, max(boot) + 0.75)
     ax.set(xlabel="BMI coefficient refit on a resample (mmHg per kg/m²)", ylabel="Resamples",
-           title="1,000 resampled clinics: the middle 95% of BMI slopes")
+           title="Resampling 60 patients: the middle 95% of 1,000 BMI slopes")
     save(fig, "bootstrap_interval.png")
 
 
@@ -504,32 +507,40 @@ def overfit_polynomial():
 
 
 def target_time_split():
-    """The 210 simulated readings by target time, colored by role, with the label-availability cutoff."""
+    """Plot target dates against both forecast cutoffs for the 210 simulated readings."""
     readings = home_readings()
     train = readings[readings["target_time"] < "2026-02-09"]
     valid = readings[(readings["target_time"] >= "2026-02-09") & (readings["target_time"] < "2026-02-23")]
     test = readings[readings["target_time"] >= "2026-02-23"]
-    cutoff = valid["reading_time"].min()
-    fit_rows = train[train["target_time"] <= cutoff]
-    late = train[train["target_time"] > cutoff]
-    assert (len(fit_rows), len(late), len(valid), len(test)) == (91, 29, 60, 30)
-    assert str(cutoff) == "2026-02-02 01:58:00", cutoff
+    fit_cutoff = valid["reading_time"].min()
+    selection_cutoff = test["reading_time"].min()
+    fit_now = train["target_time"] <= fit_cutoff
+    select_now = valid["target_time"] <= selection_cutoff
+    assert (len(train), len(valid), len(test)) == (120, 60, 30)
+    assert (fit_now.sum(), select_now.sum()) == (91, 31)
+    assert str(fit_cutoff) == "2026-02-02 01:58:00", fit_cutoff
+    assert str(selection_cutoff) == "2026-02-16 00:04:00", selection_cutoff
 
-    fig, ax = plt.subplots(figsize=(10, 4.6))
-    for part, color, label in [
-        (fit_rows, BLUE, f"training, label known by the cutoff: {len(fit_rows)}"),
-        (late, GREY, f"training, label arrives after the cutoff (not fitted): {len(late)}"),
-        (valid, ORANGE, f"validation: {len(valid)}"),
-        (test, GREEN, f"test: {len(test)}"),
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+    for part, color, filled, label in [
+        (train[fit_now], BLUE, True, "Training: available for fitting"),
+        (train[~fit_now], BLUE, False, "Training: too late for fitting"),
+        (valid[select_now], ORANGE, True, "Validation: available for selection"),
+        (valid[~select_now], ORANGE, False, "Validation: too late for selection"),
+        (test, GREEN, True, "Test"),
     ]:
-        ax.scatter(part["target_time"], part["patient_id"].str[1:].astype(int), s=16, color=color, label=label)
-    ax.axvline(cutoff, color=INK, linestyle="--", linewidth=1.2)
-    ax.text(cutoff, 31.3, f"  first validation prediction, {cutoff:%b} {cutoff.day} {cutoff:%H:%M}",
-            fontsize=9.5, va="bottom")
-    ax.set(xlabel="Target time (when sbp_next is measured)", ylabel="Patient", ylim=(0, 33),
+        ax.scatter(part["target_time"], part["patient_id"].str[1:].astype(int), s=20,
+                   facecolors=color if filled else "none", edgecolors=color, linewidths=1,
+                   label=f"{label} ({len(part)})")
+    for cutoff, title in [(fit_cutoff, "First validation forecast"), (selection_cutoff, "First test forecast")]:
+        ax.axvline(cutoff, color=INK, linestyle="--", linewidth=1.2)
+        ax.text(cutoff, 1.02, f"{title}\n{cutoff:%b} {cutoff.day}, {cutoff:%H:%M}",
+                transform=ax.get_xaxis_transform(), fontsize=10, ha="center", va="bottom")
+    ax.set(xlabel="Target time (when the label becomes available)", ylabel="Patient", ylim=(0, 32),
            yticks=[1, 10, 20, 30])
+    ax.xaxis.set_major_locator(matplotlib.dates.WeekdayLocator(byweekday=matplotlib.dates.MO))
     ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%b %d"))
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=2, fontsize=9, frameon=False)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=3, fontsize=9, frameon=False)
     save(fig, "target_time_split.png")
 
 
@@ -671,25 +682,31 @@ def permutation_importance_chart():
 
 
 def freeze_test_once():
-    """Four validation MAEs that pick the Lasso, then its single test MAE."""
+    """Trace four candidates from training through selection to the held-out result."""
     d = diabetes_split()
-    rows = list(d["valid_mae"].items())
-    fig, ax = plt.subplots(figsize=(8, 3.6))
-    labels = [name for name, _ in rows] + ["frozen Lasso, test rows"]
-    for i, (name, mae) in enumerate(rows):
-        y = len(labels) - 1 - i
-        ax.plot(mae, y, "o", color=BLUE, markersize=9)
-        ax.text(mae + 0.6, y, f"{mae:.2f}", va="center", fontsize=10)
-    ax.plot(d["test_mae"], 0, "D", color=VERMILLION, markersize=9)
-    ax.text(d["test_mae"] + 0.6, 0, f"{d['test_mae']:.2f}, opened once", va="center", fontsize=10,
-            color=VERMILLION)
-    ax.axhline(0.5, color=GREY, linewidth=0.8)
-    ax.set_yticks(range(len(labels)), labels[::-1])
-    ax.text(66.5, 4.35, "validation MAE (choose)", ha="right", fontsize=9.5, color=BLUE)
-    ax.text(66.5, 0.25, "test MAE (report)", ha="right", fontsize=9.5, color=VERMILLION, va="top")
-    ax.set(xlim=(38, 67), ylim=(-0.6, 4.6), xlabel="Mean absolute error (progression score points)")
-    ax.tick_params(axis="y", length=0)
-    ax.spines["left"].set_visible(False)
+    fig, ax = plt.subplots(figsize=(10, 3.8))
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    ax.axis("off")
+    n_train, n_valid = len(d["y_train"]), len(d["y_valid"])
+    columns = [(0.01, "Fit each candidate", f"{n_train} training patients"),
+               (0.34, "Compare errors", f"Same {n_valid} validation patients"),
+               (0.75, "Test the winner", f"{d['n_test']} held-out patients")]
+    for x, title, subtitle in columns:
+        ax.text(x, 0.91, title, fontsize=15, weight="bold")
+        ax.text(x, 0.81, subtitle, fontsize=10)
+    for i, (name, mae) in enumerate(d["valid_mae"].items()):
+        y = 0.65 - 0.14 * i
+        chosen = name == d["winner"]
+        color = BLUE if chosen else INK
+        ax.text(0.01, y, name.capitalize().replace("alpha=", "α = "), color=color, va="center")
+        ax.annotate("", (0.32, y), (0.24, y), arrowprops=dict(arrowstyle="->", color=GREY))
+        ax.text(0.34, y, f"{mae:.2f}" + ("   lowest MAE" if chosen else ""), color=color,
+                weight="bold" if chosen else "normal", va="center")
+        if chosen:
+            ax.annotate("", (0.74, y), (0.565, y), arrowprops=dict(arrowstyle="->", lw=2, color=BLUE))
+            ax.text(0.65, y + 0.045, f"Refit on {n_train + n_valid}", fontsize=10, ha="center", color=BLUE)
+            ax.text(0.75, y, f"{d['test_mae']:.2f} MAE", fontsize=15, weight="bold", va="center")
+    ax.text(0.01, 0.03, "Mean absolute error (MAE) in diabetes progression points. Lower is better.", fontsize=10)
     save(fig, "freeze_test_once.png")
 
 

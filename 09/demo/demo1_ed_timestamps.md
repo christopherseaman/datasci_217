@@ -17,13 +17,11 @@ jupyter:
 
 # Demo 1: The Winter ED Boarding Report
 
-Riverside Health's Chief Nursing Officer, Dr. Ana Reyes, leads a winter program on patients who wait too long or go unwatched. She has asked the analytics team for three pieces of work, one per demo:
+Dr. Ana Reyes, Riverside Health's chief nursing officer, needs evidence for the January 7, 2025 staffing vote. Should the four emergency departments (EDs) add a winter surge nursing team for patients **boarding**, or waiting for an inpatient bed after admission? The two-year synthetic extract records arrival and departure, so the report measures total ED stay for each visit.
 
-- **Demo 1, ED boarding**: how long patients stay in the four emergency departments (EDs), for the staffing committee.
-- **Demo 2, monitoring on 4 West**: how much of each step-down stay was actually on the bedside monitor, for the patient-safety review.
-- **Demo 3, an early-warning score**: a day-1 training table from the three ward hospitals, for the decision to pilot a score.
-
-**This phase's ask.** On January 7, 2025, the staffing committee decides whether to fund a winter surge nurse team for admitted patients who wait in the ED for an inpatient bed (**boarding**). Dr. Reyes needs four answers by then: which months the share of visits over 4 hours (the system's target) rises, whose stays grow in winter, whether every ED's data is complete, and why the charge nurses' 4-hour arrival counts do not match the analysts'. The data is a two-year visit extract with every timestamp stored as text. All visits and patients are synthetic.
+- Parse timestamps, calculate stays, and check which dates each ED reported.
+- Compare the share of stays over 4 hours by month, then identify which patients waited longer.
+- Use arrivals to plan shift hours and reconcile the nurses' 4-hour counts.
 
 Run the cells from top to bottom.
 
@@ -34,9 +32,9 @@ Run the cells from top to bottom.
 
 ## Core walkthrough
 
-### 1. The extract arrives as text
+### 1. What did the four EDs send?
 
-This supplied cell downloads `generate_data.py` when the folder lacks it (`urlretrieve(url, path)` saves the file at a web address to `path`), runs its `build()` when a table in `data/` is missing, and reads the ED table. `build()` writes all seven Lecture 09 tables in about 25 seconds, once. It uses a fixed seed, so your values match the ones below.
+The setup cell fetches `generate_data.py` if needed. If the ED table is missing, `build()` writes the seven Lecture 09 tables with a fixed seed, so your counts match the ones below.
 
 ```python
 from datetime import datetime, timedelta
@@ -60,11 +58,30 @@ display(ed.head(3))
 display(ed.dtypes)
 ```
 
-Expect `(627505, 9)`: one row per visit at the Central, Northside, Eastside, and Harbor EDs from January 2023 through December 2024. `arrival_time` and `departure_time` are `str`, so nothing can be subtracted or sorted by time yet. `esi` is the Emergency Severity Index triage level, 1 (most urgent) to 5.
+Expect `(627505, 9)`: one row per visit at the Central, Northside, Eastside, and Harbor EDs from January 2023 through December 2024. `arrival_time` and `departure_time` are `str`. Parse them before calculating elapsed time. `esi` is the Emergency Severity Index triage level, 1 (most urgent) to 5.
 
-### 2. Which dates does the committee's window cover?
+### 2. Which timestamp values are unusable?
 
-The committee also wants the last 28 days before the meeting, and the slide footer says how old the data is and when the numbers were pulled. Single dates are a job for Python's `datetime`: `strptime()` reads the meeting date as the agenda writes it, `timedelta` counts back, `datetime()` builds the extract's last day, subtracting two datetimes gives a `timedelta` whose `.days` counts whole days, `datetime.now()` reads the computer's clock, and `strftime()` writes dates the way the slide will.
+`pd.to_datetime()` with `format=` states the pattern the extract promises; `errors='coerce'` turns any text that does not fit into `NaT` instead of stopping, so the bad values can be counted and shown.
+
+```python
+ed['arrival'] = pd.to_datetime(ed['arrival_time'], format='%Y-%m-%d %H:%M', errors='coerce')
+ed['departure'] = pd.to_datetime(ed['departure_time'], format='%Y-%m-%d %H:%M', errors='coerce')
+print('Arrival text that failed to parse:', ed['arrival'].isna().sum())
+print('Departure text missing:', ed['departure_time'].isna().sum(), ' Departure NaT:', ed['departure'].isna().sum())
+display(ed.loc[ed['arrival'].isna(), 'arrival_time'].value_counts())
+display(ed.groupby('disposition')['departure_time'].apply(lambda s: s.isna().mean()).round(3))
+```
+
+Expect `150` arrivals that failed and `7676` departures, all of them already missing in the text. The failures are five codes, 30 rows each: an empty string, `UNKNOWN`, two dates that do not exist (`2023-02-29`, in a non-leap year, and `2024-06-31`), and the hour `24:10`. Report the 150 exclusions. Missing departure times are concentrated among patients who left without being seen (`0.450`, compared with `0.003` for discharged patients). The stay summaries will represent visits with both times recorded.
+
+### 3. Which dates does the committee's window cover?
+
+The committee wants counts for the 28 days before the meeting. The slide footer shows how old the extract is and when the report ran.
+
+- Use `strptime()` to read the agenda date and `timedelta(days=28)` to count back.
+- Build the extract end date with `datetime()`. Subtract it from the meeting date and read the gap in whole `.days`.
+- Read the computer's clock with `datetime.now()` and format the footer with `strftime()`.
 
 ```python
 meeting = datetime.strptime('January 7, 2025', '%B %d, %Y')
@@ -78,24 +95,9 @@ print('Pulled', datetime.now().strftime('%Y-%m-%d %H:%M'))
 
 Expect `2025-01-07 00:00:00`, `Window starts Tuesday, December 10, 2024`, and `Data ends 7 days before the meeting`. The `Pulled` line shows your own date and time, so it changes on every run. Step 5 uses the meeting and window dates to select rows.
 
-### 3. 150 arrival times will not parse
+### 4. Which stays can we measure?
 
-`pd.to_datetime()` with `format=` states the pattern the extract promises; `errors='coerce'` turns any text that does not fit into `NaT` instead of stopping, so the bad values can be counted and shown.
-
-```python
-ed['arrival'] = pd.to_datetime(ed['arrival_time'], format='%Y-%m-%d %H:%M', errors='coerce')
-ed['departure'] = pd.to_datetime(ed['departure_time'], format='%Y-%m-%d %H:%M', errors='coerce')
-print('Arrival text that failed to parse:', ed['arrival'].isna().sum())
-print('Departure text missing:', ed['departure_time'].isna().sum(), ' Departure NaT:', ed['departure'].isna().sum())
-display(ed.loc[ed['arrival'].isna(), 'arrival_time'].value_counts())
-display(ed.groupby('disposition')['departure_time'].apply(lambda s: s.isna().mean()).round(3))
-```
-
-Expect `150` arrivals that failed and `7676` departures, all of them already missing in the text. The failures are five codes, 30 rows each: an empty string, `UNKNOWN`, two dates that do not exist (`2023-02-29`, in a non-leap year, and `2024-06-31`), and the hour `24:10`. 150 of 627,505 rows is too few to change any monthly share, so drop them and report the count. The missing departures are not random: `0.450` of patients who left without being seen have none, against `0.003` of discharged patients, because nobody checks out a patient who walked out.
-
-### 4. Do admitted patients really wait longest?
-
-Subtracting two datetime columns gives each visit's length of stay as a `timedelta64`; `.dt.total_seconds() / 3600` turns it into hours, and `.dt.days` counts its whole days. A stay below zero is a typing error, so count those before trusting any summary.
+Subtract arrival from departure to get an elapsed time (`timedelta64`). Convert it to hours with `.dt.total_seconds() / 3600`. Count negative stays before keeping valid stays and marking which exceeded 4 hours.
 
 ```python
 ed['stay'] = ed['departure'] - ed['arrival']
@@ -105,33 +107,11 @@ display(ed.loc[ed['los_hours'] < 0, ['arrival_time', 'departure_time', 'los_hour
 
 valid = ed[ed['los_hours'] >= 0].copy()
 valid['over_4h'] = valid['los_hours'] > 4
-display(valid.groupby('disposition').agg(visits=('los_hours', 'size'),
-                                         median_hours=('los_hours', 'median'),
-                                         share_over_4h=('over_4h', 'mean')).round(2))
-display(valid.loc[valid['stay'].dt.days >= 1, 'disposition'].value_counts())
 ```
 
-Expect `75` departures before arrival, from `-14.0` to `-20.3` hours in the first three: each departure was typed with the previous day's date, so they leave the summary. A missing stay (`NaN`) is not `>= 0` either, so `valid` also leaves out the visits with no arrival or departure time from step 3, and the left-without-being-seen row counts only the `7024` who were checked out. Admitted patients have the longest median stay, `6.85` hours, and `0.89` of them stay over 4 hours. Discharged patients have a median of `2.83` hours, with `0.26` over 4 hours. Of the `984` stays of a whole day or more, `974` are admitted patients.
+Expect `75` departures before arrival, from `-14.0` to `-20.3` hours in the first three: each departure was typed with the previous day's date, so they leave the summary. A missing stay (`NaN`) is not `>= 0` either, so `valid` also leaves out the visits with no arrival or departure time from step 2.
 
-Draw each disposition's stays against the 4-hour target. Stays over 24 hours are drawn at 24. `ax.axvline(4)` draws a vertical reference line at 4 hours. `sharex=True` puts the four panels on one hours axis.
-
-```python
-dispositions = sorted(valid['disposition'].unique())
-fig, axes = plt.subplots(len(dispositions), 1, figsize=(9, 2 * len(dispositions)), sharex=True)
-for ax, disposition in zip(axes, dispositions):
-    ax.hist(valid.loc[valid['disposition'] == disposition, 'los_hours'].clip(upper=24), bins=48, color='steelblue')
-    ax.axvline(4, color='#D55E00', linestyle='--')
-    ax.set(title=disposition, ylabel='Visits')
-axes[-1].set(xlabel='Length of stay (hours)')
-plt.tight_layout()
-plt.show()
-```
-
-Expect four panels on one hours axis. Most admitted bars sit right of the dashed 4-hour line, peaking near 5 to 6 hours, with a spike at 24 for patients who waited over a day for a bed. Discharged stays peak near 2 to 3 hours, left of the line.
-
-**What we tell Dr. Reyes:** 9 in 10 admitted patients miss the 4-hour target, against 1 in 4 discharged patients.
-
-### 5. The flu-week slice raises `KeyError`
+### 5. How busy were flu week and summer week?
 
 The committee wants a flu-peak week beside a summer week. A `DatetimeIndex` lets `.loc` select by calendar, but this intentional error shows that the index must be sorted first: the extract is ordered by site, so arrivals jump back to January 2023 at each new site.
 
@@ -160,11 +140,11 @@ weeks = pd.DataFrame({
 display(weeks)
 ```
 
-Expect `Sorted? True` and `January 2024 visits: 30493`. Every site saw more visits in the flu-peak week of January 1 to 7, 2024 than in July 8 to 14 (Central `2899` against `2476`, Eastside `1556` against `1255`). Both slice endpoints are included, so each week holds 7 full days. The `datetime` values from step 2 work as endpoints too: the report window runs from December 10 to the end of the data on December 31 (Central `7546` visits).
+Expect `Sorted? True` and `January 2024 visits: 30493`. Every site saw more visits in the flu-peak week of January 1 to 7, 2024 than in July 8 to 14 (Central `2899` against `2476`, Eastside `1556` against `1255`). Both slice endpoints are included, so each week holds 7 full days. The `datetime` values from step 3 work as endpoints too: the report window runs from December 10 to the end of the data on December 31 (Central `7546` visits).
 
 ### 6. Did every ED send data every day?
 
-A day with no rows can mean a quiet day or a broken data feed, and a monthly share built on a broken feed is wrong. `pd.date_range()` lists every calendar day the extract should cover; `resample('D').count()` counts each site's visits per day and gives a day with no rows `0`.
+Check the feed before comparing months. Use `pd.date_range()` to count the days the extract should cover. Compare that total with each site's daily counts from `resample('D').count()`. Within each site's date span, a day with no rows gets a count of zero.
 
 ```python
 all_days = pd.date_range('2023-01-01', '2024-12-31', freq='D')
@@ -181,9 +161,9 @@ ax.set(title='Eastside ED visits per day, June to October 2024', xlabel='Date', 
 plt.show()
 ```
 
-Expect `731 days in the extract`, and `731` daily rows for every site. Central, Northside, and Harbor have `0` days with no visits. Eastside has `9`, August 12 to 20, 2024, in a row: an ED that sees about 170 patients a day did not go quiet for nine days, so its feed failed. The chart shows about 130 to 220 visits a day, then a flat line at `0` for those nine days.
+Expect `731 days in the extract`, and `731` daily rows for every site. Central, Northside, and Harbor have `0` days with no visits. Eastside has `9`, August 12 to 20, 2024, in a row: nine empty days at an ED that usually sees about 170 patients a day suggest a feed outage. The chart shows about 130 to 220 visits a day, then a flat line at `0` for those nine days.
 
-**What we tell Dr. Reyes:** Eastside's August 2024 visit count is 9 days short because its feed failed. The monthly shares in step 7 use only the days that reported, and the slide footnotes the outage.
+**What we tell Dr. Reyes:** Eastside has no visit records for nine days in August 2024. Footnote the suspected outage on the monthly chart and describe August using the records received.
 
 ### 7. Which months need the surge team?
 
@@ -203,6 +183,35 @@ plt.show()
 
 Expect the three worst months to be `2023-12-31` (`0.443`), `2024-01-31` (`0.435`), and `2023-01-31` (`0.409`), and the best near `0.38` (`2024-11-30`, `0.380`). The line sits near 0.39 most of the year and jumps in December 2023 and January 2024, the flu peak.
 
+Compare the typical stay and the share over 4 hours for each **disposition**, the recorded outcome of the ED visit. Use `.dt.days` to count whole days in each stay.
+
+```python
+display(valid.groupby('disposition').agg(visits=('los_hours', 'size'),
+                                         median_hours=('los_hours', 'median'),
+                                         share_over_4h=('over_4h', 'mean')).round(2))
+display(valid.loc[valid['stay'].dt.days >= 1, 'disposition'].value_counts())
+```
+
+Expect the longest median stay among admitted patients (`6.85` hours), with `0.89` staying over 4 hours. Discharged patients have a median of `2.83` hours, with `0.26` over 4 hours. Of the `984` stays of a whole day or more, `974` are admitted patients. For patients who left without being seen, the summary covers the `7024` with valid stay lengths.
+
+Draw each disposition's stays against the 4-hour target. Stays over 24 hours are drawn at 24. `ax.axvline(4)` draws a vertical reference line at 4 hours. `sharex=True` puts the four panels on one hours axis.
+
+```python
+dispositions = sorted(valid['disposition'].unique())
+fig, axes = plt.subplots(len(dispositions), 1, figsize=(9, 2 * len(dispositions)), sharex=True)
+for ax, disposition in zip(axes, dispositions):
+    ax.hist(valid.loc[valid['disposition'] == disposition, 'los_hours'].clip(upper=24), bins=48, color='steelblue')
+    ax.axvline(4, color='#D55E00', linestyle='--')
+    ax.set(title=disposition, ylabel='Visits')
+axes[-1].set(xlabel='Length of stay (hours)')
+plt.tight_layout()
+plt.show()
+```
+
+Expect four panels on one hours axis. Most admitted bars sit right of the dashed 4-hour line, peaking near 5 to 6 hours, with a spike at 24 for visits that lasted at least a day. Discharged stays peak near 2 to 3 hours, left of the line.
+
+**What we tell Dr. Reyes:** 9 in 10 admitted patients miss the 4-hour target, against 1 in 4 discharged patients.
+
 Split by disposition to see whose stays grow in winter. The loop adds one column per disposition to each table: the monthly share over 4 hours, then the monthly median stay in hours.
 
 ```python
@@ -215,7 +224,7 @@ display(by_disposition.loc['2023-11':'2024-02', ['admitted', 'discharged']].roun
 display(median_hours.loc['2023-11':'2024-02', ['admitted', 'discharged']].round(2))
 ```
 
-Expect admitted patients to rise from `0.886` over 4 hours in November 2023 to `0.962` in January 2024, and discharged patients from `0.259` to `0.292`. The admitted share has little room to rise, so the second table shows the change in hours: the median admitted stay grows from `6.87` hours in November 2023 to `9.07` in January 2024, and the discharged median from `2.82` to `2.97`. Every patient waits longer in a crowded ED; admitted patients also wait for inpatient beds, which fill in flu season.
+Expect admitted patients to rise from `0.886` over 4 hours in November 2023 to `0.962` in January 2024, and discharged patients from `0.259` to `0.292`. The admitted share has little room to rise, so the second table shows the change in hours: the median admitted stay grows from `6.87` hours in November 2023 to `9.07` in January 2024, and the discharged median from `2.82` to `2.97`. The winter increase is larger for admitted patients. Total time in the ED includes the wait for a bed, but the extract has no admission decision time to measure that wait separately.
 
 The table shows four months. Draw all 24 with one line per disposition: `melt()` (Lecture 06) turns the wide `median_hours` table into one row per month and disposition, the long form `hue=` needs.
 
@@ -230,11 +239,11 @@ plt.show()
 
 Expect four lines over 24 months. The admitted line sits near 6.5 hours from February to October 2023 and March to October 2024, climbs from `6.87` in November 2023 to `8.85` in December and `9.07` in January 2024, and is back at `6.98` in February. It is also raised in January 2023 (`7.63`) and December 2024 (`7.35`), the edges of the other two winters. The discharged line stays between `2.75` and `3.00` hours, the left-without-being-seen line rises from about `1.0` to `1.23`, and the transferred line (`5.03` to `5.61`) shows no winter rise.
 
-**What we tell Dr. Reyes:** fund the surge team for December and January; that is when the share over 4 hours rises from about 0.39 to 0.44, and the median admitted stay grows by about 2 hours.
+**What we tell Dr. Reyes:** The ED records support surge staffing in December and January. The share of visits over 4 hours rises from about 0.39 to 0.44, and the median admitted stay grows by about 2 hours.
 
 ### 8. Which hours does the surge team cover, and why does the 08:00 count not match?
 
-To place the surge team's shifts, start with the hours patients arrive. `.dt.hour` reads the clock hour from each arrival, and `.dt.floor('D')` rounds each arrival down to its date, so dividing the visits per hour by the number of days gives the average arrivals in that hour.
+Count arrivals by clock hour with `.dt.hour`. Use `.dt.floor('D')` to count the dates with arrivals. Divide each hour's count by the number of dates to get average arrivals in that hour.
 
 ```python
 n_days = arrived['arrival'].dt.floor('D').nunique()
@@ -249,7 +258,7 @@ ax.set(title='Average ED arrivals by hour of day, all four sites, 2023 to 2024',
 plt.show()
 ```
 
-Expect `Days: 731` and `Busiest hour: 11 54.0  Quietest hour: 4 11.1`: about five times as many patients arrive late in the morning as before dawn, and the bars stay high from 10:00 through 19:00. Admitted patients stay a median of `6.85` hours (step 4), so the patients who arrive in those hours wait for beds through the evening and night: the surge team's shifts start in the afternoon and run later than the arrival peak.
+Expect `Days: 731` and `Busiest hour: 11 54.0  Quietest hour: 4 11.1`: about five times as many patients arrive late in the morning as before dawn, and the bars stay high from 10:00 through 19:00. Admitted patients stay a median of `6.85` hours (step 7). Use that duration and the arrival peak to propose afternoon shifts that extend into the evening.
 
 The bars average all seven weekdays together. Split them: `.dt.dayofweek` numbers each arrival's weekday from 0 (Monday), `unstack()` (Lecture 08) moves the hours into columns, and 731 days hold about `n_days / 7` of each weekday.
 
@@ -285,6 +294,8 @@ plt.show()
 Expect `Arrival at exactly 08:00: V00147280`: `.loc` with one timestamp returns that visit. Then one table with 7 labels: each rule leaves one label empty (`NaN`), and the shared labels hold different counts. By default, bins include their start and carry it as the label: `08:00` means 08:00 to 11:59 and holds `84.0`. With `closed='right', label='right'`, `08:00` means after 04:00 up to and including 08:00 and holds `26.0`, the nurses' number. In the chart, the blue bar at each label counts the 4 hours after it and the orange bar the 4 hours before it.
 
 **What we tell Dr. Reyes:** the two counts agree once both use the nurses' rule; the slide states it ("blocks end at the labeled hour").
+
+ED timestamps show time spent in the department. For Dr. Reyes's next decision on portable monitors, the 4 West telemetry archive shows which parts of a stay had readings.
 
 ## Independent practice
 
@@ -432,4 +443,4 @@ for site in ['Central', 'Eastside']:
     print(site, pd.infer_freq(site_daily.index))
 ```
 
-Expect `Central D` and `Eastside None`: the nine missing August days break the daily spacing, the same outage step 6 found.
+Expect `Central D` and `Eastside None`: the nine missing August days break the daily spacing, the same suspected outage step 6 flagged.

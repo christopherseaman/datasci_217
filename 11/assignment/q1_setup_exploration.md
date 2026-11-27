@@ -17,7 +17,7 @@ jupyter:
 
 **5 points**
 
-Before analyzing Chicago beach weather, confirm that you have the same frozen release as everyone else. Then look at each station's coverage, an ordinary sensor distribution, and the shape of the time series.
+Verify the frozen Chicago beach weather release and check each station's coverage. Use only training-period observations for the sensor plots.
 
 [`assignment.md`](assignment.md#q1-setup-and-exploration) defines each Q1 file. This notebook saves three of them.
 
@@ -92,7 +92,7 @@ COVERAGE_COLUMNS = [
 
 ## 1.4 First Visualizations
 
-Create one figure with at least two labeled panels: an ordinary sensor distribution and a time-series preview for each station. A short slice or a daily summary is easier to read than every point.
+Use only localized observations before 2024-01-01 00:00 in Chicago for both plots. Create one figure with at least two labeled panels showing one sensor's distribution and a time-series preview for each station. A short slice or a daily summary is easier to read than every point.
 
 ```python
 # TODO: Build the figure and save it with plt.savefig("output/q1_visualizations.png").
@@ -105,7 +105,7 @@ Create one figure with at least two labeled panels: an ordinary sensor distribut
 
 - [ ] The seven audit rows are in order, each observed value measured from the file, and each `passed` is True.
 - [ ] Coverage counts the valid localized hours over the full release window.
-- [ ] The figure has titles, labeled axes, a distribution, and a time-series preview.
+- [ ] Both plots use only observations before local 2024-01-01. They have titles and labeled axes.
 - [ ] Each CSV's first line and line count match its checkpoint.
 
 Next: [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb)

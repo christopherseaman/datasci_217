@@ -17,9 +17,12 @@ jupyter:
 
 # Demo 2: Is 4 West Watching Its Patients?
 
-Phase 2 of Dr. Reyes's winter program moves from the ED to 4 West, a 24-bed step-down unit where every patient wears bedside telemetry: a monitor writes heart rate and oxygen saturation (SpO2) every 5 minutes.
+Demo 1 checked when the ED feed went quiet. On 4 West, a bedside monitor should record heart rate and oxygen saturation (SpO2) every five minutes of a patient's stay.
 
-**This phase's ask.** The unit's nurse manager, Sam Okoye, and the patient-safety officer meet at the end of the month to decide whether to buy portable telemetry units, which keep a patient monitored during imaging and walks. They want, from last winter's monitor archive (January to March 2024): how much of patients' time on the unit was monitored, when the gaps happen, which stays had 3 or more clock hours in a row with no reading, and a review of stay `S0023`, transferred to the ICU on January 6, including which window the unit's heart-rate alert should use. All stays and readings are synthetic.
+Sam Okoye, the unit's nurse manager, and the patient-safety officer use the January to March 2024 synthetic archive to decide whether to buy portable monitors for imaging and walks.
+
+- Measure hourly coverage within each stay and flag gaps of three or more empty hours.
+- Review what the monitor showed before stay `S0023`'s ICU transfer and choose an alert window.
 
 Run the cells from top to bottom.
 
@@ -32,7 +35,7 @@ Run the cells from top to bottom.
 
 ### 1. Load the stays and the monitor feed
 
-This supplied cell downloads `generate_data.py` when the folder lacks it (`urlretrieve(url, path)` saves the file at a web address to `path`), runs its `build()` when a table in `data/` is missing (about 25 seconds, once), and reads three tables. The seed is fixed, so your values match the ones below.
+Load the stay, telemetry, and nurse-charted temperature tables with `pd.read_parquet()`. The supplied setup downloads the generator if needed and builds missing data from a fixed seed.
 
 ```python
 from pathlib import Path
@@ -60,11 +63,13 @@ display(stays['outcome'].value_counts())
 print('Readmitted patients:', stays['patient_id'].duplicated().sum())
 ```
 
-Expect `(688, 7) (550659, 5) (11509, 3)`: 688 stays, over half a million monitor readings, and the temperatures nurses charted every 4 hours. Most stays end in discharge (`630`); `37` end in an ICU transfer, and `21` were still on the unit when the archive ends on March 31. `57` stays belong to a patient with an earlier stay, so `stay_id`, not `patient_id`, names one continuous monitoring episode.
+Expect 688 stays, 550,659 monitor readings, and 11,509 temperature records. Check the outcomes: 630 discharges, 37 ICU transfers, and 21 still on the unit at the archive cutoff. The 57 stays for returning patients make `stay_id` the key for one continuous monitoring episode.
 
 ### 2. What did the monitor record in each hour of each stay?
 
-The safety officer's unit of review is a stay-hour. Resample inside each stay, as in Lecture 08's split-apply-combine: a bin that mixed two patients would describe neither. Named aggregation gives each summary its own column. A full hour holds 12 readings; `source_row` is a column of ones, so its `count` includes readings whose heart rate is missing.
+- Group by `stay_id` before `resample('h')` so each row covers one stay-hour.
+- Use `agg()` to put vital-sign summaries beside the reading count. Count `source_row` so a record with a missing heart rate still counts.
+- Compare against 12 scheduled readings per full hour. Admission and departure hours may have fewer scheduled readings.
 
 ```python
 telemetry['source_row'] = 1
@@ -83,9 +88,9 @@ print(hourly.shape)
 display(hourly.head(4).round({'mean_hr': 1}))
 ```
 
-Expect `(49375, 7)`: one row per stay per clock hour, from each stay's first hour to its last. The grid stops at each stay's last reading, so time off the monitor just before the patient left is not counted. `S0001`'s first hour, `00:00`, has only `4` readings, because the patient arrived at 00:39; its next hours have `12`.
+Expect 49,375 stay-hours. `S0001` arrived at 00:39, so its first hour has four readings and the next hours have 12. The grid spans the first through last recorded hour of each stay. Whole empty hours before the first reading or after the last fall outside this audit.
 
-Draw the hourly mean for three stays that were on the unit together in the first days of January, one line per stay.
+Plot the hourly means with `sns.lineplot()` and list the empty hours beside the chart.
 
 ```python
 three = ['S0002', 'S0005', 'S0006']
@@ -96,9 +101,9 @@ plt.show()
 display(hourly.loc[hourly['stay_id'].isin(three) & (hourly['n_readings'] == 0), ['stay_id', 'recorded_at', 'mean_hr']])
 ```
 
-Expect three lines that start within two hours of each other on January 1 and end at different times: `S0002` on January 2 at 12:00, `S0006` on January 3 at 18:00, and `S0005` on January 4 at 22:00. `S0006` runs highest, between `87` and `107` bpm; the other two stay between `56` and `91`. The table lists `4` hours with no reading, where `mean_hr` is `NaN`: `S0002` on January 2 at 10:00, and `S0005` on January 1 at 19:00 and 20:00 and January 4 at 14:00. The lines do not break there. `sns.lineplot()` skips a missing value and joins the hours on either side, so this chart hides the gaps that steps 3 and 4 count.
+The three lines start within two hours of each other on January 1 and end on different dates. The table shows four empty hours across `S0002` and `S0005`. Check the table for gaps because `sns.lineplot()` joins the points on either side of `NaN`.
 
-A first draft grouped by `patient_id`. Count what that does to the readmitted patients.
+Compare `groupby('patient_id')` with `groupby('stay_id')` to see what readmissions do to the grid.
 
 ```python
 by_patient = telemetry.set_index('recorded_at').groupby('patient_id')['source_row'].resample('h').count()
@@ -106,11 +111,11 @@ print('Hours grouped by stay:', len(hourly), ' by patient:', len(by_patient))
 print('Empty hours by stay:', (hourly['n_readings'] == 0).sum(), ' by patient:', (by_patient == 0).sum())
 ```
 
-Expect `49375` hours by stay against `76697` by patient, and `1260` empty hours against `28902`. The extra 27,642 empty hours are weeks at home between admissions, which the safety review would have counted as monitoring gaps.
+Expect 1,260 empty hours by stay and 28,902 by patient. The additional 27,642 hours measure time between admissions.
 
 ### 3. When do patients come off the monitor?
 
-`pd.cut()` (Lecture 05) sorts each stay-hour by its reading count, and `value_counts(normalize=True)` returns shares in place of counts. The clock hour of each empty stay-hour shows when the gaps happen.
+Classify each stay-hour with `pd.cut()` and compute shares with `value_counts(normalize=True)`. Group empty hours by `.dt.hour` to see when they occur.
 
 ```python
 coverage = pd.cut(hourly['n_readings'], bins=[-1, 0, 11, 12], labels=['none', 'partial', 'full'])
@@ -124,13 +129,11 @@ plt.show()
 print('Empty hours starting 09:00 to 20:00:', round(empty_hour.between(9, 20).mean(), 3))
 ```
 
-Expect `0.870` of stay-hours `full` (all 12 readings), `0.105` `partial` (a short break, or the first or last hour of a stay), and `0.026` `none`: 1,260 whole hours with no reading. The bars are low overnight (`11` to `20` empty hours an hour from 02:00 to 08:00), rise at 09:00, and stay between `66` and `90` an hour from 10:00 through 21:00. `0.73` of empty hours start between 09:00 and 20:00, when patients go to imaging, walk the hall, or shower.
-
-**What we tell Sam:** 1 stay-hour in 40 has no reading, and three in four of those fall in the daytime, when patients leave the bed. Portable units target exactly those hours.
+Across the 49,375 stay-hours, expect shares of 0.870 full, 0.105 partial, and 0.026 empty. A first or last hour with fewer than 12 readings counts as partial even when every scheduled reading arrived. About 73% of empty hours start from 09:00 through 20:00, when patients are more likely to leave the bed. Sam can use the timing to assess when portable monitors might help.
 
 ### 4. Which stays had 3 or more empty hours in a row?
 
-The safety officer reviews every stay with a long gap. A **gap run** is a stretch of consecutive empty hours. `observed` is `True` for an hour with at least one reading; its running count per stay (`cumsum()`) stays flat through a gap, so each gap's hours share a `run_id`.
+A **gap run** is a stretch of consecutive empty hours. Mark hours with readings, then use `cumsum()` within each stay. The sum remains constant across each gap, so `groupby().size()` can count its hours.
 
 ```python
 hourly['observed'] = hourly['n_readings'] > 0
@@ -148,9 +151,9 @@ ax.set(title='Length of each telemetry gap run', xlabel='Consecutive empty hours
 plt.show()
 ```
 
-Expect `615 gap runs`. The tallest bar is one empty hour (`365` runs), but `128` runs last 3 to 8 hours, long enough to miss a deterioration, and two last `9`.
+Expect 615 runs, including 365 one-hour gaps and two nine-hour gaps.
 
-A stay with no gaps has no rows in `runs`. A left merge (Lecture 06) onto every stay keeps those stays, and `fillna(0)` records their zero runs, so the review list counts every stay.
+Summarize the runs by stay. Use a left merge and `fillna(0)` to keep stays that had no empty hours.
 
 ```python
 per_stay = runs.groupby('stay_id').agg(n_gaps=('gap_hours', 'count'), longest_gap=('gap_hours', 'max')).reset_index()
@@ -162,13 +165,11 @@ display(audit.sort_values(['longest_gap', 'n_gaps'], ascending=False).head(3))
 display(audit.groupby('outcome').agg(stays=('longest_gap', 'size'), share_3h_or_more=('longest_gap', lambda s: (s >= 3).mean())).round(3))
 ```
 
-Expect `Stays with no empty hour: 318 of 688` and `116` stays with 3 or more empty hours in a row, the safety officer's review list. A run counts whole empty clock hours, so a break from 10:05 to 13:55 is a 2-hour run and stays off the list. The top row is `S0509`, with two gaps, the longer `9.0` hours. `0.270` of ICU transfers had 3 or more empty hours in a row (10 of 37), against `0.165` of discharged stays (104 of 630).
+Expect 318 of 688 stays with no empty hour and 116 with three or more in a row. A break from 10:05 to 13:55 contributes two whole empty clock hours. One of the longest gaps is nine hours in `S0509`. The three-hour threshold flags 10 of 37 ICU transfers and 104 of 630 discharges. Four transfers would move the ICU share by about 11 percentage points.
 
-**What we tell Sam:** 116 stays, 1 in 6, had 3 or more empty hours in a row. Transfers look worse, but with only 37 of them, four stays move that share by about 10 points, so one quarter cannot show that the monitor misses sicker patients more often.
+### 5. What temperature could the team see between rounds?
 
-### 5. The temperature grid will not build
-
-The review wants nurse-charted temperatures beside the hourly monitor table, which means laying every stay's 4-hourly temperatures on an hourly grid with `asfreq()`. This intentional error shows the first attempt.
+Bring nurse-charted temperatures onto the hourly grid for the `S0023` review. First try `asfreq()` on the original records. This cell demonstrates an intentional error.
 
 ```python
 try:
@@ -177,7 +178,7 @@ except ValueError as error:
     print('ValueError:', error)
 ```
 
-Expect `ValueError: cannot reindex on an axis with duplicate labels`: some stay has two rows at the same time, and `asfreq()` can put only one value in each slot. Count the repeated keys and look at a few.
+Expect `ValueError: cannot reindex on an axis with duplicate labels`. An hourly slot needs one value. Use `duplicated()` to find rounds with multiple entries.
 
 ```python
 repeated = temps.duplicated(['stay_id', 'charted_at'], keep=False)
@@ -187,14 +188,18 @@ print('Share of repeated rounds with a reading of 99.5 or more:',
       round((temps[repeated].groupby(['stay_id', 'charted_at'])['temperature_f'].max() >= 99.5).mean(), 2))
 ```
 
-Expect `Repeated rows: 241  stays: 105`. The pairs match or differ by a few tenths, such as `S0005`'s `100.2` and `99.6` at 08:00 on January 3, and `0.87` of the repeated rounds include a reading of 99.5 °F or more: a nurse who sees a fever rechecks it and charts the recheck under the same round. Keep one row per stay and round: the mean of the reading and its recheck.
+Expect 241 extra rows across 105 stays. At 08:00 on January 3, `S0005` has 100.2 and 99.6 °F. In 87% of repeated rounds, at least one reading reaches 99.5 °F. Use the mean to represent the reading and its recheck.
 
 ```python
 temps = temps.groupby(['stay_id', 'charted_at'], as_index=False)['temperature_f'].mean()
 print(temps.shape, temps.duplicated(['stay_id', 'charted_at']).sum())
 ```
 
-Expect `(11268, 3) 0`. Now upsample `S0023`'s temperatures to an hourly grid three ways: `asfreq()` leaves the new hours empty, `ffill(limit=2)` carries each round forward for two hours, and `interpolate()` draws a straight line between rounds. In the chart, `drawstyle='steps-post'` holds each value flat until the next one.
+Expect 11,268 rows and zero repeated keys. Compare three ways to upsample `S0023`'s temperatures to an hourly grid.
+
+- `asfreq()` leaves new hours empty.
+- `ffill(limit=2)` carries each round forward for two hours. `drawstyle='steps-post'` holds its value flat in the plot.
+- `interpolate()` draws a straight line between rounds using the readings on both sides.
 
 ```python
 one_temp = temps[temps['stay_id'] == 'S0023'].set_index('charted_at')['temperature_f']
@@ -215,11 +220,11 @@ ax.legend(loc='upper left')
 plt.show()
 ```
 
-Expect the table to end with `S0023`'s last three rounds, `97.4`, `98.6`, and `99.4` °F at 08:00, 12:00, and 16:00. `asfreq` is `NaN` between rounds. `ffill_2` repeats each round for two hours, and the hour before the next round stays `NaN`, so the orange steps break there. `interpolate` climbs from 12:00 and reaches `99.2` at 15:00, a value that needs the 16:00 reading, which no alert running at 15:00 could have seen. Only the black dots were measured.
+The black dots mark the measured values: 97.4, 98.6, and 99.4 °F at 08:00, 12:00, and 16:00. The orange steps break where the two-hour carry ends. The interpolated 99.2 °F at 15:00 uses the 16:00 reading, which the alert would receive one hour later.
 
 ### 6. Rapid-response review: which window should the alert use?
 
-`S0023` went to the ICU at 17:12 on January 6, after almost two and a half hours off the monitor late that morning. The unit's alert smooths heart rate before comparing it with 120 bpm. Compare a 12-reading count window (one hour when nothing is missing) with a 1-hour time window around the patient's return.
+`S0023` went to the ICU at 17:12 on January 6. Compare `rolling(12)` with `rolling('1h')` around the return to the monitor. Both use 12 readings when the monitor reports every five minutes.
 
 ```python
 s0023 = telemetry[telemetry['stay_id'] == 'S0023'].set_index('recorded_at')['heart_rate'].dropna()
@@ -227,13 +232,14 @@ windows = pd.DataFrame({
     'heart_rate': s0023,
     'last_12_readings': s0023.rolling(12).mean(),
     'last_1_hour': s0023.rolling('1h').mean(),
+    'hour_min_3_readings': s0023.rolling('1h', min_periods=3).mean(),
 })
-display(windows.loc['2024-01-06 10:30':'2024-01-06 14:30'].round(1))
+display(windows.loc['2024-01-06 11:20':'2024-01-06 14:45'].round(1))
 ```
 
-Expect the jump from `11:30` straight to `13:55`: the heart rate rose from about 100 to `118.0` while nobody could see it. At 13:55, `last_12_readings` is `98.3`, still mostly readings from before the gap, while `last_1_hour` is `118.0`, the 13:55 reading alone. By 14:30 the count window has climbed only to `116.7`; the time window reads `125.0`. A count window follows rows; a time window follows the clock.
+The last reading before the gap was at 11:30. At 13:55 the 12-reading mean still includes older readings and is 98.3 bpm. The hourly mean is 118.0 bpm from the new reading alone. Requiring three readings leaves that estimate blank until 14:05.
 
-Plot the last 24 hours for the review slide: the raw readings, a 1-hour rolling mean with a band of plus or minus one rolling standard deviation, and a dotted line at the 120 bpm alert. Every reading sits on a 5-minute mark, so `asfreq('5min')` adds `NaN` rows across the gap and the line breaks there instead of bridging it.
+Plot the raw readings, the 1-hour mean, and a band of one rolling standard deviation on either side. Use `asfreq('5min')` to break the lines where data are missing. Add the 120 bpm threshold with `ax.axhline()`.
 
 ```python
 last_day = s0023.loc['2024-01-05 17:12':]
@@ -253,13 +259,13 @@ plt.show()
 print('First hour mean:', round(last_day.iloc[:12].mean(), 1), ' Last hour mean:', round(last_day.iloc[-12:].mean(), 1))
 ```
 
-Expect `First hour mean: 93.3  Last hour mean: 136.8`. The band drifts from about 82 bpm overnight to about 97 by 11:30. The gray dots stop after 11:30 and resume at 13:55, and the line and its band break across that gap. After the gap, the 1-hour mean starts near 118 and stays above the alert line from 14:00 to the transfer and climbs to about 137. Right after a gap the 1-hour window averages one or two readings, so a single bad reading can trip it; `rolling('1h', min_periods=3)` waits for three readings and still passes 120 at 14:05.
+The readings and band break from 11:30 to 13:55. The first and final hours average 93.3 and 136.8 bpm. The 1-hour mean crosses 120 bpm at 14:00. `rolling('1h', min_periods=3)` waits for three readings and still crosses at 14:05. The 12-reading mean crosses at 14:40.
 
-**What we tell Sam:** after a patient returns to the monitor, a 1-hour time window reaches the alert level within 10 minutes, while a 12-reading window lags by up to an hour. The alert should use the time window, and the heart rate that climbed unseen during this patient's 2.5-hour gap is the case for portable units.
+For this case, requiring three readings within one hour flags the rise 35 minutes sooner than averaging 12 readings. Monitoring stopped after 11:30 and resumed at 13:55. What could an early-warning score know from routine ward records during such a gap?
 
 ## Independent practice
 
-These are follow-up requests from the unit and the program; continue on your own after class. The cells reuse `stays`, `telemetry`, `temps` (one row per round after step 5), `hourly`, and `s0023` from the core; if the runtime closed, run the cells above again first.
+Run the core walkthrough again if you started a new runtime.
 
 ### 1. The unit director wants a monthly unit report
 
@@ -277,25 +283,32 @@ Expect three month-end rows, `2024-01-31` to `2024-03-31`, with `247`, `209`, an
 
 ### 2. The morning huddle list is too long
 
-The huddle lists any stay whose heart rate topped 120 bpm the day before, and the charge nurse says the list names half the unit. A single 5-minute reading can be a motion artifact: when the patient moves, the monitor can count the jolts as beats. Compare the daily maximum of the raw readings with the daily maximum of the hourly medians from step 2, and count how many ICU transfers each rule would have listed.
+At the 07:00 huddle, the charge nurse wants a list of patients still on 4 West whose heart rate topped 120 bpm the day before. A single 5-minute reading can be a motion artifact: when the patient moves, the monitor can count the jolts as beats.
+
+Compare the daily maximum of the raw readings with the daily maximum of the hourly medians from step 2. First count the stay-days where only the raw rule flags a reading. Then add 31 hours to each day's midnight to get the next morning's 07:00 huddle. Keep stays with `left_at` after the huddle. For stays still on the unit when the archive ended, `left_at` is the archive cutoff.
 
 ```python
 raw_daily = telemetry.set_index('recorded_at').groupby('stay_id')['heart_rate'].resample('D').max()
 hour_daily = hourly.set_index('recorded_at').groupby('stay_id')['median_hr'].resample('D').max()
-outcome = stays.set_index('stay_id')['outcome']
-for name, daily in [('raw reading', raw_daily), ('hourly median', hour_daily)]:
-    flagged = daily[daily > 120].reset_index()['stay_id'].unique()
-    print(f'{name:>13}: {len(flagged)} stays flagged,',
-          (outcome[flagged] == 'ICU transfer').sum(), 'of', (outcome == 'ICU transfer').sum(), 'ICU transfers')
 both = pd.DataFrame({'raw_max': raw_daily, 'hourly_median_max': hour_daily})
 one_reading = both[(both['raw_max'] > 120) & (both['hourly_median_max'] <= 120)]
 print('Stay-days flagged by a reading but by no hour:', len(one_reading))
 stay, day = one_reading.index[0]
 that_day = telemetry[(telemetry['stay_id'] == stay) & (telemetry['recorded_at'].dt.floor('D') == day)]
 display(that_day.sort_values('heart_rate', ascending=False).head(4))
+
+huddles = both.reset_index().merge(stays[['stay_id', 'left_at', 'outcome']], on='stay_id', validate='many_to_one')
+huddles['huddle_at'] = huddles['recorded_at'] + pd.Timedelta(hours=31)
+huddles = huddles[huddles['huddle_at'] < huddles['left_at']]
+for name, column in [('raw reading', 'raw_max'), ('hourly median', 'hourly_median_max')]:
+    flagged = huddles[huddles[column] > 120]
+    print(f'{name:>13}: {flagged["stay_id"].nunique()} stays listed,',
+          flagged.loc[flagged['outcome'] == 'ICU transfer', 'stay_id'].nunique(), 'later ICU transfers')
 ```
 
-Expect `raw reading: 366 stays flagged, 34 of 37 ICU transfers` and `hourly median: 29 stays flagged, 22 of 37 ICU transfers`. `493` stay-days are flagged by a reading but by no hour. The example, `S0001` on January 1, has one reading of `145.0` at 06:40 and none above `90.0` the rest of the day. The hourly median cuts the list from 366 stays to 29 but misses 12 more transfers, so neither rule replaces looking at the trend.
+The daily comparison finds `493` stay-days where only the raw reading rule flags the stay. On January 1, `S0001` has a reading of `145.0` bpm at 06:40. All other readings that day are at or below `90.0` bpm.
+
+Across the 07:00 huddles, the raw rule lists `266` distinct stays, including `25` later ICU transfers. The hourly median lists `11` stays, including `5` later transfers. The hourly median gives the charge nurse a shorter list and identifies fewer stays that later need ICU care.
 
 ### 3. The review wants every stay's temperatures beside the monitor hours
 

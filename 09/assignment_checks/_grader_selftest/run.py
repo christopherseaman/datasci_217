@@ -13,8 +13,8 @@ check, and a missing file costs only its own artifact's checks. The plausible
 mistakes (UTC days, count() for size, hourly means, a leaking window, a shift
 or rolling window run without the groupby, lab
 clocks localized as UTC, episodes with no gap dropped or left blank, lactates
-picked by collection time, extra score_features rows from a last-row-before
-filter, rule names lost with the index) each cost only their own check, with
+picked by collection time, scoring restricted to the telemetry grid, extra score_features rows from a
+last-row-before filter, rule names lost with the index) each cost only their own check, with
 messages naming the cause; a rolling_3h with min_periods=1 fails both count
 checks, the second saying "same cause". It also confirms that the data and the frozen values in
 `_value_checks.py` match `scripts/build_assignment09_data.py`, that the
@@ -72,13 +72,16 @@ FEATURE_COLUMNS = ["episode_id", "prev_hour_hr", "mean_prev_6h", "last_lactate"]
 def solve(hourly_stat: str = "median", day_zone: str = "America/New_York", size: str = "size",
           lab_zone: str = "America/New_York", leak: bool = False, lactate_time: str = "resulted_at",
           masks: bool = False, hour_count: str = "source_row", rolling_min: int | None = None,
-          at_or_before: bool = False, ungrouped: str = "", first_row: str = "head") -> dict[str, pd.DataFrame]:
+          roster: str = "active", ungrouped: str = "", first_row: str = "head",
+          truncate: bool = False) -> dict[str, pd.DataFrame]:
     """Answer the assignment with the README's pandas calls; returns {artifact path: frame to save}.
 
     The options reproduce one slip each; `masks=True` takes another valid route to the Task 3.2 features, and
     `hour_count="heart_rate"` counts Task 2.1's hours from heart rates, which the checks also accept.
-    `rolling_min=1` lets rolling_3h average fewer than three hours, and `at_or_before=True` keeps each episode's
-    last hourly row at or before the prediction time, which adds the episodes that ended earlier.
+    `rolling_min=1` lets rolling_3h average fewer than three hours.
+    `roster="last_row"` keeps each episode's last grid row at or before the prediction time.
+    `roster="observed_grid"` requires the observation grid to cover the prediction hour.
+    `truncate=True` removes all vitals at or after each cutoff and lab results after each cutoff for scoring.
     `ungrouped="shift"` runs shift(1) and the rolling window down the whole table, and `ungrouped="rolling"`
     groups the shift but not the rolling window; both borrow the first hours' features from the episode above.
     `ungrouped="window"` is a rolling mean with neither the shift nor the groupby.
@@ -135,9 +138,29 @@ def solve(hourly_stat: str = "median", day_zone: str = "America/New_York", size:
         orders=("episode_id", "size"), timed_results=("resulted_at", "count"),
         median_turnaround_h=("turnaround_h", "median"))
 
-    scored = episodes[["episode_id", "admitted_at", "outcome"]].copy()
+    scored = episodes[["episode_id", "admitted_at", "ended_at", "outcome"]].copy()
     scored["prediction_time"] = scored["admitted_at"].dt.floor("h") + pd.Timedelta(hours=24)
-    features = hourly[["episode_id", "recorded_at", "heart_rate"]].copy()
+    active = (scored["admitted_at"] <= scored["prediction_time"]) & (scored["prediction_time"] < scored["ended_at"])
+    active_roster = scored.loc[active, ["episode_id", "prediction_time", "outcome"]]
+    assert len(active_roster) == 1364
+    if truncate:
+        cutoff = scored.set_index("episode_id")["prediction_time"]
+        history = vitals[vitals["recorded_at"] < vitals["episode_id"].map(cutoff)]
+        hourly = getattr(history.set_index("recorded_at").groupby("episode_id")["heart_rate"].resample("h"),
+                         hourly_stat)().reset_index()
+        labs = labs[labs["resulted_at"] <= labs["episode_id"].map(cutoff)]
+
+    features = hourly[["episode_id", "recorded_at", "heart_rate"]]
+    if roster != "observed_grid":
+        clock_hours = scored[["episode_id", "prediction_time", "ended_at"]].merge(
+            pd.DataFrame({"offset": pd.to_timedelta(range(25), unit="h")}), how="cross")
+        clock_hours["recorded_at"] = clock_hours["prediction_time"] - clock_hours["offset"]
+        keys = ["episode_id", "recorded_at"]
+        features = (clock_hours.loc[clock_hours["recorded_at"] < clock_hours["ended_at"], keys]
+                    .merge(features, on=keys, how="left", validate="one_to_one")
+                    .sort_values(keys).reset_index(drop=True))
+    else:
+        features = features.copy()
     by_episode = features.groupby("episode_id")["heart_rate"]
     start = 0 if leak else 1
     if ungrouped == "shift":
@@ -158,29 +181,30 @@ def solve(hourly_stat: str = "median", day_zone: str = "America/New_York", size:
     first_hours = picked[["episode_id", "prev_hour_hr", "mean_prev_6h"]]
     assert first_row == "all" or len(first_hours) == len(value_checks.COVERAGE)
     if masks:
-        # Another valid route: the hourly rows before each prediction time, picked by time instead of by shift.
-        timed = hourly.merge(scored, on="episode_id", validate="many_to_one")
+        timed = hourly.merge(active_roster, on="episode_id", validate="many_to_one")
         before = timed[timed["recorded_at"] < timed["prediction_time"]]
         last_hour = before[before["recorded_at"] == before["prediction_time"] - pd.Timedelta(hours=1)]
         six = before[before["recorded_at"] >= before["prediction_time"] - pd.Timedelta(hours=6)]
-        on_grid = timed.loc[timed["recorded_at"] == timed["prediction_time"], ["episode_id", "prediction_time", "outcome"]]
-        score_features = (on_grid
+        score_features = (active_roster
                           .merge(last_hour[["episode_id", "heart_rate"]].rename(columns={"heart_rate": "prev_hour_hr"}),
                                  on="episode_id", how="left", validate="one_to_one")
                           .merge(six.groupby("episode_id")["heart_rate"].mean().rename("mean_prev_6h").reset_index(),
                                  on="episode_id", how="left", validate="one_to_one"))
     else:
         features = features.merge(scored, on="episode_id", validate="many_to_one")
-        score_features = features[features["recorded_at"] == features["prediction_time"]]
-        if at_or_before:
+        if roster == "last_row":
             score_features = features[features["recorded_at"] <= features["prediction_time"]].groupby("episode_id").tail(1)
+        else:
+            score_features = features[features["recorded_at"] == features["prediction_time"]]
+            if roster == "active":
+                score_features = score_features[score_features["episode_id"].isin(active_roster["episode_id"])]
     lactate = labs[labs["test"] == "Lactate"].merge(scored[["episode_id", "prediction_time"]], on="episode_id",
                                                      validate="many_to_one")
     known = lactate[lactate[lactate_time] <= lactate["prediction_time"]]
     last_lactate = (known.sort_values(lactate_time).groupby("episode_id")["value"].last().rename("last_lactate")
                     .reset_index())
     score_features = score_features.merge(last_lactate, on="episode_id", how="left", validate="one_to_one")
-    assert len(score_features) == len(value_checks.FEATURES) + at_or_before * len(value_checks.UNSCORED)
+    assert len(score_features) == {"active": 1364, "observed_grid": 1359, "last_row": 1400}[roster]
 
     blocks = score_features.copy()
     blocks["block"] = np.where(blocks["prediction_time"] < pd.Timestamp("2026-03-01", tz="UTC"), "earlier",
@@ -323,10 +347,8 @@ def check_handout_files() -> None:
             assert not cell["outputs"] and cell["execution_count"] is None, cell.get("id")
 
 
-def alternative() -> dict[str, str | bytes]:
-    """The same answers by another route and written the way another careful student might."""
-    frames = solve(masks=True)
-
+def alternative(frames: dict[str, pd.DataFrame]) -> dict[str, str | bytes]:
+    """Write the alternative answers in other valid CSV formats."""
     daily = frames[DAILY].copy()
     daily["date"] = daily["date"].dt.strftime("%m/%d/%Y")
     daily = daily[["episodes", "readings", "date"]]
@@ -386,6 +408,11 @@ def run() -> None:
     check_readme()
     check_handout_files()
     frames = solve()
+    masked = solve(masks=True)
+    for alternative_frames in (masked, solve(truncate=True)):
+        for path, key in ((FEATURES, "episode_id"), (HOLDOUT, "block")):
+            pd.testing.assert_frame_equal(frames[path].set_index(key).sort_index(),
+                                          alternative_frames[path].set_index(key).sort_index())
     correct = as_files(frames)
 
     SCRATCH.mkdir(exist_ok=True)
@@ -440,7 +467,7 @@ def run() -> None:
             (root / name).write_text("raise RuntimeError('submission code must not run')\n", encoding="utf-8")
         assert graded(root)["score"] == 100
 
-        result = graded(submission("alternative", alternative()))
+        result = graded(submission("alternative", alternative(masked)))
         assert result["score"] == 100, {name: detail(result, name) for name in failing(result)}
 
         # Task 2.1's hours counted from heart_rate skip readings with no heart rate: accepted too.
@@ -507,7 +534,10 @@ def run() -> None:
         borrowed = "first-hour features: prev_hour_hr and mean_prev_6h values"
         # The window's own hour also fills the first-hour file with each first hour's own heart rate, which that
         # file accepts: the leak is charged once, in the score features.
-        only("leaking-window", files, {"score features: mean_prev_6h values"}, "never the prediction hour itself")
+        only("leaking-window", files, {"score features: mean_prev_6h values"},
+             "six closed clock hours before prediction time")
+        only("first-hour-only-window", changed(FIRST_HOUR, leaked[FIRST_HOUR]), {borrowed},
+             "contains its own hour's heart rate")
         # No shift and no groupby in the rolling mean are two mistakes: the first-hour check names the groupby.
         both = as_files(solve(ungrouped="window"))
         files = dict(correct)
@@ -519,7 +549,10 @@ def run() -> None:
         assert unshifted[FIRST_HOUR] != correct[FIRST_HOUR] and unshifted[HOLDOUT] == correct[HOLDOUT]
         files = dict(correct)
         files.update({FEATURES: unshifted[FEATURES], FIRST_HOUR: unshifted[FIRST_HOUR]})
-        only("unshifted-prev-hour", files, {"score features: prev_hour_hr values"}, "shift(1)")
+        only("unshifted-prev-hour", files, {"score features: prev_hour_hr values"},
+             "exact clock hour before prediction time")
+        only("first-hour-only-unshifted", changed(FIRST_HOUR, unshifted[FIRST_HOUR]), {borrowed},
+             "contains its own hour's heart rate")
         # head(1) forgotten: every hourly row is saved, so the values check claims no cause, grouped or not.
         for label, ungrouped in (("grouped", ""), ("ungrouped", "shift")):
             every_row = as_files(solve(ungrouped=ungrouped, first_row="all"))
@@ -531,20 +564,19 @@ def run() -> None:
         # The right rows with their blanks filled with 0: the message names the fill, never head(1) or a groupby.
         result = only("first-hour-zeros", changed(FIRST_HOUR, frames[FIRST_HOUR].fillna(0).to_csv(index=False)),
                       {borrowed}, "filled with 0")
-        assert "not each episode's first hourly row" not in detail(result, borrowed)
+        assert "not each episode's admission-hour rows" not in detail(result, borrowed)
         # Grouped features, wrong row saved: the message names head(1), never a missing groupby.
         for pick in ("first", "tail"):
             wrong_row = as_files(solve(first_row=pick))
             assert wrong_row[FEATURES] == correct[FEATURES], pick
             result = only(f"first-hour-{pick}", changed(FIRST_HOUR, wrong_row[FIRST_HOUR]), {borrowed},
-                          "These are not each episode's first hourly row", 'groupby("episode_id").head(1)')
+                          "These are not each episode's admission-hour rows", 'groupby("episode_id").head(1)')
             assert "without groupby" not in detail(result, borrowed), pick
-        # A shift or rolling window run without the groupby borrows from the episode above. Every scored row sits at
-        # least 21 hours into its episode, so score_features.csv is unchanged; the first-hour file shows the leak.
+        # Ungrouped features can cross episodes at admission. Each scored row sits 24 hours into its own grid.
         for label, counts, example in (
-                ("shift", "1,395 in prev_hour_hr and 1,399 in mean_prev_6h of the 1,400 first-hour rows",
-                 "H00002 has prev_hour_hr 81.5, expected blank"),
-                ("rolling", "1,395 in mean_prev_6h of the 1,400 first-hour rows", "H00002 has mean_prev_6h 77.5, expected blank")):
+                ("shift", "1,302 in prev_hour_hr and 1,391 in mean_prev_6h of the 1,400 first-hour rows",
+                 "H00002 has prev_hour_hr 77.5, expected blank"),
+                ("rolling", "1,384 in mean_prev_6h of the 1,400 first-hour rows", "H00002 has mean_prev_6h 79.6, expected blank")):
             plain = as_files(solve(ungrouped=label))
             assert plain[FEATURES] == correct[FEATURES] and plain[HOLDOUT] == correct[HOLDOUT], label
             assert plain[FIRST_HOUR] != correct[FIRST_HOUR], label
@@ -560,14 +592,26 @@ def run() -> None:
         inner = frames[COVERAGE][frames[COVERAGE]["gap_runs"] > 0]
         only("no-gap-dropped", changed(COVERAGE, inner.to_csv(index=False)), {"episode coverage: one row per episode"},
              "including those with no gap")
-        # The last hourly row at or before the prediction time saves the 41 episodes that ended first: the rows check
-        # charges them, and the holdout summary built from the same rows follows from the student's own file.
-        extra = as_files(solve(at_or_before=True))
+        # Each holdout summary follows the student's submitted roster.
+        legacy = solve(roster="observed_grid")
+        silent = set(frames[FEATURES]["episode_id"]) - set(legacy[FEATURES]["episode_id"])
+        assert silent == {"H00277", "H00298", "H00686", "H00737", "H00870"}
+        prediction_times = TABLES["episodes"].set_index("episode_id")["admitted_at"].dt.floor("h") + pd.Timedelta(hours=24)
+        last_recorded = pd.to_datetime(TABLES["vitals"]["recorded_at"], utc=True).groupby(
+            TABLES["vitals"]["episode_id"]).max()
+        assert (last_recorded.loc[sorted(silent)] < prediction_times.loc[sorted(silent)]).all()
+        files = dict(correct)
+        files.update({path: legacy[path].to_csv(index=False) for path in (FEATURES, HOLDOUT)})
+        assert files[HOLDOUT] != correct[HOLDOUT]
+        only("observed-grid-roster", files, {"score features: one row per scored episode"},
+             "H00277", "active at prediction time", "first-to-last telemetry grid")
+
+        extra = as_files(solve(roster="last_row"))
         files = dict(correct)
         files.update({FEATURES: extra[FEATURES], HOLDOUT: extra[HOLDOUT]})
         assert extra[HOLDOUT] != correct[HOLDOUT]
         only("last-row-before", files, {"score features: one row per scored episode"}, "also has a row for H00010",
-             "prediction time")
+             "ended at or before prediction time")
         # rolling(3, min_periods=1) changes both rolling_3h counts: the first failure names the call, the second
         # says it is the same cause.
         loose = changed(RULES, as_files(solve(rolling_min=1))[RULES])
@@ -635,7 +679,7 @@ def run() -> None:
             "score features: last_lactate values": (FEATURES, edit(features, "H00007", "last_lactate", "2.5")),
             "first-hour features: columns": (FIRST_HOUR, first_hour.replace("mean_prev_6h", "mean_6h", 1)),
             "first-hour features: one row per episode": (FIRST_HOUR, drop_last_row(first_hour)),
-            borrowed: (FIRST_HOUR, edit(first_hour, "H00002", "prev_hour_hr", "81.5")),
+            borrowed: (FIRST_HOUR, edit(first_hour, "H00002", "prev_hour_hr", "77.5")),
             "holdout summary: columns": (HOLDOUT, holdout.replace("flagged_escalations", "hits", 1)),
             "holdout summary: one row per block": (HOLDOUT, drop_last_row(holdout)),
             "holdout summary: episodes and escalations values": (HOLDOUT, edit(holdout, "earlier", "escalations", "100")),
@@ -646,7 +690,8 @@ def run() -> None:
             only(f"mistake-{number:02}", changed(path, text), {name})
         message = detail(graded(submission("feedback", changed(*mistakes["score features: mean_prev_6h values"])),
                                 both_clis=False), "score features: mean_prev_6h values")
-        assert "H00001 has mean_prev_6h 79.0, expected 78.75" in message and "shift(1)" in message, message
+        assert ("H00001 has mean_prev_6h 79.0, expected 78.75" in message
+                and "six closed clock hours before prediction time" in message), message
 
         # A missing file costs only its own artifact's checks, and is never told to take another required file's name.
         for number, path in enumerate(correct):
@@ -680,7 +725,8 @@ def run() -> None:
     print(
         "Assignment 09 checks: the data, the frozen values, README checkpoints, contract, and numbering, and the "
         "handout's byte-identical checks agree; empty and scaffold earn 0; correct, alternative-route, with-index, "
-        "index-key, semicolon- and tab-separated submissions earn 100; each of the "
+        "index-key, semicolon- and tab-separated submissions earn 100; the active roster and features agree across "
+        "both solutions and survive removing future data; each of the "
         f"{len(NAMES)} single mistakes, each plausible mistake, and each missing file costs only its own checks; "
         "feedback and pytest pass."
     )

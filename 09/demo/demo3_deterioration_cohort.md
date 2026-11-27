@@ -17,9 +17,14 @@ jupyter:
 
 # Demo 3: A Day-1 Early-Warning Cohort from Three Hospitals
 
-Phase 3 of Dr. Reyes's winter program: Demo 2 showed that a patient can go hours without a monitor reading, so the program wants a score that flags deterioration early from routine ward data.
+Demo 2 showed how a monitor gap changes when a rolling alert crosses its threshold. A day-1 score has a fixed decision time, so each summary must use readings available at that hour.
 
-**This phase's ask.** In March, Dr. Reyes and the Chief Medical Information Officer, Dr. Daniel Kim, decide whether to pilot an early-warning score at the system's ward hospitals in New York, Chicago, and Phoenix. The score would run 24 hours after each admission and predict transfer to the ICU later in the stay. Dr. Kim asks the analytics team for the training table first: one row per 2024 ward encounter at hour 24, heart-rate features built only from earlier readings, lab results only if they were reported by then, and a later block of encounters held back to test on. The hospitals chart vitals on their own wall clocks, and the lab system stores times in UTC. All encounters, patients, and values are synthetic.
+Dr. Reyes and Dr. Daniel Kim need a training table before they can decide whether to pilot a score for later ICU transfer. Use synthetic ward data from New York, Chicago, and Phoenix to reconstruct what the score would know 24 hours after admission.
+
+- Localize each hospital's chart times and convert them to UTC so readings can be compared with lab report times.
+- Group by encounter before calculating lags and rolling means so each reading uses its own patient's history.
+- Filter readings and lab reports at hour 24, then keep one row per eligible encounter.
+- Hold out the latest encounters by date to test the score on later stays.
 
 Run the cells from top to bottom.
 
@@ -61,9 +66,13 @@ display(labs.head(3))
 
 Expect `(10000, 8) (267392, 6) (57397, 5)`: 10,000 ward encounters in 2024, their charted heart rate and SpO2, and their lab orders. Each encounter has the patient's `age` and admitting `diagnosis`. `admitted_at` and `left_at` are already aware UTC datetimes (`datetime64[us, UTC]`). `recorded_local` is text on each hospital's wall clock, in no particular row order. The lab times are text ending in `Z`, which means UTC.
 
-### 2. Three hospitals chart on three wall clocks
+### 2. Which readings can we put on the same clock?
 
-To order readings and compare them with UTC lab times, every reading needs one clock. `tz_localize()` attaches the zone each hospital charted in, and `tz_convert('UTC')` moves the readings to UTC. `.dt.tz` reads a column's zone. These intentional errors show two first attempts at the New York rows, which include the night the clocks fell back, November 3, 2024.
+Put each hospital's readings on the same timeline as the lab reports.
+
+- Parse New York's wall-clock text and check its zone with `.dt.tz`.
+- Try converting before localizing, then try localizing without a rule for the repeated hour. Both attempts intentionally fail.
+- Use `tz_localize()` with each site's zone, set aside times with no single instant, and use `tz_convert('UTC')` to align the remaining readings.
 
 ```python
 ZONES = {'New York': 'America/New_York', 'Chicago': 'America/Chicago', 'Phoenix': 'America/Phoenix'}
@@ -146,9 +155,9 @@ plt.show()
 
 Expect the `00:21` reading on the dotted daylight line and the `03:41` reading on the dashed standard line. The shaded band, `01:00` to `02:00` on the wall clock, crosses both lines, so those clock times map to two instants an hour apart: `01:15` could be `06:15` or `07:15` UTC.
 
-### 3. The first feature draft hands one patient's heart rate to the next
+### 3. Which readings belong in each patient's history?
 
-The score's heart-rate features are the previous reading, its change, and recent means. The rows stack 10,000 encounters, and the first draft used a plain `shift(1)`, which runs straight down the column and hands each encounter's first row the previous encounter's last heart rate. Count the damage: `~vitals['encounter_id'].duplicated()` marks each encounter's first row.
+UTC gives the order of the readings, and `encounter_id` determines which readings belong in a patient's history. A plain `shift(1)` gives an encounter's first row the previous encounter's last heart rate. Use `~vitals['encounter_id'].duplicated()` to mark each first row and count how often that happened.
 
 ```python
 first_row = ~vitals['encounter_id'].duplicated()
@@ -156,7 +165,13 @@ leaked = vitals['heart_rate'].shift(1)[first_row].notna().sum()
 print('First rows:', first_row.sum(), ' given another encounter\'s heart rate:', leaked)
 ```
 
-Expect `First rows: 10000  given another encounter's heart rate: 9861`. The other 139 got `NaN`: the table's first row has nothing above it, and 138 encounters end on a reading with no heart rate charted. Grouping by `encounter_id` keeps every feature inside one stay, and each feature reads only earlier rows: `shift(1)` and `diff()` the previous reading, `shift(1)` before `rolling(3)` the three before, and `rolling('8h', closed='left')` the 8 hours before, without the current time.
+Expect `First rows: 10000  given another encounter's heart rate: 9861`. The first row in the table and 138 other first rows got `NaN`. Those 138 followed an encounter that ended without a charted heart rate.
+
+Group by `encounter_id` to keep each calculation within a stay.
+
+- Use `shift(1)` for the previous reading and `diff()` for the change from that reading to the current one.
+- Put `shift(1)` before `rolling(3)` to average up to three earlier readings.
+- Use `rolling('8h', closed='left')` to average readings from the previous eight hours, excluding the current time.
 
 ```python
 by_encounter = vitals.groupby('encounter_id')['heart_rate']
@@ -195,7 +210,7 @@ plt.show()
 
 Expect the gray step to carry each black dot forward to the next reading time. At `02:21` on January 2 the blue square sits at `77.3`, the mean of the three dots before it, and the orange triangle sits at `76`, the mean of the two dots in the 8 hours before. No marker uses the dot directly above it.
 
-### 4. Which labs had the score seen at hour 24?
+### 4. Which patients and lab results qualify at hour 24?
 
 The score runs 24 hours after admission, the **prediction time**. Encounters that ended before then (discharged or already transferred) never get a score, so they leave the cohort.
 
@@ -208,7 +223,7 @@ display(cohort['outcome'].value_counts())
 
 Expect `Cohort: 9511 of 10000`, with `360` ICU transfers. `120` of the 480 transfers happened in the first 24 hours, before the score would run.
 
-A lab result can feed the score only if it was reported by the prediction time, whenever its sample was drawn. `pd.to_datetime(..., utc=True)` reads the lab system's UTC text; a blank `resulted_at` (no report time on file) becomes `NaT`, which fails the `<=` comparison below, so the row counts as not yet reported. In the chart, `stacked=True` puts each test's two counts end to end in one bar.
+The prediction time also sets the deadline for lab reports. Compare it with `resulted_at` because a sample can be drawn hours before anyone sees the result. `pd.to_datetime(..., utc=True)` reads the lab system's UTC text. A blank `resulted_at` becomes `NaT` and fails the `<=` comparison, so the row counts as not yet reported. In the chart, `stacked=True` puts each test's two counts in one bar.
 
 ```python
 labs['collected_at'] = pd.to_datetime(labs['collected_at'], utc=True)
@@ -232,11 +247,13 @@ plt.show()
 
 Expect median turnarounds of `0.65` hours for lactate, `1.15` for troponin, `1.78` for creatinine, and `45.38` for a blood culture. Among labs drawn by the prediction time, `not yet reported` counts `2114` blood cultures, `2010` creatinines, `48` lactates, and `51` troponins. In the chart, almost the whole blood-culture bar is orange (a culture takes about two days), and about a sixth of the creatinine bar.
 
-**What we tell Dr. Kim:** blood cultures cannot feed a day-1 score, since almost none are back by hour 24. Lactate, troponin, and most creatinines can. Filtering on `collected_at` would have let 4,223 unreported results into the training table, and the score would test better than it can perform in the pilot.
+**What we tell Dr. Kim:** By hour 24, 164 blood cultures had reported results and 2,114 were still pending. Using collection time alone would admit 4,223 unreported results across the four tests.
 
-### 5. One row per encounter at hour 24
+### 5. What evidence does each encounter contribute at hour 24?
 
-The feature row for each encounter is its last reading at or before the prediction time. Sorting by encounter and time already happened, so `groupby().tail(1)` (Lecture 08) keeps the latest row. The latest lactate comes from the available results only.
+- Filter vitals at the hour-24 cutoff. The rows are already sorted by encounter and time, so `groupby().tail(1)` keeps the latest eligible row.
+- Filter to reported lactate results, sort by report time, and keep the latest result per encounter.
+- Left join both sets of features to the cohort so encounters with missing features still get a row.
 
 ```python
 at_or_before = vitals.merge(cohort[['encounter_id', 'prediction_time']], on='encounter_id', validate='many_to_one')
@@ -258,21 +275,9 @@ display(features.head(3).round({'mean_prev_3': 1, 'mean_prev_8h': 1}))
 
 Expect `(9511, 12)`: one row per encounter. A missing `last_lactate` means no lactate had been reported by the prediction time, not a normal result.
 
-A first look at signal: the ICU-transfer rate by lactate group. `np.select()` (Lecture 03) names each group; a missing lactate matches neither condition, so it gets the default.
+### 6. Which encounters should we hold back to test the score?
 
-```python
-features['lactate_group'] = np.select([features['last_lactate'] > 2, features['last_lactate'] <= 2],
-                                       ['over 2', '2 or less'], default='none reported')
-display(features.groupby('lactate_group')['icu_transfer'].agg(['count', 'mean']).round(3))
-```
-
-Expect transfer rates of `0.057` (`2076` encounters) with a lactate of 2 mmol/L or less, `0.115` (`1070`) over 2, and `0.019` (`6365`) with none reported.
-
-**What we tell Dr. Kim:** a lactate over 2 mmol/L by hour 24 goes with 2 times the transfer rate of a lower one. Whether a lactate was ordered at all carries signal too, because a clinician orders one when worried, so the table keeps `none reported` as its own group.
-
-### 6. Hold back the last quarter, the way the pilot will meet patients
-
-The pilot will score future patients, so build on earlier encounters and test on the latest ones: a **chronological holdout** from October 1, 2024. This intentional error compares the aware `prediction_time` column with a naive cutoff.
+Each row now represents what the score could use at hour 24. Set aside encounters with prediction times from October 1, 2024 onward as a **chronological holdout**, a test set that comes after the training rows. This intentional error compares the aware `prediction_time` column with a naive cutoff.
 
 ```python
 try:
@@ -293,11 +298,23 @@ print('Patients in both blocks:', (in_both == 2).sum(), 'of', len(in_both))
 
 Expect `7089` earlier encounters (`268` transfers) and `2422` in the holdout (`92`), both at a `0.038` transfer rate. `136` of 8,513 patients were readmitted across the cutoff and appear in both blocks.
 
-**What we tell Dr. Kim:** the table is ready, with 7,089 encounters to build on and 2,422 later ones to test on. The holdout tests later encounters; 136 of its patients also appear in the earlier block.
+An October 1 review would know the outcomes only for stays that had already ended. Compare lactate groups within those completed stays. `np.select()` assigns missing lactates to `none reported`.
 
-### 7. Show the decision meeting one transfer
+```python
+completed = cohort.loc[cohort['left_at'] < cutoff, 'encounter_id']
+earlier = features[features['encounter_id'].isin(completed)].copy()
+earlier['lactate_group'] = np.select([earlier['last_lactate'] > 2, earlier['last_lactate'] <= 2],
+                                     ['over 2', '2 or less'], default='none reported')
+display(earlier.groupby('lactate_group')['icu_transfer'].agg(['count', 'mean']).round(3))
+```
 
-Dr. Kim wants one slide of what the score is meant to catch. `E09294`, an 82-year-old New York patient with an admitting diagnosis coded `other`, was transferred on December 12 (UTC). Draw its readings, a 4-hour rolling mean, and a dashed line at 100 bpm, the usual threshold for tachycardia (a fast heart rate). The axis label names the zone.
+Expect 6,993 completed stays. Transfer rates are `0.055` for lactate at or below 2 mmol/L (1,516 stays), `0.125` above 2 (778), and `0.019` with none reported (4,699).
+
+**What we tell Dr. Kim:** among earlier encounters, the transfer rate with lactate over 2 mmol/L was more than twice the rate with lower lactate. Keep the encounters with no reported lactate as a separate group because the decision to order the test may reflect clinical concern.
+
+### 7. What could the score see before one later ICU transfer?
+
+Dr. Kim wants one slide for the pilot decision. Plot holdout encounter `E09294`, an 82-year-old New York patient who transferred to the ICU on December 12 (UTC). Add a 4-hour rolling mean and a vertical line at hour 24 to show which readings the score could use. The dashed line at 100 bpm marks tachycardia (a fast heart rate).
 
 ```python
 one = vitals[vitals['encounter_id'] == 'E09294'].set_index('recorded_at')['heart_rate']
@@ -313,7 +330,7 @@ plt.show()
 display(encounters.loc[encounters['encounter_id'] == 'E09294', ['site', 'diagnosis', 'admitted_at', 'left_at', 'outcome']])
 ```
 
-Expect readings every 4 hours between about 75 and 100 bpm for four days, then hourly checks on December 11 as the rolling mean crosses the dashed line and climbs to about 115 bpm before the transfer at `01:03` UTC on December 12. The dotted line marks hour 24, when the score runs: the heart rate was 92 then, and the rise came more than three days later.
+Expect readings every 4 hours between about 75 and 100 bpm for four days, then hourly checks on December 11 as the rolling mean crosses the dashed line and climbs to about 115 bpm before the transfer at `01:03` UTC on December 12. The latest heart rate available at hour 24 was 92 bpm at `04:55` UTC, 63 minutes before the dotted line. The rise came more than three days later.
 
 ## Independent practice
 
@@ -370,7 +387,7 @@ for zone in ZONES.values():
 
 Expect New York at `-0500` in January and `-0400` in July, Chicago at `-0600` and `-0500`, and Phoenix at `-0700` both times.
 
-### 4. Dr. Kim asks how old the newest training row is today
+### 4. Dr. Kim asks how old the newest encounter is today
 
 `pd.Timestamp.now(tz='UTC')` reads the current time as an aware UTC timestamp, so it can be subtracted from the aware `prediction_time` column; a naive `pd.Timestamp.now()` would raise a `TypeError`, as in step 6.
 
@@ -379,4 +396,4 @@ now = pd.Timestamp.now(tz='UTC')
 print(now.tz, (now - features['prediction_time'].max()).days, 'days since the newest prediction time')
 ```
 
-Expect `UTC` and a day count that depends on today's date: `670` on November 3, 2026, one more for each later day. The newest prediction time is `2025-01-02 05:06` UTC, so a pilot starting today would build on data close to two years old.
+Expect `UTC` and a day count that depends on today's date: `670` on November 3, 2026, one more for each later day. The newest prediction time across both blocks is `2025-01-02 05:06` UTC.

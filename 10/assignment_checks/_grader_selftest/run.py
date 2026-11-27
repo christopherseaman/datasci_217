@@ -268,6 +268,7 @@ SLIP_CHARGED = {
     "split_on_visit_time": "split summary: row_count values",
     "ranges_from_visit_time": "split summary: first_target_time values",
     "fit_not_trimmed": "split summary: row_count values",
+    "validation_not_trimmed": "split summary: row_count values",
     "baseline_from_validation": "validation metrics: mae values",
     "rmse_not_rooted": "validation metrics: rmse values",
     "r2_args_swapped": "validation metrics: r2 values",
@@ -309,6 +310,10 @@ def check_slips() -> None:
                                                [detail(result, name) for name in failing(result)])
         if not variant.startswith("formula_without_"):
             assert value_checks.CAUSES[variant] in detail(result, expected), (variant, detail(result, expected))
+        if variant == "test_scored_on_validation":
+            assert 'same cause as "test metrics: mae value"' in detail(result, "clinic errors: test_visits values")
+        if variant == "validation_not_trimmed":
+            assert 'same cause as "split summary: row_count values"' in detail(result, "validation metrics: mae values")
     print(f"slips: each of {len(value_checks.VARIANTS)} common mistakes costs one check and names its cause")
 
 

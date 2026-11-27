@@ -1992,9 +1992,7 @@ def prediction_check(name: str, split: str, part: str):
                 return 0, (f"output/{name}: {bad:,} rows have no finite model_prediction; predict every row with "
                            f"your fitted pipeline; fix {task}.")
             return points, ""
-        # model_error and model_absolute_error follow from the file's own columns. Without model_prediction, which
-        # its own check charges, model_error cannot be recomputed and need only hold numbers, and
-        # model_absolute_error is judged against model_error.
+        # Separate checks charge invalid prediction inputs. Check residuals against any usable upstream value.
         table, _ = sub.table(name)
         if table.missing([part]):
             return 0, f"output/{name} is missing column {part}; fix {task}."
@@ -2002,27 +2000,23 @@ def prediction_check(name: str, split: str, part: str):
             return 0, f"output/{name} has no rows; fix {task}."
         value, invalid = numbers(table.text(part))
         options = []
+        error = np.full(len(value), np.nan)
         if not table.missing(["actual", "model_prediction"]):
-            error = numbers(table.text("model_prediction"))[0] - numbers(table.text("actual"))[0]
-            options.append(error if part == "model_error" else np.abs(error))
-        elif part == "model_error":
-            options.append(np.where(np.isfinite(value), value, np.nan))  # unverifiable: any finite number
+            actual = numbers(table.text("actual"))[0]
+            prediction = numbers(table.text("model_prediction"))[0]
+            np.subtract(prediction, actual, out=error, where=np.isfinite(actual) & np.isfinite(prediction))
+        options.append(error if part == "model_error" else np.abs(error))
         if part == "model_absolute_error" and table.has("model_error"):
             options.append(np.abs(numbers(table.text("model_error"))[0]))
-        if not options:
-            missing = table.missing(["actual", "model_prediction", "model_error"])
-            return 0, f"output/{name} is missing column(s) {', '.join(missing)}; fix {task}."
-        ok = np.zeros(len(value), dtype=bool)
+        ok = ~invalid & ~np.isfinite(options).any(axis=0)
         for option in options:
-            ok |= same(value, option) & ~invalid & ~np.isnan(option)
+            ok |= same(value, option) & ~invalid & np.isfinite(option)
         if ok.all():
             return points, ""
-        if part == "model_error" and table.missing(["actual", "model_prediction"]):
-            return 0, (f"output/{name}: {int((~ok).sum()):,} of {len(value):,} rows have no finite model_error; "
-                       f"model_error is model_prediction minus actual; fix {task}.")
         meaning = "model_prediction minus actual" if part == "model_error" else "the absolute value of model_error"
         cause = ""
-        if part == "model_error" and (same(value, -options[0]) | np.isnan(options[0])).all():
+        computable = np.isfinite(error)
+        if part == "model_error" and (computable & ~ok).any() and (same(value, -error) | ~computable).all():
             cause = " (the sign is flipped: subtract actual from model_prediction, not the reverse)"
         return 0, (f"output/{name}: {part} differs from {meaning} in {int((~ok).sum()):,} of {len(value):,} rows"
                    f"{cause}; fix {task}.")

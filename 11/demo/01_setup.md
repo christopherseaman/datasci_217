@@ -12,24 +12,20 @@ jupyter:
     name: python3
 ---
 
-# Demo 1: Trust the release before using it
+# Demo 1: Decide which pickups the forecast can cover
 
-The worked example predicts the **next-hour pickup count** for each of 12 New York taxi zones, the way a hospital would predict next-hour arrivals at each emergency department. This demo checks the data first:
+The dispatch planning team wants an hourly forecast to help decide where and when to position yellow taxis. Use the January to June 2023 release to predict recorded pickups in 12 New York taxi zones for the next hour. Check which trips the release covers before choosing the counts to predict.
 
-- Download the frozen data release and check every file against its manifest hashes.
-- Audit a sample of trip events with deterministic cleaning rules.
-- See why the sample and the hourly panel used in later demos cannot be compared row for row.
-
-Run the cells from top to bottom; an **Expect** line after each step says what you should see.
+Run the cells from top to bottom.
 
 ```python
-# Installs the course's pandas in Colab (uv sync already did locally); if Colab asks, restart and rerun from the top
-%pip install -q --no-warn-conflicts pandas==3.0.5
+# If Colab asks for a restart, restart and rerun from the top.
+%pip install -q --no-warn-conflicts pandas==3.0.5 numpy==2.3.3 pyarrow==25.0.0 matplotlib==3.11.1
 ```
 
-## 1. Get the release files
+## 1. Get the frozen release
 
-A **release** is a frozen set of data files plus a manifest, so everyone analyzes the same bytes. This supplied cell keeps any file already in `data/` and downloads the rest (`urlretrieve(url, path)` saves the file at a web address to `path`).
+A **release** is a frozen set of files. The supplied cell downloads any missing files into `data/` so everyone works from the same version.
 
 ```python
 import hashlib
@@ -57,22 +53,16 @@ for filename in FILENAMES:
     print(filename, path.stat().st_size, "bytes")
 ```
 
-**Expect:** four lines: `demo_release_manifest.json 3585 bytes`, `yellow_taxi_2023_h1_event_sample.parquet 545541 bytes`, `yellow_taxi_2023_h1_zone_hour_counts.parquet 138733 bytes`, and `taxi_zone_lookup.csv 12331 bytes`.
+## 2. Verify the files before counting pickups
 
-## 2. Check every file against the manifest
-
-The **manifest** is the release's provenance record: the data source, how the 12 zones were chosen, and each file's SHA-256 hash (file fingerprint) and size in bytes.
-
-1. Check the manifest itself against the hash the course publishes.
-2. Read it with `json.load()`.
-3. Check each data file against it.
+The **manifest** records the source, zone selection rule, and file fingerprints. A **SHA-256 hash** is a fingerprint computed from a file's bytes. Match the manifest to the course's published hash, then match each data file to the manifest's hash and byte count.
 
 ```python
 manifest_path = data_dir / "demo_release_manifest.json"
 published_manifest_sha256 = "558c28a8ab5a16769ac6ef9d170e7bd7f4ae4ef5d2a9e2b11fd2fb84d79b2c9d"
 manifest_matches = hashlib.sha256(manifest_path.read_bytes()).hexdigest() == published_manifest_sha256
 print("Manifest hash matches:", manifest_matches)
-assert manifest_matches, "The manifest changed: rename it in data/ and rerun section 1"
+assert manifest_matches, "The manifest changed: rename it in data/ and rerun from the top"
 
 with open(manifest_path) as file:
     manifest = json.load(file)
@@ -95,17 +85,11 @@ print("Source:", manifest["attribution"])
 print("Official source files documented:", len(manifest["source_files"]))
 ```
 
-**Expect:** `Manifest hash matches: True`, a three-row table (`sample`, `panel`, `lookup`) with `True` in both match columns, then `Verified release: yellow-taxi-2023-h1-demo-v1`, `Source: NYC Taxi and Limousine Commission Trip Record Data`, and `Official source files documented: 6`. A `False` means the file on disk is not the published one: rename that file in `data/`, keeping a copy to inspect, and rerun section 1.
+**Expect:** all three data files match both checks. If a check fails, rename the affected file in `data/` and rerun from the top to download the published copy.
 
-The manifest also records the official source URLs, the zone-selection rule, and the tool versions. The Taxi and Limousine Commission (TLC) does not vouch for the accuracy of the provider-supplied trip records, so audit before trusting.
+## 3. Identify the trips and zones the files represent
 
-## 3. Explore the event grain
-
-- The sample holds 5,000 trip events per month.
-- One row is one sampled pickup event, identified by `course_row_id`; it is **not** one zone-hour.
-- It was drawn for audit practice, not for estimating totals.
-- The lookup table adds each zone's name; the first table joins it onto the events.
-- `.to_frame()` turns a Series into a one-column table for display.
+The NYC Taxi and Limousine Commission lists six monthly yellow taxi files. The course release draws 5,000 trip rows from each for practicing the cleaning audit. Check the **grain**, what one row represents, before counting. Here each `course_row_id` identifies one sampled trip record. Join the zone lookup to see where the records come from.
 
 ```python
 events = pd.read_parquet(data_dir / manifest["artifacts"]["sample"]["filename"])
@@ -117,40 +101,37 @@ assert not events.duplicated(subset=["source_month", "source_row_number"]).any()
 
 named = events.head().merge(zones, left_on="pickup_zone_id", right_on="LocationID").drop(columns="LocationID")
 display(named)
-display(events.dtypes.rename("dtype").to_frame())
-display(pd.DataFrame({
-    "rows": events["source_month"].value_counts().sort_index(),
-    "missing_values": events.isna().sum().sum(),
-}))
+monthly_coverage = pd.DataFrame(manifest["source_files"])[["month", "row_count"]]
+monthly_coverage = monthly_coverage.rename(columns={"row_count": "source_trip_rows"})
+sample_per_month = events["source_month"].value_counts()
+monthly_coverage["sample_trip_rows"] = monthly_coverage["month"].map(sample_per_month)
+display(monthly_coverage)
 ```
 
-**Expect:**
+**Expect:** the first event names Midtown Center. Each month contributes 5,000 sampled trip rows even though the official file sizes vary. January has 3,066,766 source rows and May has 3,513,649. Raw source row counts include events that may fail the cleaning rules.
 
-- A five-row table: the event columns (`source_month`, `source_row_number`, `course_row_id`, `pickup_datetime_local`, `pickup_zone_id`) plus `Borough`, `Zone`, and `service_zone`, such as `2023-01  0  2023-01-00000000  2023-01-01 00:32:10  161  Manhattan  Midtown Center  Yellow Zone`.
-- `pickup_datetime_local` is `datetime64[us]`, because Parquet stores dtypes.
-- A six-row table, `2023-01` to `2023-06`, with 5,000 `rows` each (30,000 in all) and 0 `missing_values`.
-
-The release selected the 12 zones with the most January pickups:
+The forecast covers the 12 zones with the most qualifying pickups in the January source file. Check which places that rule includes.
 
 ```python
 selected_zones = manifest["top_zone_selection"]["zone_ids"]
 display(zones[zones["LocationID"].isin(selected_zones)])
 ```
 
-**Expect:** 12 rows, one per selected zone, such as `132  Queens  JFK Airport  Airports` and `161  Manhattan  Midtown Center  Yellow Zone`; all but the two Queens airports (JFK and LaGuardia) are in Manhattan.
+**Expect:** 10 Manhattan zones and two Queens airports, JFK and LaGuardia. **Selection bias** arises when the chosen group differs from the group you want to describe. Results from these busy zones support planning for these zones. A citywide forecast would need coverage beyond them.
 
-## 4. Apply deterministic cleaning rules
+## 4. Audit which sampled records can contribute to a count
 
-Parse the timestamps rather than trusting how they display, then keep events that:
+Providers supply the pickup times and zone IDs. **Measurement bias** is a systematic error in what gets recorded. A provider that routinely misses late-night trips could depress those counts even when every file passes its hash check.
 
-- have a timestamp inside the stated source month, and
-- have a pickup zone among the 12 selected zones.
-
-`np.select()` gives each excluded row its first failed rule as a reason, so every exclusion is auditable and no row is silently changed.
+Parse the New York wall-clock times and flag unreadable or ambiguous times, including clock times skipped at daylight saving. Flag times outside their source month and trips outside the selected zones. `np.select()` assigns the first applicable reason so each excluded record counts once.
 
 ```python
 audit = events.copy()
-audit["pickup_datetime_local"] = pd.to_datetime(audit["pickup_datetime_local"], errors="coerce")
+audit["pickup_datetime_local"] = pd.to_datetime(
+    audit["pickup_datetime_local"], errors="coerce"
+).dt.tz_localize(
+    manifest["source_timezone"], ambiguous="NaT", nonexistent="NaT"
+)
 audit["observed_month"] = audit["pickup_datetime_local"].dt.strftime("%Y-%m")
 
 valid_timestamp = audit["pickup_datetime_local"].notna()
@@ -159,24 +140,25 @@ zone_is_selected = audit["pickup_zone_id"].isin(selected_zones)
 
 audit["exclusion_reason"] = np.select(
     [~valid_timestamp, ~month_matches_source, ~zone_is_selected],
-    ["invalid timestamp", "timestamp outside source month", "zone outside selected set"],
+    ["unusable local timestamp", "timestamp outside source month", "zone outside selected set"],
     default="keep",
 )
 clean_events = audit[audit["exclusion_reason"] == "keep"].copy()
 
 display(audit["exclusion_reason"].value_counts().rename("rows").to_frame())
-print("Retained events:", f"{len(clean_events):,}")
 
 assert clean_events["pickup_zone_id"].isin(selected_zones).all()
 assert (clean_events["observed_month"] == clean_events["source_month"]).all()
 assert len(clean_events) + (audit["exclusion_reason"] != "keep").sum() == len(events)
 ```
 
-**Expect:** a two-row table, `zone outside selected set` with 16,658 rows and `keep` with 13,342, then `Retained events: 13,342`. The timestamp and month rules excluded nothing here; they stay because a new release could break them.
+**Expect:** 13,342 sample rows retained and 16,658 excluded by the zone rule. Every sampled timestamp parses as a New York time within its source month. A time can still pass both checks and be recorded incorrectly.
 
-## 5. Raw events versus a derived panel
+## 5. Use the full counts for the forecast
 
-The frozen **panel** was derived from **all** official January to June rows (about 19.5 million): filtered to the selected zones, counted per zone and UTC hour, and completed with zero-count hours. The 13,342 cleaned events are a tiny slice of those trips, so aggregating them cannot reproduce the panel's counts.
+The **panel** has one row per zone and hour. The release builder processed all six monthly files, kept valid records in the January to June window and selected zones, then counted them by elapsed hour. The sample audit checks each file's own month. The full panel uses the six-month window. Sample counts depend on which trips the course drew.
+
+The target counts recorded yellow taxi pickups. Unmet requests, rides on other services, and trips missing from provider records fall outside that measure.
 
 ```python
 panel = pd.read_parquet(data_dir / manifest["artifacts"]["panel"]["filename"])
@@ -192,7 +174,27 @@ display(comparison)
 
 assert len(panel) == manifest["panel_rows"] == 52_116
 assert full_panel_pickups == 8_607_337
-print("Final checks passed: release, event grain, cleaning audit, and grain distinction.")
 ```
 
-**Expect:** a two-row table: the sample has 13,342 rows standing for 13,342 pickups, while the panel has 52,116 zone-hour rows standing for 8,607,337 pickups. The last line reads `Final checks passed: release, event grain, cleaning audit, and grain distinction.`
+**Expect:** the sample represents 13,342 pickups after the audit. The full panel represents 8,607,337 pickups across 52,116 zone-hours. Use the verified panel for the forecast.
+
+What would dispatch see at JFK on January 1 if it counted only the sampled trips?
+
+```python
+import matplotlib.pyplot as plt
+
+jfk_panel = panel.loc[panel["pickup_zone_id"] == 132].set_index("target_hour_utc").sort_index()
+first_day = jfk_panel["pickup_count"].iloc[:24]
+jfk_events = clean_events.loc[clean_events["pickup_zone_id"] == 132, "pickup_datetime_local"]
+sample_counts = jfk_events.dt.tz_convert("UTC").dt.floor("h").value_counts()
+comparison = first_day.rename("Full records").to_frame()
+comparison["Teaching sample"] = sample_counts.reindex(first_day.index, fill_value=0)
+comparison.index = comparison.index.tz_convert("America/New_York").hour
+ax = comparison.plot(marker=".", ylabel="Recorded pickups", xlabel="Local hour on January 1",
+                     title="JFK pickups in the full records and the audit sample")
+plt.show()
+```
+
+The sample contains zero JFK pickups in the midnight hour. The full records contain 258. An empty hour in a sample cannot establish a zero in the forecast table.
+
+For Chicago beach weather, use the manifest to establish the stations and dates covered. The weather file contains readings, so a station-hour grid will expose any hours for which no temperature was recorded.

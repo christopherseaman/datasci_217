@@ -30,7 +30,7 @@ Do not use live downloads or external data.
 - Sort as each checkpoint says. Rows are matched by their key when graded, so the sort order is for you, not the grade.
 - The persistence baseline predicts that the next hour equals the current `air_temperature_c_t` (Lecture 10).
 - MAE is the primary metric. Also report RMSE (the square root of the mean squared error, so it is in °C like MAE) and R2, calculated from unrounded predictions.
-- Choose one regressor from the pinned scikit-learn. Do not add model libraries such as XGBoost.
+- Choose a regressor from the pinned scikit-learn. Use settings that `json.dumps()` can save and that the same regressor accepts after `json.loads()` in Q8.
 - Use an sklearn `Pipeline` whose `ColumnTransformer` applies `OneHotEncoder(handle_unknown="ignore", sparse_output=False)` to `station_name` and `SimpleImputer(strategy="median")` to the numeric predictors (Lecture 10). Fit the pipeline on the fitting rows only.
 - Set `random_state=217` and `n_jobs=1` when the chosen estimator has those parameters.
 - Do not tune on test results. The model does not need to beat persistence.
@@ -71,7 +71,9 @@ Apply the boundaries to the **target time** (cutoff plus one hour). Each boundar
 | validation | from `2024-01-01 00:00` up to but not including `2024-07-01 00:00` |
 | test | from `2024-07-01 00:00` up to but not including `2025-01-01 00:00` |
 
-Finish model and feature choices in Q7 without reading any test row, label, prediction, or metric.
+Q6 writes all three partitions. Use training and validation for model and feature choices in Q7. Open the test files for evaluation in Q8.
+
+At each split, the 23:00 local reading supplies the last fitting label and the current temperature for the first midnight forecast. The exercise assumes the reading arrives immediately and model selection and fitting can finish by that same cutoff.
 
 ## Q1: Setup and Exploration
 
@@ -88,7 +90,7 @@ One row per station. `expected_hours` counts the elapsed UTC hours from local 20
 > **Checkpoint: `output/q1_visualizations.png`**
 > A PNG image.
 
-One figure with at least two labeled panels: the distribution of one ordinary sensor, and a time-series preview for each station (a short slice or a daily summary reads better than every point).
+Use only observations before local 2024-01-01 for both plots. Make one figure with at least two labeled panels showing one sensor's distribution and a time-series preview for each station. A short slice or daily summary reads better than every point. The release audit and station coverage still use the full release.
 
 ## Q2: Data Cleaning
 
@@ -165,6 +167,7 @@ Each panel row is a cutoff: `cutoff_timestamp_utc` is its `measurement_timestamp
 | `row_id` | The lowercase station name with each run of spaces replaced by `_`, then `_`, then the cutoff's UTC hour as `YYYYMMDDHH`, such as `oak_street_weather_station_2024070105` |
 
 Keep ineligible rows in this file. Modeling in Q6 uses only the eligible ones, and the pipeline's imputer fills their missing predictors.
+At the cutoff, the current temperature determines whether persistence can forecast. The next-hour reading determines afterward whether either forecast can be scored.
 
 > **Checkpoint: `output/q4_feature_manifest.csv`**
 > First line `feature_name,source,earliest_offset_hours,latest_offset_hours,role`; 20 lines, one per fixed predictor.

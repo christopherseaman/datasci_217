@@ -593,6 +593,10 @@ def mutations() -> list[tuple[str, str, object, dict[str, int]]]:
          lambda f: f.rename(columns={"model_prediction": "prediction"}),
          {"Q8 q8_test_predictions.csv: model_prediction": 1, "Q8 q8_test_predictions.csv: model_error": 0,
           "Q8 q8_test_predictions.csv: model_absolute_error": 0}),
+        ("one missing test prediction and its residuals", "q8_test_predictions.csv",
+         lambda f: f.assign(**{name: f[name].mask(f.index == 0, "") for name in
+                              ("model_prediction", "model_error", "model_absolute_error")}),
+         {"Q8 q8_test_predictions.csv: model_prediction": 1}),
         ("error sign flipped", "q8_test_predictions.csv",
          column("model_error", lambda f: (-pd.to_numeric(f["model_error"])).astype(str)),
          {"Q8 q8_test_predictions.csv: model_error": 1}),

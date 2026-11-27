@@ -1,0 +1,38 @@
+{
+  "model_table_sha256": "c547e6c1c609abb84d348f29917f5d6264c65572e91c959127e2f5c9addb8b18",
+  "grain": [
+    "pickup_zone_id",
+    "target_hour_utc"
+  ],
+  "target": "pickup_count",
+  "timezone": "America/New_York",
+  "boundaries": {
+    "validation_start": "2023-05-01",
+    "test_start": "2023-06-01"
+  },
+  "cutoff": "start of target hour",
+  "label_available_after_hours": 1,
+  "features": [
+    "pickup_zone_id",
+    "hour_of_day",
+    "day_of_week",
+    "month",
+    "is_weekend",
+    "lag_1",
+    "lag_24",
+    "lag_168",
+    "rolling_mean_24",
+    "rolling_mean_168"
+  ],
+  "baseline": "lag_168_baseline",
+  "candidate": "ridge_pipeline",
+  "ridge_alpha": 10.0,
+  "primary_metric": "MAE",
+  "secondary_metric": "RMSE",
+  "tie_break": "lag_168_baseline",
+  "rows": {
+    "train": 32532,
+    "validation": 8928,
+    "test": 8640
+  }
+}

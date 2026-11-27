@@ -1,3 +1,4 @@
 data/
 residuals_vs_fitted.png
 rpm_forecast.joblib
+co2_forecast.joblib
