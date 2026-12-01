@@ -167,6 +167,8 @@ display(audit.groupby('outcome').agg(stays=('longest_gap', 'size'), share_3h_or_
 
 Expect 318 of 688 stays with no empty hour and 116 with three or more in a row. A break from 10:05 to 13:55 contributes two whole empty clock hours. One of the longest gaps is nine hours in `S0509`. The three-hour threshold flags 10 of 37 ICU transfers and 104 of 630 discharges. Four transfers would move the ICU share by about 11 percentage points.
 
+**What we tell Sam:** 2.6% of stay-hours had no reading, 73% of them from 09:00 through 20:00, and 116 of 688 stays went three or more hours in a row unmonitored. Portable monitors could cover those daytime hours. The archive does not record why a patient was off the monitor.
+
 ### 5. What temperature could the team see between rounds?
 
 Bring nurse-charted temperatures onto the hourly grid for the `S0023` review. First try `asfreq()` on the original records. This cell demonstrates an intentional error.
@@ -210,7 +212,7 @@ filled = pd.DataFrame({
 })
 display(filled.tail(9))
 
-last_day_temp = filled.loc['2024-01-06']
+last_day_temp = filled.tail(9)
 fig, ax = plt.subplots(figsize=(9, 3.5))
 last_day_temp['interpolate'].plot(ax=ax, color='#0072B2', label='interpolate()')
 last_day_temp['ffill_2'].plot(ax=ax, drawstyle='steps-post', color='#D55E00', label='ffill(limit=2)')

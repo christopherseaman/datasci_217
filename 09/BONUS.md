@@ -558,7 +558,7 @@ fig.show()
 
 ### Code Snippet: Autocorrelation of Hourly ED Arrivals
 
-`arrivals` is the lecture's "Spacing and Hour Profile" series: hourly ED arrival counts for four weeks of March 2024, with no rows for a 6-hour feed outage.
+`arrivals` is the lecture's "Hour Profile" series: hourly ED arrival counts for four weeks of March 2024, with no rows for a 6-hour feed outage.
 
 ```python
 grid = arrivals.asfreq('h')

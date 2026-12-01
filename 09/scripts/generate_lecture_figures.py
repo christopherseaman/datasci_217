@@ -248,7 +248,7 @@ def regular_irregular():
 
 
 def icu_panel_hr_utc():
-    """Single Series and Panels: Demo 3's three-patient panel in UTC, one line per patient_id."""
+    """Resampling Each Patient Separately: Demo 3's three-patient panel in UTC, one line per patient_id."""
     vitals = demo3_vitals()
     assert (vitals["recorded_at"].dt.strftime("%Y-%m-%d") == "2024-11-03").all()
     hr = vitals.groupby("patient_id")["heart_rate"].agg(["first", "last", "min", "max"])

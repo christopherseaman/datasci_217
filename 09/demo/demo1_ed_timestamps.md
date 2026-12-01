@@ -212,14 +212,14 @@ Expect four panels on one hours axis. Most admitted bars sit right of the dashed
 
 **What we tell Dr. Reyes:** 9 in 10 admitted patients miss the 4-hour target, against 1 in 4 discharged patients.
 
-Split by disposition to see whose stays grow in winter. The loop adds one column per disposition to each table: the monthly share over 4 hours, then the monthly median stay in hours.
+Split by disposition to see whose stays grow in winter. The loop adds one column per disposition to each table: the monthly share over 4 hours, then the monthly median stay in hours. `'MS'` labels each month with its first day, so the chart below puts each point on its own month's tick.
 
 ```python
 by_disposition = pd.DataFrame()
 median_hours = pd.DataFrame()
 for disposition, group in valid_by_time.groupby('disposition'):
-    by_disposition[disposition] = group['over_4h'].resample('ME').mean()
-    median_hours[disposition] = group['los_hours'].resample('ME').median()
+    by_disposition[disposition] = group['over_4h'].resample('MS').mean()
+    median_hours[disposition] = group['los_hours'].resample('MS').median()
 display(by_disposition.loc['2023-11':'2024-02', ['admitted', 'discharged']].round(3))
 display(median_hours.loc['2023-11':'2024-02', ['admitted', 'discharged']].round(2))
 ```
