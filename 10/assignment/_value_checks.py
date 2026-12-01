@@ -398,17 +398,41 @@ FEATURE_ROWS = {
     "output/clinic_test_errors.csv:": None,
 }
 FEATURE_CHECK = "availability: available values"
+# Label cutoffs compared with visit_time, from completions run with each mistake (outside the GENERATED block, which
+# scripts/build_assignment10_data.py writes). Every file the mistake reaches names it, and only the first charges it.
+CUTOFF_VARIANTS = {
+    "fit_cut_on_visit_time": {'split': {('fit',): {'row_count': 275630, 'last_target_time': '2025-06-30T19:28:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.72651, 'rmse': 14.696059, 'r2': -0.049327}, ('linear_pipeline',): {'mae': 9.113321, 'rmse': 11.453741, 'r2': 0.362612}}, 'test': {('linear_pipeline',): {'mae': 8.976007, 'rmse': 11.268916, 'r2': 0.356897}}, 'clinics': {('Alameda',): {'mae': 8.790218, 'mean_error': 0.698733}, ('Berkeley',): {'mae': 8.825211, 'mean_error': 0.469716}, ('Eastmont',): {'mae': 9.273185, 'mean_error': 3.323817}, ('Fremont',): {'mae': 8.936436, 'mean_error': 0.546733}, ('Fruitvale',): {'mae': 9.260934, 'mean_error': 2.548896}, ('Hayward',): {'mae': 8.880828, 'mean_error': 1.504364}, ('San Leandro',): {'mae': 8.996861, 'mean_error': 0.941351}, ('Union City',): {'mae': 8.84943, 'mean_error': 0.092679}}},
+    "validation_cut_on_visit_time": {'split': {('validation',): {'row_count': 42001, 'last_target_time': '2025-09-30T23:54:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.688168, 'rmse': 14.604852, 'r2': -0.072289}, ('persistence',): {'mae': 10.912335, 'rmse': 13.695854, 'r2': 0.057035}, ('linear_pipeline',): {'mae': 9.071657, 'rmse': 11.372442, 'r2': 0.349833}}},
+}
+CUTOFF_CAUSES = {
+    "fit_cut_on_visit_time": 'The fit rows were cut on their visit_time; keep the training rows whose followup_time is on or before the first validation visit_time.',
+    "validation_cut_on_visit_time": 'The validation rows were cut on their visit_time; keep the rows whose followup_time is on or before the first test visit_time.',
+}
+
+
+def _cutoff(variant: str, artifact: str) -> Slip:
+    rows = CUTOFF_VARIANTS[variant].get(artifact, {})
+    rows = {key: {column: Instant(value) if column.endswith("_time") else value for column, value in values.items()}
+            for key, values in rows.items()}
+    return Slip(CUTOFF_CAUSES[variant], rows, charge=variant)
+
+
+def _cutoffs(artifact: str) -> tuple[Slip, ...]:
+    return tuple(_cutoff(variant, artifact) for variant in CUTOFF_VARIANTS if artifact in CUTOFF_VARIANTS[variant])
+
+
 SPLIT_SLIPS = tuple(_slip(name, "split", CAUSES[name]) for name in (
-    "split_on_visit_time", "ranges_from_visit_time", "fit_not_trimmed", "validation_not_trimmed"))
+    "split_on_visit_time", "ranges_from_visit_time", "fit_not_trimmed", "validation_not_trimmed")) + _cutoffs("split")
+SPLIT_MISTAKES = ("split_on_visit_time", "ranges_from_visit_time", "fit_not_trimmed", "validation_not_trimmed")
 UPSTREAM = ("features_strict_zero", "features_equals_zero", "features_no_audit", "split_on_visit_time",
             "fit_not_trimmed")
 VALIDATION_SLIPS = tuple(_slip(name, "validation", CAUSES[name]) for name in (
     *UPSTREAM, "validation_not_trimmed", "baseline_from_validation", "rmse_not_rooted", "r2_args_swapped",
-    "validation_on_test_rows"))
+    "validation_on_test_rows")) + _cutoffs("validation")
 TEST_SLIPS = tuple(_slip(name, "test", CAUSES[name]) for name in (
-    *UPSTREAM, "refit_on_validation", "test_scored_on_validation", "rmse_not_rooted", "r2_args_swapped"))
+    *UPSTREAM, "refit_on_validation", "test_scored_on_validation", "rmse_not_rooted", "r2_args_swapped")) + _cutoffs("test")
 CLINIC_SLIPS = tuple(_slip(name, "clinics", CAUSES[name]) for name in (
-    *UPSTREAM, "refit_on_validation", "test_scored_on_validation", "mean_error_sign_flipped"))
+    *UPSTREAM, "refit_on_validation", "test_scored_on_validation", "mean_error_sign_flipped")) + _cutoffs("clinics")
 READMISSION_SLIPS = tuple(_slip(name, "readmission", CAUSES[name]) for name in (
     "lace_strictly_greater", "flag_passed_first"))
 SLIPS = (*FORMULA_SLIPS, *INTERVAL_SLIPS, *BAND_SLIPS, *AVAILABILITY_SLIPS, *SPLIT_SLIPS, *VALIDATION_SLIPS,
@@ -1132,7 +1156,14 @@ def _cause(misses: list[tuple[tuple, str, str]], artifact: Artifact, slips: tupl
         shown_earlier = any(VARIANT_ARTIFACTS.index(name) < here for name in VARIANTS.get(slip.charge, {}))
         return 2 if shown_earlier else 1
 
+    cutoff = any(variant in _CHARGED for variant in CUTOFF_VARIANTS)
     for slip in sorted(slips, key=rank):
+        # A cutoff mistake names a model file only after the split file showed it; once it has, the other split
+        # mistakes do not name the model files' remaining errors.
+        if slip.charge not in _CHARGED and (
+            (slip.charge in CUTOFF_VARIANTS and artifact is not SPLIT) or (cutoff and slip.charge in SPLIT_MISTAKES)
+        ):
+            continue
         if all(
             column in slip.rows.get(key, {})
             and _matches(cell, slip.rows[key][column], artifact.tolerance, column in PERCENT_COLUMNS)
@@ -1542,7 +1573,10 @@ CHECKS = (
         "residual bands: patients values",
         values_check(
             RESIDUAL_BANDS, ("patients",),
-            'patients is the "count" of residuals in the band: the patients the model used.', BAND_SLIPS,
+            'patients is the "count" of residuals in the band: the patients the model used. If your counts still add up '
+            "to 139656, check the bands: use pd.cut(age, AGE_BINS, labels=AGE_LABELS), where 39 belongs to 18-39, and "
+            "keep the index of results.resid, which lines up with patients.",
+            BAND_SLIPS,
         ),
     ),
     Check(

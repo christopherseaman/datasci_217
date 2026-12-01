@@ -314,6 +314,21 @@ def check_slips() -> None:
             assert 'same cause as "test metrics: mae value"' in detail(result, "clinic errors: test_visits values")
         if variant == "validation_not_trimmed":
             assert 'same cause as "split summary: row_count values"' in detail(result, "validation metrics: mae values")
+    # Label cutoffs on visit_time, frozen outside VARIANTS: one charge at row_count, every later file names the cause.
+    for variant, artifacts in value_checks.CUTOFF_VARIANTS.items():
+        frames = correct()
+        for short, rows in artifacts.items():
+            artifact = ARTIFACT_OF[short]
+            table = frames[artifact.path].set_index(list(artifact.key)).astype(object)
+            for key, values in rows.items():
+                for column, value in values.items():
+                    table.loc[key[0], column] = value
+            frames[artifact.path] = table.reset_index()[list(artifact.columns)]
+        result = graded(write(SCRATCH / "slips", frames), cli=True)
+        assert failing(result) == ["split summary: row_count values"] and result["score"] == 96, (variant, failing(result))
+        cause = value_checks.CUTOFF_CAUSES[variant]
+        named = [test for test in result["tests"] if test["detail"]]
+        assert len(named) > 2 and all(cause in test["detail"] for test in named), (variant, named)
     print(f"slips: each of {len(value_checks.VARIANTS)} common mistakes costs one check and names its cause")
 
 

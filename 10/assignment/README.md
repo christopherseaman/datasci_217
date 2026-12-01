@@ -141,7 +141,7 @@ A feature the model will not have at prediction time is **leakage**, however use
 
 ### 2.2 Split on the target time
 
-Split by `followup_time` using Lecture 10's "Code Snippet: A Chronological Split." The program records each outcome when it measures the follow-up SBP. Apply the label cutoffs from Demo 2 step 1 in the Task 2.2 cell:
+Split by `followup_time` using Lecture 10's "Code Snippet: A Chronological Split." The program records each outcome when it measures the follow-up SBP. Apply the label cutoffs from Demo 1 step 9 in the Task 2.2 cell:
 
 1. Select `train` (`followup_time` before `VALIDATION_START`, July 1, 2025, UTC), `valid` (from `VALIDATION_START` up to, not including, `TEST_START`, October 1), and `test` (from `TEST_START` on).
     - Expect: `rows: 327532 97175 91043`.
@@ -159,7 +159,7 @@ Split by `followup_time` using Lecture 10's "Code Snippet: A Chronological Split
 
 ### 3.1 Compare two baselines and a pipeline on the validation rows
 
-Lecture 10's "Code Snippet: A Baseline and a Linear Pipeline" and "Code Snippet: Comparing on Validation Rows" cover the same comparison as Demo 2 steps 2 and 3. In the Task 3.1 cell, use the fit rows' `FEATURES` and `TARGET` to train the mean baseline and the pipeline:
+Lecture 10's "Code Snippet: A Linear Pipeline" and "Code Snippet: Comparing on Validation Rows" cover the same comparison as Demo 2 steps 2 and 3. In the Task 3.1 cell, use the fit rows' `FEATURES` and `TARGET` to train the mean baseline and the pipeline:
 
 1. `baseline`: a `DummyRegressor` that predicts the fit rows' mean.
 2. Persistence needs no fitting: it predicts that the next reading equals `sbp_today`, the way Demo 2 step 2 uses this week’s CO₂ reading to forecast next week’s.
@@ -192,7 +192,7 @@ Lecture 10's "Freeze, Then Test Once" section and Demo 2 step 4 show how to scor
 
 ### 3.3 Score the LACE readmission rules
 
-The care-transitions team calls discharged patients flagged by the **LACE index** (length of stay, acuity, comorbidity, and ED visits, 0 to 19). It is weighing a cutoff of 13 against 10. Lecture 10's "Code Snippet: Accuracy Hides Missed Readmissions" computes these numbers. In the Task 3.3 cell:
+The care-transitions team calls discharged patients flagged by the **LACE index** (length of stay, acuity, comorbidity, and ED visits, 0 to 19). It is weighing a cutoff of 13 against 10. Lecture 10's "Reference Card: Classification Metrics" lists the functions. In the Task 3.3 cell:
 
 1. Build each rule's flag as 0/1: `flag_no_one` flags nobody, an array of zeros (Lecture 03's `np.zeros()`, as Demo 3 step 2 does for its always-benign comparison); `lace_13_plus` flags a `lace_score` of 13 or more; `lace_10_plus`, 10 or more. A comparison gives `True`/`False`; converting to `int` gives 1/0.
 2. In the loop, record each rule's `flagged` (how many it flags), `accuracy`, `precision` (0 when it flags no one, with `zero_division=0`), and `recall`, with `discharges["readmitted_30d"]` as the first argument.

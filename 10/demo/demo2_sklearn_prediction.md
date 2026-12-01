@@ -105,7 +105,7 @@ ax.set(xlabel="Month of target week", ylabel="Mean weekly change (ppm)",
 plt.show()
 ```
 
-Persistence misses by 0.441 ppm on average. In the training years CO₂ rises in spring and falls through late summer. In August, repeating the current reading overshoots by 0.49 ppm on average. The training mean misses by 25.397 ppm on validation because the older years had lower concentrations.
+Persistence misses by 0.441 ppm on average. In the training years CO₂ rises from October through May and falls from June through September. In August, repeating the current reading overshoots by 0.49 ppm on average. The training mean misses by 25.397 ppm on validation because the older years had lower concentrations.
 
 ### 3. Do fitted forecasts improve on persistence?
 
