@@ -79,7 +79,7 @@ flowchart LR
     H -->|Yes| J[Keep the flexible model]
 ```
 
-Fit the simplest model first, such as logistic regression. Then compare more flexible models on the same validation rows, and keep one only if it beats the simple model.
+Always try the simplest possible models (looking at you, logistic regression), then compare more complex ones to see if there are gains to be had.
 
 > Stakeholder: I need machine learning<br>Me: No, you don't.
 
