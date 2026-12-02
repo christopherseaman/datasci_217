@@ -224,6 +224,44 @@ PartialDependenceDisplay.from_estimator(
 
 Expected output: two line plots and one heatmap. Average predicted risk stays near 0.12 for A1c up to 6.3% and climbs to 0.18 by 7%, where the generator adds its jump. The SBP curve rises from 0.08 to 0.27 between 100 and 145 mmHg. The default grid spans the 5th to 95th percentiles, so the A1c axis stops at 7%.
 
+# More OLS Inference and Diagnostics
+
+## Bootstrap Intervals
+
+Draw the patients **with replacement**, refit, and keep the BMI coefficient. Repeat 1,000 times: the middle 95% of the refitted coefficients is a **bootstrap percentile interval**. It does not rely on the normal-error assumption behind `results.conf_int()`.
+
+![The middle 95% of 1,000 bootstrap BMI coefficients beside the OLS interval.](media/bootstrap_interval.png)
+
+### Code Snippet: Bootstrap Percentile Bounds
+
+`clinic.sample(frac=1, replace=True)` draws one sample of 60 rows with replacement. `bmi_slopes` holds the 1,000 refitted coefficients.
+
+```python
+np.percentile(bmi_slopes, [2.5, 97.5]).round(2)  # array([0.5 , 1.75])
+```
+
+The bootstrap interval, 0.50 to 1.75 mmHg per BMI unit, is close to the OLS interval, 0.52 to 1.86.
+
+## Normality and Shape
+
+- **Q-Q plot**: compares ordered residuals with normal-distribution quantiles. Roughly straight points support normality; bending tails suggest skew or extreme errors. Small samples need normal errors for exact OLS intervals.
+- **Anscombe's quartet**: four datasets with the same fitted line and R². Only a plot tells them apart.
+
+![Q-Q plots: normal residuals follow the line (left), skewed ones bend away (right).](media/ols_qq.png)
+
+![Anscombe's quartet: one fitted line and one R² for four different shapes.](media/anscombe_quartet.png)
+
+## Power and Multiple Comparisons
+
+- **Statistical power**: the probability of detecting an effect of a given size. Small studies can miss meaningful effects.
+- **Bonferroni** and **Holm** adjust p-values for the number of tests.
+
+### Reference Card: Power and Adjusted p-values
+
+- `sm.qqplot(results.resid, line='s')`: Q-Q plot with a reference line.
+- `multipletests(pvalues, method='holm')`: Reject flags and adjusted p-values; `'bonferroni'` also works (`statsmodels.stats.multitest`).
+- `TTestIndPower().solve_power(effect_size=0.5, alpha=0.05, power=0.8)`: Patients per group to detect a half-SD difference, `63.8` (`statsmodels.stats.power`).
+
 # Advanced Statistical Modeling
 
 Choose an inferential model when the question requires interpretable parameters, uncertainty, or hypothesis tests and its design and model assumptions are defensible. Inference quantifies associations under assumptions; prediction estimates performance on new data. Neither alone establishes causation.

@@ -83,7 +83,7 @@ In the Task 1.1 cell:
 
 1. Fit `results`: an OLS model with the formula API, outcome `sbp`, and predictors `age` and `bmi`, on `patients` (Lecture 10's "Code Snippet: OLS with the Formula API").
     - Expect: `rows used: 139656 of 150000` and `R-squared: 0.179`. `statsmodels` dropped the 10,344 patients with no BMI, as the lecture's "Check `results.nobs` after every fit" callout warns.
-2. Build `coefficients`, one row per term, with the columns `coef`, `std_err`, `ci_lower`, and `ci_upper`. The values come from the results' coefficients, standard errors, and the two columns of its confidence intervals (Lecture 10's "Code Snippet: Coefficient Uncertainty").
+2. Build `coefficients`, one row per term, with the columns `coef`, `std_err`, `ci_lower`, and `ci_upper`. The values come from the results' coefficients, standard errors, and the two columns of its confidence intervals (Lecture 10's "Reference Card: OLS Results").
 3. Name its index `term` (Lecture 04) and save it to `COEFFICIENTS_PATH`. Keep the index this time, so the terms become the first column.
     - Expect: about 0.88 mmHg more SBP per 1 kg/m² of BMI among patients of the same age, 95% CI 0.87 to 0.90. With 139,656 rows the interval is narrow; it does not say losing weight would lower SBP by that much.
 
@@ -123,7 +123,7 @@ A straight line in age may miss a curve, and older patients' readings vary more.
 
 ## Task 2: Frame the prediction problem
 
-The program wants each visit's `sbp_followup` (the target) predicted at `visit_time` (the prediction time), so its nurses can call patients likely to stay uncontrolled. The target is measured at `followup_time` (the target time). Lecture 10's "Prediction: Features, Targets, and Honest Splits" section and Demo 1 steps 7 to 9 frame a problem the same way.
+The program wants each visit's `sbp_followup` (the target) predicted at `visit_time` (the prediction time), so its nurses can call patients likely to stay uncontrolled. The target is measured at `followup_time` (the target time). Lecture 10's "Honest Evaluation" section and Demo 1 steps 7 to 9 frame a problem the same way.
 
 ### 2.1 Audit the candidate features
 
@@ -159,7 +159,7 @@ Split by `followup_time` using Lecture 10's "Code Snippet: A Chronological Split
 
 ### 3.1 Compare two baselines and a pipeline on the validation rows
 
-Lecture 10's "Code Snippet: A Linear Pipeline" and "Code Snippet: Comparing on Validation Rows" cover the same comparison as Demo 2 steps 2 and 3. In the Task 3.1 cell, use the fit rows' `FEATURES` and `TARGET` to train the mean baseline and the pipeline:
+Lecture 10's "Reference Card: Pipelines" and "Code Snippet: Comparing on Validation Rows" cover the same comparison as Demo 2 steps 2 and 3. In the Task 3.1 cell, use the fit rows' `FEATURES` and `TARGET` to train the mean baseline and the pipeline:
 
 1. `baseline`: a `DummyRegressor` that predicts the fit rows' mean.
 2. Persistence needs no fitting: it predicts that the next reading equals `sbp_today`, the way Demo 2 step 2 uses this week’s CO₂ reading to forecast next week’s.
@@ -174,14 +174,14 @@ Lecture 10's "Code Snippet: A Linear Pipeline" and "Code Snippet: Comparing on V
 
 ### 3.2 Test the frozen pipeline once, and by clinic
 
-Lecture 10's "Freeze, Then Test Once" section and Demo 2 step 4 show how to score the selected model. Keep the pipeline fitted in Task 3.1. The cutoff in Task 2.2 ensures every outcome used to select the pipeline was known by the first test prediction. In the Task 3.2 cell:
+Lecture 10's "Choosing and Freezing a Model" section and Demo 2 step 4 show how to score the selected model. Keep the pipeline fitted in Task 3.1. The cutoff in Task 2.2 ensures every outcome used to select the pipeline was known by the first test prediction. In the Task 3.2 cell:
 
 1. Predict the test rows once with the fitted `pipeline`, and name the result `test_predicted`.
 2. Build `test_metrics`, one row with `approach` `"linear_pipeline"` and its test `mae`, `rmse`, and `r2`. A dictionary of single values makes `pd.DataFrame()` stop with `If using all scalar values, you must pass an index`; put each value in a one-item list.
     - Expect: a test MAE of about 8.96 mmHg, close to validation's 9.14 mmHg.
 3. Build `errors`: `test`'s `clinic` column with two new columns, `error` (the actual `sbp_followup` minus the prediction) and `abs_error` (its absolute value, `.abs()` on the column).
 4. Build `clinic_errors`, one row per clinic with `clinic` as a column, with named aggregation: `test_visits` (the number of rows), `mae` (the mean `abs_error`), and `mean_error` (the mean `error`).
-    - Expect: `rows: 8`. Eastmont's and Fruitvale's follow-ups run about 3.1 and 2.3 mmHg above the predictions; every other clinic is within 1.3. Both clinics use manual cuffs. The simulation also gives each clinic a separate measurement offset, and these summaries combine the effects of all sources of error. The pipeline omits clinic, which Lecture 10's "Code Snippet: Variation with Mixed Numeric and Categorical Columns" shows how to include.
+    - Expect: `rows: 8`. Eastmont's and Fruitvale's follow-ups run about 3.1 and 2.3 mmHg above the predictions; every other clinic is within 1.3. Both clinics use manual cuffs. The simulation also gives each clinic a separate measurement offset, and these summaries combine the effects of all sources of error. The pipeline omits clinic, which Lecture 10's "Code Snippet: A Pipeline with Mixed Columns" shows how to include.
 5. Save `test_metrics` to `TEST_METRICS_PATH` and `clinic_errors` to `CLINIC_ERRORS_PATH`, both without the index.
 
 > **Checkpoint: `output/test_metrics.csv`**
