@@ -41,6 +41,14 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 
 <pdf src="media/statistical-tests.pdf">What statistical test should I do?</pdf>
 
+# From the Trenches
+
+[Nature: lifting weights reduces muscle loss from obesity drugs](https://www.nature.com/articles/d41586-026-03751-3)
+
+[Micromorts: how likely is this to kill you? Sourced death risks for flights, jobs, sports, and surgery](https://hugo0.com/micromorts)
+
+[Advent of Code 2026: daily programming puzzles through December](https://adventofcode.com)
+
 # What Is a Model?
 
 A **model** relates inputs to an outcome. A line through countries’ smoking and lung cancer rates describes countries. A forecast for one patient needs evidence from comparable patients.
