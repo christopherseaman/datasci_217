@@ -228,7 +228,7 @@ Expected output: two line plots and one heatmap. Average predicted risk stays ne
 
 Draw the patients **with replacement**, refit, and keep the BMI coefficient. Repeat 1,000 times: the middle 95% of the refitted coefficients is a **bootstrap percentile interval**. It does not rely on the normal-error assumption behind `results.conf_int()`.
 
-![The middle 95% of 1,000 bootstrap BMI coefficients beside the OLS interval.](media/bootstrap_interval.png)
+![](media/bootstrap_interval.png)
 
 ### Code Snippet: Bootstrap Percentile Bounds
 
@@ -245,9 +245,9 @@ The bootstrap interval, 0.50 to 1.75 mmHg per BMI unit, is close to the OLS inte
 - **Q-Q plot**: compares ordered residuals with normal-distribution quantiles. Roughly straight points support normality; bending tails suggest skew or extreme errors. Small samples need normal errors for exact OLS intervals.
 - **Anscombe's quartet**: four datasets with the same fitted line and R². Only a plot tells them apart.
 
-![Q-Q plots: normal residuals follow the line (left), skewed ones bend away (right).](media/ols_qq.png)
+![](media/ols_qq.png)
 
-![Anscombe's quartet: one fitted line and one R² for four different shapes.](media/anscombe_quartet.png)
+![](media/anscombe_quartet.png)
 
 ### Reference Card: Q-Q Plots
 
@@ -374,7 +374,7 @@ Name: exp(coef), dtype: float64
 - **Dropout**: randomly masks a fraction of units during training; all units are active when the model predicts. Like L2, it is a regularization choice to validate against a plain network.
 - Both networks below get 111 of 114 validation biopsies right (0.9737).
 
-![Without regularization, validation loss turns up after epoch 20; with dropout and L2 it keeps falling.](media/keras_dropout_curves.png)
+![](media/keras_dropout_curves.png)
 
 ### Reference Card: Dropout and L2 Layers
 
