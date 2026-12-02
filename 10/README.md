@@ -99,9 +99,7 @@ Always try the simplest possible models (looking at you, **logistic regression**
 
 ## Linear Regression (OLS)
 
-The examples predict **systolic blood pressure (SBP)** from age and **body mass index (BMI)**.
-
-- **Fitted value**: estimated average SBP at this patient’s age and BMI.
+- **Fitted value**: estimated average **systolic blood pressure (SBP)** at this patient’s age and BMI.
 - **Intercept**: fitted SBP when age and BMI both equal zero.
 - **Coefficient**: fitted difference in SBP per unit of one predictor, holding the others fixed.
 - **Residual**: observed minus fitted SBP.
@@ -189,13 +187,10 @@ Holding BMI fixed, each year of age goes with 0.66 mmHg higher fitted SBP (95% C
 ## Residual Diagnostics
 
 - OLS intervals assume independent residuals with constant spread around zero.
-- **Residuals-versus-fitted plot**: `results.resid` against `results.fittedvalues`; checks that assumption.
-
-What the plot shows:
-
-- Shapeless cloud around zero: encouraging.
-- Curve: the straight-line form is wrong; try `I(age ** 2)` or `np.log(age)`.
-- Funnel: the spread is not constant, so the intervals are approximate.
+- **Residuals-versus-fitted plot**: checks that assumption.
+    - Shapeless cloud around zero: encouraging.
+    - Curve: the straight-line form is wrong; try `I(age ** 2)` or `np.log(age)`.
+    - Funnel: the spread is not constant, so the intervals are approximate.
 
 ![](media/ols_residuals_vs_fitted.png)
 
@@ -268,7 +263,7 @@ A model's error on the rows it was fitted to understates its error on new rows.
 	Assign each row by when its **target** is measured: the Feb 8 visit predicts SBP measured on Feb 15, so it belongs to validation. Splitting on the visit date puts outcomes from the validation weeks into training.
 </callout>
 
-- **Label**: a measured target value; it becomes known at its target time.
+- **Label**: a target value, known at its target time.
 - Fit only on labels known by the first validation forecast.
 - Choose the winner only with labels known by the first test forecast.
 
@@ -283,8 +278,7 @@ A model's error on the rows it was fitted to understates its error on new rows.
 
 ### Code Snippet: A Chronological Split
 
-- Validation targets: February 9 up to February 23.
-- Each label arrives at its target time.
+Validation targets run from February 9 up to February 23.
 
 ```python
 in_valid = readings['target_time'].between('2026-02-09', '2026-02-23', inclusive='left')
@@ -304,8 +298,7 @@ Only 31 of the 60 validation outcomes were known when the first test forecast wa
 # Machine Learning with `scikit-learn`
 
 - **Estimator**: any scikit-learn model or preparation step. `fit()` learns from training features `X` and outcomes `y`, like calibrating a lab analyzer against known standards.
-- Models add `predict()` for new rows, so one model swaps for another.
-- Preparation steps add `transform()`, so they chain in a pipeline.
+- Models add `predict()`; preparation steps add `transform()` and chain in a pipeline.
 
 One prediction workflow:
 
@@ -335,7 +328,7 @@ flowchart LR
 
 ## Baselines and Error Metrics
 
-- **Baseline**: a simple prediction every candidate must beat, such as the training mean.
+- **Baseline**: a simple prediction every candidate must beat.
 - **Persistence**: a baseline that repeats the last known measurement, such as a patient's previous SBP.
 - **Metric**: the error that matters, scored on the same validation rows for every candidate.
 
@@ -354,11 +347,11 @@ flowchart LR
 ## Regularization: Ridge and Lasso
 
 - A linear model with many or correlated features can overfit.
-- **Regularization**: adds a penalty that shrinks coefficients toward zero. Training fit drops a little; predictions on new rows steady.
+- **Regularization**: adds a penalty that shrinks coefficients toward zero. Training fit drops a little; new-row predictions steady.
 
 - **Ridge** (L2) penalizes the sum of squared coefficients.
 - **Lasso** (L1) penalizes the sum of absolute values, which can set some coefficients to exactly zero.
-- `alpha`: the penalty's strength, a **hyperparameter** (a setting chosen before fitting); choose it on validation rows.
+- `alpha`: the penalty's strength, a **hyperparameter** (set before fitting) chosen on validation rows.
 
 ![](media/ridge_lasso_paths.png)
 
@@ -439,9 +432,7 @@ Import these from `sklearn.model_selection`.
 
 ## Model Selection
 
-A fair comparison fixes the metric and the rows, and varies only the model.
-
-1. Define a few candidate models, such as a baseline, Ridge, and Lasso.
+1. Define a few candidates, such as a baseline, Ridge, and Lasso.
 2. Choose one metric before seeing any results.
 3. Hold out the test set and set it aside.
 4. Fix one splitter for every candidate: cross-validation folds, or a single training and validation split.
@@ -478,8 +469,8 @@ lasso (alpha=2)      42.45
 dtype: float64
 ```
 
-- Lasso has the lowest validation MAE, 42.45.
-- After a refit on training plus validation rows, its test MAE is 42.84.
+- Lasso wins on validation (MAE 42.45).
+- Refit on training plus validation rows, Lasso's test MAE is 42.84.
 
 ## Model Inspection
 
@@ -488,8 +479,8 @@ dtype: float64
 - **Permutation importance** (`sklearn.inspection.permutation_importance`): shuffle one feature on validation rows and measure how much error rises.
 - **SHAP** (`shap` package): splits one prediction among its features.
 - `eli5` and LIME: other per-prediction explanations.
-- These tools describe the model. None says what changing a patient's lab value would do.
-- Correlated features can stand in for each other and split the credit.
+- None says what changing a patient's lab value would do.
+- Correlated features can stand in for each other.
 
 ![](media/permutation_importance.png)
 
@@ -569,7 +560,7 @@ confusion_matrix(readmitted, flagged)  # [[4, 1], [2, 1]]
 
 # Trees and Forests
 
-- Logistic regression without an interaction term gives blood pressure the same weight in every BMI group.
+- A logistic model without interactions gives blood pressure one weight in every BMI group.
 - A tree can learn a different blood pressure cutoff for each BMI group.
 
 - **Decision tree**: asks yes/no questions, such as a blood pressure cutoff after a BMI split.
@@ -643,7 +634,7 @@ The most influential feature is `worst concave points` (importance 0.140).
 - `model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)])`: Track validation loss after each new tree.
 - `model.evals_result()['validation_0']['logloss']`: Validation loss after each round, as plotted above.
 - `model.best_iteration`: The round with the lowest validation loss, counting from 0.
-- `n_estimators`: Maximum boosting rounds; 50 to 200 without early stopping, higher with it.
+- `n_estimators`: Maximum boosting rounds; 50 to 200, more with early stopping.
 - `max_depth`: Depth of each tree; 3 to 6, and deeper trees can memorize.
 - `learning_rate`: Share of each correction added; 0.01 to 0.3, and smaller needs more rounds.
 - `subsample`, `colsample_bytree`: Share of rows or features each tree sees; 0.8 to 1.0.
@@ -672,7 +663,7 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 
 - **Neuron**: adds up weighted inputs and an intercept, then applies an **activation function**.
     - **ReLU**: negatives become 0.
-    - **Sigmoid**: a probability between 0 and 1, as in logistic regression.
+    - **Sigmoid**: a probability between 0 and 1.
 - **Hidden layers**: the layers between the input and the output.
 - **Training**: predict, measure log loss (Keras calls it `binary_crossentropy`), and adjust every weight to reduce it.
 - **Optimizer**: the rule for adjusting weights, such as Adam.
@@ -693,7 +684,7 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 - `keras.Sequential([keras.layers.Input(shape=(n_features,)), ...])`: A stack of layers, starting with the input width.
 - `keras.layers.Dense(units, activation='relu')`: A fully connected layer.
 - `model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])`: Set how training measures and reduces error.
-- `model.fit(X, y, epochs=50, batch_size=32, validation_data=(X_valid, y_valid))`: Train, updating weights every 32 rows; `.history` holds per-epoch `loss` and `val_loss`.
+- `model.fit(X, y, epochs=50, batch_size=32, validation_data=(X_valid, y_valid))`: Train; `.history` holds per-epoch `loss` and `val_loss`.
 - `model.predict(X)`: Probabilities from a sigmoid output; `> 0.5` gives labels.
 
 ### Code Snippet: A Small Keras Classifier
@@ -717,7 +708,7 @@ pd.Series(history.history['val_loss']).idxmin() + 1  # 20, the epoch with the lo
 
 # Comparing Model Families
 
-Model Selection's steps apply to every family. Keras models are not scikit-learn estimators, so score them on the validation rows.
+Keras models are not scikit-learn estimators, so score them on the validation rows.
 
 ## Cross-Validating Three Families
 
