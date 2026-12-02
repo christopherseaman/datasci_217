@@ -52,17 +52,24 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 
 # The Modeling Ecosystem
 
-Each Python modeling tool has its place. Statistical models explain how variables relate (**inference**). Machine learning models predict outcomes for new cases (**prediction**).
+- **Inference**: statistical models explain how variables relate.
+- **Prediction**: machine learning models predict outcomes for new cases.
 
 ![Tufte, _The Visual Display of Quantitative Information_, p. 47: lung-cancer deaths against cigarettes per person in 11 countries.](media/tufte_lung_cancer_cigarettes.png)
 
 ## Choosing a Tool
 
 - **Statistical inference** (p-values, confidence intervals, hypothesis tests): `statsmodels`.
-- **Predictions from tabular data**: `scikit-learn`, starting with a linear or logistic model; `XGBoost` when it beats the simple model.
+- **Predictions from tabular data**: `scikit-learn`, starting with a linear model (logistic for yes/no outcomes); `XGBoost` when it beats the simple model.
 - **Images, text, or audio**: deep learning with `TensorFlow`/`Keras` or `PyTorch`.
 
-As models grow more flexible, they usually predict better and become harder to interpret.
+Choose `statsmodels` over machine learning when:
+
+- The answer must be a coefficient with a confidence interval or p-value.
+- Subject knowledge fixes the model's form.
+- The sample is small.
+
+Flexible models usually predict better and are harder to interpret.
 
 ![](media/interpretability_tradeoff.webp)
 
@@ -85,29 +92,35 @@ Always try the simplest possible models (looking at you, **logistic regression**
 
 # Statistical Modeling with `statsmodels`
 
-`statsmodels` fits models for inference: coefficients with standard errors, confidence intervals, p-values, and diagnostics. **Linear regression** estimates a numeric outcome from a weighted sum of predictors.
+- `statsmodels` fits models for inference: coefficients with standard errors, confidence intervals, p-values, and diagnostics.
+- **Linear regression**: estimates a numeric outcome from a weighted sum of predictors.
 
 > _But why male models?_ - Derek Zoolander
 
-## Linear Regression by Least Squares
+## Linear Regression (OLS)
+
+The examples predict **systolic blood pressure (SBP)** from age and **body mass index (BMI)**.
 
 - **Fitted value**: estimated average SBP at this patient’s age and BMI.
 - **Intercept**: fitted SBP when age and BMI both equal zero.
 - **Coefficient**: fitted difference in SBP per unit of one predictor, holding the others fixed.
-- **Residual**: observed minus fitted SBP. **Ordinary least squares (OLS)** minimizes the sum of squared residuals.
+- **Residual**: observed minus fitted SBP.
+- **Ordinary least squares (OLS)**: picks the coefficients that minimize the sum of squared residuals.
 
 ![](media/ols_residuals.png)
 
-### Reference Card: `statsmodels`
+### Reference Card: Fitting OLS
 
 - `smf.ols('sbp ~ age + bmi', data=df)` (`statsmodels.formula.api as smf`): OLS from a **formula**, where `~` means "is modeled by" and `+` adds a predictor; includes an intercept.
 - `sm.OLS(y, sm.add_constant(X))` (`statsmodels.api as sm`): The same model from arrays; `add_constant` adds the intercept.
 - `C(site)`: In a formula, treat a column as categorical, with one coefficient per non-reference level.
-- `I(age ** 2)`, `np.log(age)`, `age * bmi`: In a formula, a squared term, a log, or an interaction (`age`, `bmi`, and `age:bmi`).
+- `I(age ** 2)`: In a formula, a squared term.
+- `np.log(age)`: In a formula, a log term.
+- `age * bmi`: Both predictors plus their **interaction** `age:bmi`, which lets BMI's slope change with age.
 
 ### Reference Card: OLS Results
 
-`results = smf.ols('sbp ~ age + bmi', data=clinic).fit()` holds everything the fit estimated:
+`results = smf.ols('sbp ~ age + bmi', data=clinic).fit()` holds:
 
 - `results.summary()`: Coefficients, uncertainty, and fit statistics in one printed table.
 - `results.params`: Intercept and coefficients by term.
@@ -122,7 +135,8 @@ Always try the simplest possible models (looking at you, **logistic regression**
 
 ### Code Snippet: OLS with the Formula API
 
-`clinic` holds 60 simulated patients. The true slopes are 0.5 mmHg per year of age and 0.8 mmHg per kg/m² of BMI.
+- `clinic`: 60 simulated patients.
+- True slopes: 0.5 mmHg per year of age, 0.8 mmHg per kg/m² of BMI.
 
 ```python
 results = smf.ols('sbp ~ age + bmi', data=clinic).fit()
@@ -141,7 +155,11 @@ dtype: float64
 	`statsmodels` silently drops rows with a missing value in the formula's columns. Compare `results.nobs` with `len(clinic)`.
 </callout>
 
-At the same age, each BMI unit goes with 1.19 mmHg higher average SBP. This **association** describes the patients as observed. **Causation** would mean that lowering BMI lowers SBP. Other differences between patients can produce the same coefficient.
+At the same age, each BMI unit goes with 1.19 mmHg higher average SBP.
+
+- **Association**: describes the patients as observed.
+- **Causation**: lowering BMI would lower SBP.
+- Other differences between patients can produce the same coefficient.
 
 ![xkcd 552: Correlation. Correlation does not imply causation, but it waggles its eyebrows suggestively.](media/xkcd_552.png)
 
@@ -164,13 +182,16 @@ age         0.48   0.84
 bmi         0.52   1.86
 ```
 
-Holding BMI fixed, each extra year of age is associated with about 0.66 mmHg higher fitted SBP, 95% CI 0.48 to 0.84.
+Holding BMI fixed, each year of age goes with 0.66 mmHg higher fitted SBP (95% CI 0.48 to 0.84).
 
 ![xkcd 882: Significant. Test twenty jelly-bean colors and one looks significant by chance.](media/xkcd_882.png)
 
-## Residuals
+## Residual Diagnostics
 
-OLS intervals assume the residuals are independent with constant spread around zero. A **residuals-versus-fitted plot**, `results.fittedvalues` against `results.resid`, checks this:
+- OLS intervals assume independent residuals with constant spread around zero.
+- **Residuals-versus-fitted plot**: `results.resid` against `results.fittedvalues`; checks that assumption.
+
+What the plot shows:
 
 - Shapeless cloud around zero: encouraging.
 - Curve: the straight-line form is wrong; try `I(age ** 2)` or `np.log(age)`.
@@ -180,8 +201,6 @@ OLS intervals assume the residuals are independent with constant spread around z
 
 ## Prediction Intervals
 
-Two intervals describe a new patient:
-
 - **Mean-response interval**: estimates the average SBP of all 55-year-olds with BMI 30.
 - **Prediction interval**: estimates a range for one new patient's SBP. Person-to-person variation makes it much wider.
 
@@ -189,7 +208,9 @@ Two intervals describe a new patient:
 
 ### Code Snippet: A New-Patient Interval
 
-`new_patient` is one row with age 55 and BMI 30. `mean_ci_*` holds the mean-response interval and `obs_ci_*` the prediction interval.
+- `new_patient`: one row, age 55, BMI 30.
+- `mean_ci_*`: mean-response interval.
+- `obs_ci_*`: prediction interval.
 
 ```python
 results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
@@ -205,14 +226,8 @@ results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
 
 - `smf.logit('readmitted ~ age + bmi', data=df)`: **Logistic regression** for a 0/1 outcome such as readmission.
 - `smf.poisson('visits ~ age', data=df)`: **Poisson regression** for event counts, such as visits per year.
-- `smf.mixedlm('sbp ~ age', data=df, groups=df['patient_id'])`: **Mixed effects model** for repeated readings from each patient; `smf.gee(...)` fits **generalized estimating equations (GEE)**.
-
-Choose a statistical model over machine learning when:
-
-- The answer must be a coefficient with a confidence interval or p-value.
-- Subject knowledge fixes the model's form.
-- The sample is small.
-- The question is a hypothesis test rather than a forecast.
+- `smf.mixedlm('sbp ~ age', data=df, groups=df['patient_id'])`: **Mixed effects model** for repeated readings from each patient.
+- `smf.gee('sbp ~ age', 'patient_id', data=df)`: **Generalized estimating equations (GEE)**, population-average effects from repeated readings.
 
 # Honest Evaluation
 
@@ -224,18 +239,21 @@ A model's error on the rows it was fitted to understates its error on new rows.
 - **Validation set**: compares candidate models and settings.
 - **Test set**: opened once, after the choice is frozen, to report final performance.
 
-**Overfitting** captures details peculiar to the training rows, like memorizing practice-exam answers: practice scores rise while scores on new questions do not. **Underfitting** misses a pattern even in training.
+- **Overfitting**: the model learns details peculiar to the training rows, like memorizing practice-exam answers. Practice scores rise; scores on new questions do not.
+- **Underfitting**: the model misses a pattern even in the training rows.
 
 ![](media/overfit_polynomial.png)
 
-## Feature Availability
+## Data Leakage
 
 - **Features** (`X`): input columns such as age, BMI, and today’s SBP.
-- **Target** (`y`): the outcome to predict. **Target time** is when it is measured.
+- **Target** (`y`): the outcome to predict.
+- **Target time**: when the target is measured.
 - **Prediction time**: when the prediction is made, such as the end of a visit.
 - **Leakage**: using information unavailable at prediction time, such as a result reported after discharge.
 
-At visit end, use only features where `hours_after_visit <= 0`. A lab drawn during the visit can still arrive too late.
+- At visit end, keep only features with `hours_after_visit <= 0`.
+- A lab drawn during the visit can still arrive after it ends.
 
 ![](media/leakage_timeline.png)
 
@@ -243,7 +261,7 @@ At visit end, use only features where `hours_after_visit <= 0`. A lab drawn duri
 
 ## Splitting on Target Time
 
-- Independent rows with no time order: split at random (`train_test_split`, in the next topic).
+- Independent rows with no time order: split at random.
 - A model that will predict the _future_: split into chronological blocks of target times.
 
 <callout icon="⚠️" color="yellow_bg">
@@ -251,7 +269,9 @@ At visit end, use only features where `hours_after_visit <= 0`. A lab drawn duri
 	Assign each row by when its **target** is measured: the Feb 8 visit predicts SBP measured on Feb 15, so it belongs to validation. Splitting on the visit date puts outcomes from the validation weeks into training.
 </callout>
 
-Fit only on labels available by the first validation forecast. Choose the winner only with labels available by the first test forecast.
+- **Label**: a measured target value; it becomes known at its target time.
+- Fit only on labels known by the first validation forecast.
+- Choose the winner only with labels known by the first test forecast.
 
 ![](media/target_time_split.png)
 
@@ -264,10 +284,12 @@ Fit only on labels available by the first validation forecast. Choose the winner
 
 ### Code Snippet: A Chronological Split
 
-The validation period covers target times from February 9 up to February 23. Each label arrives at its target time.
+- Validation targets: February 9 up to February 23.
+- Each label arrives at its target time.
 
 ```python
-valid = readings[readings['target_time'].between('2026-02-09', '2026-02-23', inclusive='left')]
+in_valid = readings['target_time'].between('2026-02-09', '2026-02-23', inclusive='left')
+valid = readings[in_valid]
 selection = valid[valid['target_time'] <= first_test_forecast]
 len(valid), len(selection)  # (60, 31)
 ```
@@ -282,20 +304,19 @@ Only 31 of the 60 validation outcomes were known when the first test forecast wa
 
 # Machine Learning with `scikit-learn`
 
-Machine learning focuses on prediction: accurate outcomes for new rows.
+- **Estimator**: any scikit-learn model or preparation step. `fit()` learns from training features `X` and outcomes `y`, like calibrating a lab analyzer against known standards.
+- Models add `predict()` for new rows, so one model swaps for another.
+- Preparation steps add `transform()`, so they chain in a pipeline.
 
-- **Estimator**: any scikit-learn model. `fit()` learns from training features `X` and outcomes `y`, like calibrating a lab analyzer against known standards. `predict()` then takes new rows' features.
-- Every estimator shares `fit`, `predict`, and `transform`, so models swap in and out and preparation steps chain.
-
-The sections below follow one prediction workflow:
+One prediction workflow:
 
 ```mermaid
 flowchart LR
     A[Fit and predict] --> B[Score against a baseline]
     B --> C[Prepare features in a pipeline]
     C --> D[Add regularization]
-    D --> E[Select on validation, test once]
-    E --> F[Check stability with cross-validation]
+    D --> E[Score with cross-validation]
+    E --> F[Select a model, test once]
     F --> G[Inspect what the model relies on]
 ```
 
@@ -308,20 +329,23 @@ flowchart LR
 
 ### Reference Card: The Estimator Workflow
 
-- `train_test_split(X, y, test_size=0.2, random_state=42)`: Random split of independent rows (`sklearn.model_selection`); call twice for three parts; `stratify=y` keeps class shares.
+- `train_test_split(X, y, test_size=0.2, random_state=42)`: Random split of independent rows (`sklearn.model_selection`). Call twice for training, validation, and test.
+- `stratify=y`: Keeps each class's share equal across the parts.
 - `model.fit(X, y)`: Learn from features and targets; returns the fitted model.
 - `model.predict(X)`: Predictions for new rows, as a NumPy array.
 
 ## Baselines and Error Metrics
 
-A **baseline** gives candidates a prediction to beat. **Persistence** repeats the last known measurement, such as this week's CO₂ for next week. A **metric** measures the error that matters, on the same validation rows for every candidate.
+- **Baseline**: a simple prediction every candidate must beat, such as the training mean.
+- **Persistence**: a baseline that repeats the last known measurement, such as a patient's previous SBP.
+- **Metric**: the error that matters, scored on the same validation rows for every candidate.
 
 ![](media/validation_diagnostics.png)
 
 ### Reference Card: Baselines and Metrics
 
 - `DummyRegressor(strategy='mean')`: Predict the training mean for every row (`sklearn.dummy`).
-- `df.groupby('patient_id')['sbp'].shift(1)`: Each patient's previous reading, `NaN` on their first row.
+- `df.groupby('patient_id')['sbp'].shift(1)`: Persistence, each patient's previous reading, `NaN` on their first row.
 - `mean_absolute_error(y_true, y_pred)`: **MAE**, the average size of a miss, in target units.
 - `np.sqrt(mean_squared_error(y_true, y_pred))`: **RMSE**; large misses count extra, so it is at least the MAE.
 - `r2_score(y_true, y_pred)`: **R²**; 1 is perfect, 0 ties the mean of these rows, negative is worse.
@@ -336,21 +360,24 @@ Most models need numeric columns with no blanks. **Preprocessing** gets them the
 - **Scaling**: subtract each training mean and divide by the training standard deviation (`StandardScaler`).
 - **One-hot encoding**: turn a category into one 0/1 column per value.
 
-Each step learns from training rows only. A **pipeline** chains the steps and the model: `fit()` learns every step on the training rows, and `predict()` applies them unchanged to new rows.
+- **Pipeline**: chains the preprocessing steps and the model.
+- `fit()` learns every step from training rows only. `predict()` applies them unchanged to new rows.
 
 ![](media/sklearn_pipeline_diagram.png)
 
 ### Reference Card: Pipelines
 
-- `Pipeline([('scale', StandardScaler()), ('model', LinearRegression())])`: Named steps (`sklearn.pipeline`); each step learns in `fit()` and reuses it in `predict()`.
+- `Pipeline([('scale', StandardScaler()), ('model', LinearRegression())])`: Named steps, model last (`sklearn.pipeline`).
 - `SimpleImputer(strategy='median')`: Fill missing numbers with the training median; `'most_frequent'` for categories (`sklearn.impute`).
 - `OneHotEncoder(handle_unknown='ignore', sparse_output=False)`: One 0/1 column per category; unseen ones become all zeros.
-- `ColumnTransformer([('numeric', numeric_steps, ['age', 'ldl']), ('categorical', categorical_steps, ['site'])])`: Different preprocessing per column group (`sklearn.compose`).
+- `ColumnTransformer([(name, steps, columns), ...])`: Different preprocessing per column group (`sklearn.compose`).
 - `pipeline.named_steps['model'].coef_`: The model step’s fitted coefficients.
 
 ### Code Snippet: A Pipeline with Mixed Columns
 
-`clinic_train` holds 45 patients with blanks in `ldl` and `site`. `numeric` fills blanks and scales. `categorical` fills blanks and one-hot encodes.
+- `clinic_train`: 45 patients with blanks in `ldl` and `site`.
+- `numeric`: imputes, then scales.
+- `categorical`: imputes, then one-hot encodes.
 
 ```python
 preprocess = ColumnTransformer([('numeric', numeric, ['age', 'ldl']),
@@ -361,47 +388,81 @@ model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [
 
 ### Cyclic Time Features
 
-Clock and calendar values need one more preparation step within a pipeline. A linear model gives the hour number one slope, so 23:00 and midnight sit 23 apart. Sine and cosine place both hours on a clock face, where they are neighbors.
+Clock and calendar values need one more preparation step within a pipeline.
+
+- A linear model gives the hour one slope, so 23:00 and midnight sit 23 apart.
+- Sine and cosine place both hours on a clock face, where they are neighbors.
 
 ![](media/cyclic_hours.png)
 
 #### Reference Card: Cyclic Time Features
 
 - `np.sin(2 * np.pi * df['hour'] / 24)`, `np.cos(...)`: Position on the clock face, each from -1 to 1; use both.
-- `2 * np.pi * value / cycle_length`: The angle for any cycle: 24 for hours, 360 for compass degrees, 365.25 or 366 for the day of the year minus 1.
+- `2 * np.pi * value / cycle_length`: The angle for any cycle.
+    - Hours: 24.
+    - Compass degrees: 360.
+    - Day of the year minus 1: 365.25 or 366.
 
 ## Regularization: Ridge and Lasso
 
-A linear model with many or correlated features can fit noise in the training rows. **Regularization** adds a penalty that shrinks coefficients toward zero, trading a little training fit for steadier predictions on new rows.
+- A linear model with many or correlated features can overfit.
+- **Regularization**: adds a penalty that shrinks coefficients toward zero. Training fit drops a little; predictions on new rows steady.
 
 - **Ridge** (L2) penalizes the sum of squared coefficients.
 - **Lasso** (L1) penalizes the sum of absolute values, which can set some coefficients to exactly zero.
-- `alpha` sets the penalty's strength. Choose it on validation rows.
+- `alpha`: the penalty's strength, a **hyperparameter** (a setting chosen before fitting); choose it on validation rows.
 - Scale features first, since the penalty treats every coefficient alike.
 
 ![](media/ridge_lasso_paths.png)
 
 ### Reference Card: Regularization
 
-- `LinearRegression()`: Unpenalized linear model (`sklearn.linear_model`).
 - `Ridge(alpha=1.0)`, `Lasso(alpha=1.0)`: L2 or L1 penalty; larger `alpha` shrinks more.
 - `model.coef_`, `model.intercept_`: Fitted slopes and intercept.
 
+## Cross-Validation
+
+One validation split gives one score per model. A different split could favor a different model.
+
+- **Cross-validation**: split the development rows (all but the test set) into k **folds**; fit k times, holding each fold out once.
+- Report the mean and spread of the k scores.
+- Use one splitter for every candidate.
+
+![](media/cross_validation_holdout.png)
+
+### Reference Card: Cross-Validation
+
+Import these from `sklearn.model_selection`.
+
+- `KFold(n_splits=5, shuffle=True, random_state=42)`: Five folds of independent rows.
+- `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`: Each fold keeps the class rate.
+- `TimeSeriesSplit(n_splits=5)`: Chronological folds for forecasts, rows sorted by target time; each fold fits on earlier rows and scores the next block.
+- `cross_val_score(model, X, y, cv=splitter, scoring='neg_mean_absolute_error')`: One score per fold; scikit-learn negates errors so that larger is better.
+
 ## Model Selection
 
-- Hold out a **test set** first and leave it closed.
-- Fit every candidate on the same training rows.
-- Score each on the same validation rows with one metric, chosen in advance.
-- Tune **hyperparameters**, settings chosen before fitting such as `alpha`, the same way.
-- **Freeze** the winner's features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists the model step's settings.
-- Optionally refit on training plus validation rows; for forecasts, only labels known by the first test forecast.
-- Score the test set once. Changing the model afterward turns it into another validation set.
+A fair comparison fixes the metric and the rows, and varies only the model.
+
+1. Define a few candidate models, such as a baseline, Ridge, and Lasso.
+2. Choose one metric before seeing any results.
+3. Hold out the test set and set it aside.
+4. Fix one splitter for every candidate: cross-validation folds, or a single training and validation split.
+5. For each fold:
+    - Optionally tune hyperparameters such as `alpha`, using only that fold's training rows.
+    - Fit each candidate on the fold's training rows.
+    - Score each candidate on the fold's held-out rows.
+    - Record the score.
+6. Pick the best mean score. A gap smaller than the fold-to-fold spread is not a real difference.
+7. **Freeze** the winner's features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists them.
+8. Refit the winner on training plus validation rows. For forecasts, use only labels known by the first test forecast.
+9. Score the winner once on the test set. Changing the model afterward turns the test set into another validation set.
 
 ![](media/freeze_test_once.png)
 
 ### Code Snippet: Comparing Candidates
 
-`models` maps four names to diabetes-progression candidates: a mean baseline and scaled linear, Ridge, and Lasso pipelines. All four see the same 264 training and 89 validation patients.
+- `models`: four diabetes-progression candidates, a mean baseline and scaled linear, Ridge, and Lasso pipelines.
+- All four use the same 264 training and 89 validation patients.
 
 ```python
 valid_mae = {}
@@ -419,26 +480,8 @@ lasso (alpha=2)      42.45
 dtype: float64
 ```
 
-The Lasso wins on validation. Refit on training plus validation rows, it scores a test MAE of 42.84.
-
-## Cross-Validation
-
-One validation split gives one score, and a different split could reorder the candidates.
-
-- **Cross-validation**: split the development rows (all but the test set) into k **folds**; fit k times, holding each fold out once.
-- Report the mean and spread of the k scores.
-- Use one splitter for every candidate.
-
-![](media/cross_validation_holdout.png)
-
-### Reference Card: Cross-Validation
-
-Import these from `sklearn.model_selection`.
-
-- `KFold(n_splits=5, shuffle=True, random_state=42)`: Five folds of independent rows.
-- `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`: Each fold keeps the class rate.
-- Forecasts: use chronological blocks as folds. Each fold fits on earlier targets and scores the next period, since shuffled folds would train on the future.
-- `cross_val_score(model, X, y, cv=splitter, scoring='neg_mean_absolute_error')`: One score per fold; scikit-learn negates errors so that larger is better.
+- Lasso has the lowest validation MAE, 42.45.
+- After a refit on training plus validation rows, its test MAE is 42.84.
 
 ## Model Inspection
 
@@ -447,9 +490,19 @@ Import these from `sklearn.model_selection`.
 - **Permutation importance** (`sklearn.inspection.permutation_importance`): shuffle one feature on validation rows and measure how much error rises.
 - **SHAP** (`shap` package): splits one prediction among its features.
 - `eli5` and LIME: other per-prediction explanations.
-- All describe the model. None says what changing a patient's lab value would do. Correlated features can stand in for each other.
+- These tools describe the model. None says what changing a patient's lab value would do.
+- Correlated features can stand in for each other and split the credit.
 
 ![](media/permutation_importance.png)
+
+## Other Estimators
+
+scikit-learn offers many more estimators, all with the same `fit` pattern:
+
+- `SVC`: support vector machines.
+- `KNeighborsClassifier`: nearest neighbors.
+- `KMeans`: clustering without a target.
+- `PCA`: column compression.
 
 !["I'm not an ambi-turner. I can't turn left. I can't turn right. But I CAN fit, predict, and score!"](media/really_really__really_ridiculously_good_looking.jpg)
 
@@ -459,28 +512,37 @@ Import these from `sklearn.model_selection`.
 
 # Classification: From Scores to Decisions
 
-**Classification** predicts the category directly. For a binary outcome, a classifier scores each row for the positive class, and a decision rule turns those scores into labels.
+- **Classification**: predicts a category, such as readmitted or not.
+- A binary classifier scores each row for the positive class (coded 1).
 
 ## Logistic Regression
 
-- **Logistic regression**: turns a weighted sum of features into a probability between 0 and 1.
+- Logistic regression (as in `smf.logit`): turns a weighted sum of features into a probability between 0 and 1.
 - **Log loss**: its loss function, which penalizes confident wrong probabilities.
-- **Threshold**: the cutoff that turns a probability into a label; at 0.5, scores of 0.6, 0.9, and 0.8 are all positive.
+- **Threshold**: the probability cutoff for a positive label; at 0.5, scores of 0.6, 0.9, and 0.8 are all positive.
 
 ![](media/logistic_threshold.png)
 
 ### Reference Card: Logistic Regression
 
 - `LogisticRegression(max_iter=1000)`: Linear model for 0/1 targets (`sklearn.linear_model`); `predict()` gives 0/1 at a 0.5 threshold.
-- `model.predict_proba(X)[:, 1]`: Probability of class 1, to compare with your own threshold.
+- `model.predict_proba(X)[:, 1]`: Probability of class 1.
+- `(model.predict_proba(X)[:, 1] >= 0.3).astype(int)`: Labels at a 0.3 threshold.
 
-## Measuring Classification Error
+## Classification Metrics
 
-- **Confusion matrix**: counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, misses), and true negatives (TN).
+- **Confusion matrix**: counts four outcomes.
+    - **True positive (TP)**: correct flag.
+    - **False positive (FP)**: false alarm.
+    - **False negative (FN)**: miss.
+    - **True negative (TN)**: correct non-flag.
 - **Recall**: share of all positives caught.
 - **Precision**: share of flags that are positive.
-- Lower thresholds catch more cases and raise more false alarms; choose the threshold on validation rows.
-- **ROC curve**: recall against the **false-positive rate** (share of negatives flagged) across thresholds. Its area, **ROC AUC**, is how often a positive outranks a negative.
+- Lower thresholds catch more cases and raise more false alarms.
+- Choose the threshold on validation rows.
+- **False-positive rate**: share of negatives flagged.
+- **ROC curve**: recall against false-positive rate across all thresholds.
+- **ROC AUC**: area under that curve; how often a positive scores above a negative.
 
 ![](media/confusion_matrix.png)
 
@@ -502,36 +564,45 @@ Import these from `sklearn.metrics`. Pass the true labels first.
 confusion_matrix(readmitted, flagged)  # [[4, 1], [2, 1]]
 ```
 
-Accuracy is 5/8, identical to predicting nobody returns. The flag catches 1/3 of readmissions. Precision is 1/2 because one of two flagged patients returned.
+- Accuracy: 5/8, the same as predicting nobody returns.
+- Recall: 1/3 of readmissions caught.
+- Precision: 1/2, since one of two flagged patients returned.
 
 ![xkcd 534: Genetic Algorithms. A score can improve while an unmeasured cost gets worse.](media/xkcd_534.png)
 
 # Trees and Forests
 
-An additive logistic model gives blood pressure the same weight in every BMI group. A tree can learn a different blood pressure cutoff for each BMI group.
+- Logistic regression without an interaction term gives blood pressure the same weight in every BMI group.
+- A tree can learn a different blood pressure cutoff for each BMI group.
 
-- **Decision tree**: asks yes/no questions, such as a blood pressure cutoff after a BMI split. Each final group, or **leaf**, predicts its training rows' mean or class shares.
+- **Decision tree**: asks yes/no questions, such as a blood pressure cutoff after a BMI split.
+- **Leaf**: a final group; predicts its training rows' mean or class shares.
 - A few different training patients can shift the cutoffs.
 
 ![](media/decision_tree.png)
 
-## From One Tree to a Forest
+## Random Forests
 
-- **Random forest**: averages trees fitted to bootstrap samples (rows drawn with replacement). In `RandomForestClassifier`, each split considers a random subset of features.
-- **Ensemble**: several models combined into one prediction. Averaging many trees reduces how much any one sample moves the cutoffs.
-- Forests capture curves and interactions without scaling. Encode text categories before fitting.
+- **Ensemble**: several models combined into one prediction.
+- **Random forest**: an ensemble that averages trees fitted to **bootstrap samples** (rows drawn with replacement).
+- Each split considers a random subset of features.
+- Averaging many trees reduces how much any one sample moves the cutoffs.
+- Forests capture curves and interactions without scaling.
+- Encode text categories before fitting.
 
 ![](media/trees.webp)
 
 ### Reference Card: Random Forests
 
-- `RandomForestClassifier(n_estimators=100, min_samples_leaf=3)`: 100 trees, at least three rows per leaf; `RandomForestRegressor` for numbers (`sklearn.ensemble`).
+- `RandomForestClassifier(n_estimators=100, min_samples_leaf=3)`: 100 trees, at least 3 rows per leaf (`sklearn.ensemble`).
+- `RandomForestRegressor(...)`: The same, for numeric targets.
 - `n_jobs=-1`: Build trees on all CPU cores at once.
 - `forest.feature_importances_`: Each feature's share of the drop in **impurity** (how mixed the labels are); correlated features split credit.
 
 ### Code Snippet: Random-Forest Classification
 
-`X_train` holds 30 cell-nucleus measurements from 341 training biopsies. Malignant is coded 1.
+- `X_train`: 30 cell-nucleus measurements from 341 training biopsies.
+- `y_train`: malignant coded 1.
 
 ```python
 model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
@@ -540,15 +611,6 @@ accuracy_score(y_valid, model.predict(X_valid))  # 0.9737: 111 of 114
 ```
 
 The most influential feature is `worst concave points` (importance 0.140).
-
-## Other Estimators
-
-scikit-learn offers many more estimators, all with the same `fit` pattern:
-
-- `SVC`: support vector machines.
-- `KNeighborsClassifier`: nearest neighbors.
-- `KMeans`: clustering without a target.
-- `PCA`: column compression.
 
 ![xkcd 1885: Ensemble Model. Many slightly different runs, some stranger than others.](media/xkcd_1885.png)
 
@@ -573,7 +635,8 @@ scikit-learn offers many more estimators, all with the same `fit` pattern:
 
 - **XGBoost**: boosted trees with the scikit-learn `fit`/`predict` pattern.
 - **Early stopping**: ends training when validation loss stops improving.
-- `LightGBM` trains faster on large tables; `CatBoost` handles text categories directly.
+- `LightGBM`: trains faster on large tables.
+- `CatBoost`: handles text categories directly.
 
 ![](media/xgboost_early_stopping.png)
 
@@ -583,7 +646,7 @@ scikit-learn offers many more estimators, all with the same `fit` pattern:
 - `model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)])`: Track validation loss after each new tree.
 - `model.evals_result()['validation_0']['logloss']`: Validation loss after each round, as plotted above.
 - `model.best_iteration`: The round with the lowest validation loss, counting from 0.
-- `n_estimators`: Boosting rounds; start at 50 to 200.
+- `n_estimators`: Maximum boosting rounds; 50 to 200 without early stopping, higher with it.
 - `max_depth`: Depth of each tree; 3 to 6, and deeper trees can memorize.
 - `learning_rate`: Share of each correction added; 0.01 to 0.3, and smaller needs more rounds.
 - `subsample`, `colsample_bytree`: Share of rows or features each tree sees; 0.8 to 1.0.
@@ -602,15 +665,21 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 
 # Deep Learning
 
-- **Neural network**: learns weighted combinations of the inputs in a **layer**, then combines those in the next layer. "Deep" means many layers.
+- **Layer**: a set of weighted combinations of its inputs.
+- **Neural network**: layers stacked so each combines the previous layer's outputs.
+- **Deep**: many layers.
 - Networks lead on images, text, audio, and very large datasets.
 - On a table of a few thousand patients, boosted trees usually match them with less tuning.
 
 ## How a Network Learns
 
-- **Neuron**: adds up weighted inputs and an intercept, then applies an **activation function** such as **ReLU** (negatives become 0) or **sigmoid** (a probability between 0 and 1).
+- **Neuron**: adds up weighted inputs and an intercept, then applies an **activation function**.
+    - **ReLU**: negatives become 0.
+    - **Sigmoid**: a probability between 0 and 1, as in logistic regression.
 - **Hidden layers**: the layers between the input and the output.
-- **Training**: predict, measure the loss (`binary_crossentropy` for yes/no), and let the **optimizer** (Adam) adjust every weight to reduce it. One pass through the training rows is an **epoch**.
+- **Training**: predict, measure log loss (Keras calls it `binary_crossentropy`), and adjust every weight to reduce it.
+- **Optimizer**: the rule for adjusting weights, such as Adam.
+- **Epoch**: one pass through the training rows.
 
 ![](media/neural_network.png)
 
@@ -618,7 +687,8 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 
 ## `TensorFlow`/`Keras`
 
-**Keras** (`tf.keras`) is TensorFlow's high-level interface: stack layers, `compile()`, then `fit()` and `predict()`. **PyTorch** builds the same networks with more manual control and is common in research code.
+- **Keras** (`tf.keras`): TensorFlow's high-level interface. Stack layers, `compile()`, then `fit()` and `predict()`.
+- **PyTorch**: builds the same networks with more manual control; common in research code.
 
 ### Reference Card: `tf.keras`
 
@@ -626,7 +696,7 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 - `keras.Sequential([keras.layers.Input(shape=(n_features,)), ...])`: A stack of layers, starting with the input width.
 - `keras.layers.Dense(units, activation='relu')`: A fully connected layer.
 - `model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])`: Set how training measures and reduces error.
-- `model.fit(X_train, y_train, epochs=50, batch_size=32, validation_data=(X_valid, y_valid))`: Train; the returned object's `.history` holds per-epoch `loss` and `val_loss`.
+- `model.fit(X, y, epochs=50, batch_size=32, validation_data=(X_valid, y_valid))`: Train, updating weights every 32 rows; `.history` holds per-epoch `loss` and `val_loss`.
 - `model.predict(X)`: Probabilities from a sigmoid output; `> 0.5` gives labels.
 
 ### Code Snippet: A Small Keras Classifier
@@ -650,10 +720,9 @@ pd.Series(history.history['val_loss']).idxmin() + 1  # 20, the epoch with the lo
 
 # Comparing Model Families
 
-- Use one metric, chosen first, and the same folds for every family.
-- Keras models are not scikit-learn estimators, so score them on the validation rows instead.
+Model Selection's steps apply to every family. Keras models are not scikit-learn estimators, so score them on the validation rows.
 
-## Shared Folds for Every Family
+## Cross-Validating Three Families
 
 ### Code Snippet: One Loop over Three Families
 
@@ -675,7 +744,8 @@ XGBoost              0.994  0.003
 
 ![](media/model_comparison.png)
 
-The largest gap between means, 0.007, is smaller than the forest's fold-to-fold standard deviation of 0.008. Freeze the simplest, logistic regression, and score the test biopsies once.
+- Largest gap between means: 0.007, below the forest's fold-to-fold standard deviation of 0.008.
+- Freeze the simplest, logistic regression, and score the test biopsies once.
 
 ![xkcd 2400: Statistics. Good enough data makes the answer obvious without statistics.](media/xkcd_2400.png)
 

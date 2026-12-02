@@ -130,7 +130,7 @@ The program wants each visit's `sbp_followup` (the target) predicted at `visit_t
 A feature the model will not have at prediction time is **leakage**, however useful it looks. In the Task 2.1 cell:
 
 1. Make `decisions`, a copy of `candidates`.
-2. Add `available`: `True` when the feature is known by the end of the visit, by the rule in Lecture 10's "Feature Availability" section.
+2. Add `available`: `True` when the feature is known by the end of the visit, by the rule in Lecture 10's "Data Leakage" section.
 3. Add `decision` with `np.where()`: `"Keep"` where available, `"Exclude (leakage)"` where not.
 4. Save `decisions` to `AVAILABILITY_PATH` without the index.
 5. Set `FEATURES` to the kept `candidate_feature` names, as a list: select them with a row mask and `.loc` (Lecture 04), then `.tolist()` (Lecture 05).
