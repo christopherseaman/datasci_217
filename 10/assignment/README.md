@@ -174,7 +174,7 @@ Lecture 10's "Reference Card: Pipelines" and "Code Snippet: Comparing on Validat
 
 ### 3.2 Test the frozen pipeline once, and by clinic
 
-Lecture 10's "Choosing and Freezing a Model" section and Demo 2 step 4 show how to score the selected model. Keep the pipeline fitted in Task 3.1. The cutoff in Task 2.2 ensures every outcome used to select the pipeline was known by the first test prediction. In the Task 3.2 cell:
+Lecture 10's "Choosing a Model on Validation Rows" section and Demo 2 step 4 show how to score the selected model. Keep the pipeline fitted in Task 3.1. The cutoff in Task 2.2 ensures every outcome used to select the pipeline was known by the first test prediction. In the Task 3.2 cell:
 
 1. Predict the test rows once with the fitted `pipeline`, and name the result `test_predicted`.
 2. Build `test_metrics`, one row with `approach` `"linear_pipeline"` and its test `mae`, `rmse`, and `r2`. A dictionary of single values makes `pd.DataFrame()` stop with `If using all scalar values, you must pass an index`; put each value in a one-item list.

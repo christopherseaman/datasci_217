@@ -79,7 +79,7 @@ flowchart LR
     H -->|Yes| J[Keep the flexible model]
 ```
 
-Always try the simplest possible models (looking at you, logistic regression), then compare more complex ones to see if there are gains to be had.
+Always try the simplest possible models (looking at you, **logistic regression**), then compare more complex ones to see if there are gains to be had.
 
 > Stakeholder: I need machine learning<br>Me: No, you don't.
 
@@ -293,7 +293,7 @@ flowchart LR
     C --> D[Add regularization]
     D --> E[Compare on validation rows, freeze]
     E --> F[Check stability with cross-validation]
-    F --> G[See what the model relies on]
+    F --> G[Inspect what the model relies on]
 ```
 
 ## Fitting and Predicting
@@ -357,7 +357,7 @@ model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [
 
 ### Cyclic Time Features
 
-Clock and calendar values need one more preparation step. A linear model gives the hour number one slope, so 23:00 and midnight sit 23 apart. Sine and cosine place both hours on a clock face, where they are neighbors.
+Clock and calendar values need one more preparation step within a pipeline. A linear model gives the hour number one slope, so 23:00 and midnight sit 23 apart. Sine and cosine place both hours on a clock face, where they are neighbors.
 
 ![](media/cyclic_hours.png)
 
@@ -368,28 +368,24 @@ Clock and calendar values need one more preparation step. A linear model gives t
 
 ## Regularization: Ridge and Lasso
 
-- **Regularization**: a penalty that shrinks coefficients, reducing overfitting when features are many or correlated. Scale features first, since the penalty treats every coefficient alike.
+A linear model with many or correlated features can fit noise in the training rows. **Regularization** adds a penalty that shrinks coefficients toward zero, trading a little training fit for steadier predictions on new rows.
+
 - **Ridge** (L2) penalizes the sum of squared coefficients.
 - **Lasso** (L1) penalizes the sum of absolute values, which can set some coefficients to exactly zero.
 - `alpha` sets the penalty's strength. Choose it on validation rows.
+- Scale features first, since the penalty treats every coefficient alike.
 
 ![](media/ridge_lasso_paths.png)
 
-### Reference Card: Linear Estimators
+### Reference Card: Regularization
 
 - `LinearRegression()`: Unpenalized linear model (`sklearn.linear_model`).
 - `Ridge(alpha=1.0)`, `Lasso(alpha=1.0)`: L2 or L1 penalty; larger `alpha` shrinks more.
 - `model.coef_`, `model.intercept_`: Fitted slopes and intercept.
 
-## Choosing and Freezing a Model
+## Choosing a Model on Validation Rows
 
-1. Choose the metric before seeing any results.
-2. Fit every candidate on the same training rows and score it on the same validation rows.
-3. **Freeze** the winner's features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists the model step's settings.
-4. Optionally refit on training plus validation rows; for forecasts, only labels available by the first test prediction.
-5. Score the test rows once. Changing the model after that turns them into validation rows.
-
-![](media/freeze_test_once.png)
+A comparison is fair only when every candidate is fit on the same training rows and scored with the same metric on the same validation rows. Choose the metric before seeing any results.
 
 ### Code Snippet: Comparing on Validation Rows
 
@@ -411,11 +407,20 @@ lasso (alpha=2)      42.45
 dtype: float64
 ```
 
-The Lasso wins. Refit on training and validation rows, it scores an MAE of 42.84 on the 89 test patients.
+The Lasso has the lowest validation MAE, so it goes forward.
+
+![](media/freeze_test_once.png)
+
+<callout icon="⚠️" color="yellow_bg">
+	## Freeze the winner, then test once
+	Record its features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists the model step's settings. Optionally refit on training plus validation rows; for forecasts, use only labels available by the first test prediction. Then score the test rows once: the refit Lasso scores an MAE of 42.84 on the 89 test patients. Changing the model after that turns the test rows into validation rows.
+</callout>
 
 ## Cross-Validation
 
-A different validation split could reorder the candidates. **Cross-validation** divides the development rows (training plus validation) into k **folds**, fits k times with each fold held out once, and reports a mean and spread. Use one splitter for every candidate.
+A different validation split could reorder the candidates. Hold the test rows out first. **Cross-validation** then divides the remaining development rows (training plus validation) into k **folds**, fits k times with each fold held out once, and reports a mean and spread. Use one splitter for every candidate.
+
+![](media/cross_validation_holdout.png)
 
 ### Reference Card: Cross-Validation
 
@@ -426,9 +431,9 @@ Import these from `sklearn.model_selection`.
 - Forecasts: use chronological blocks as folds. Each fold fits on earlier targets and scores the next period, since shuffled folds would train on the future.
 - `cross_val_score(model, X, y, cv=splitter, scoring='neg_mean_absolute_error')`: One score per fold; scikit-learn negates errors so that larger is better.
 
-## Permutation Importance
+## Model Inspection
 
-**Permutation importance** shuffles one feature across validation rows and measures how much error rises. It describes what the fitted model relies on. It does not estimate what changing a patient's lab value would do. Correlated features can stand in for each other.
+**Model inspection** asks which features a fitted model relies on. **Permutation importance** shuffles one feature across validation rows and measures how much error rises. Correlated features can stand in for each other. Other tools explain single predictions: **SHAP** values (the `shap` package) split one prediction among its features, and `eli5` and LIME give similar per-prediction views. All of them describe the model's behavior. None estimates what changing a patient's lab value would do.
 
 ![](media/permutation_importance.png)
 
@@ -530,7 +535,9 @@ scikit-learn also offers support vector machines (`SVC`), nearest neighbors (`KN
 
 # Gradient Boosting
 
-A forest averages independent trees. **Gradient boosting** builds trees in sequence, each fitted to the current ensemble's residuals. On tables, boosted trees are often the most accurate model available.
+A forest averages independent trees. **Boosting** builds trees in sequence, and each new tree concentrates on the rows the earlier trees predict worst. **Gradient boosting** does this by fitting each new tree to the current residuals, which are largest for those rows. In classification, the misclassified cases, often from the rarer class, carry the largest residuals, so later trees focus on them. On tables, boosted trees are often the most accurate model available.
+
+![](media/boosting_sequence.png)
 
 ## How Boosting Learns
 
