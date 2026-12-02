@@ -282,7 +282,10 @@ Only 31 of the 60 validation outcomes were known when the first test forecast wa
 
 # Machine Learning with `scikit-learn`
 
-Machine learning focuses on prediction: accurate outcomes for new rows. `scikit-learn` gives every model the same interface (`fit`, `predict`, `transform`), which makes it easy to try different models and chain preparation steps. A scikit-learn **estimator** learns from training features `X` and outcomes `y` with `fit()`. Like a lab analyzer calibrated against known standards, it then takes new samples: pass only their features to `predict()`.
+Machine learning focuses on prediction: accurate outcomes for new rows.
+
+- **Estimator**: any scikit-learn model. `fit()` learns from training features `X` and outcomes `y`, like calibrating a lab analyzer against known standards. `predict()` then takes new rows' features.
+- Every estimator shares `fit`, `predict`, and `transform`, so models swap in and out and preparation steps chain.
 
 The sections below follow one prediction workflow:
 
@@ -291,7 +294,7 @@ flowchart LR
     A[Fit and predict] --> B[Score against a baseline]
     B --> C[Prepare features in a pipeline]
     C --> D[Add regularization]
-    D --> E[Compare on validation rows, freeze]
+    D --> E[Select on validation, test once]
     E --> F[Check stability with cross-validation]
     F --> G[Inspect what the model relies on]
 ```
@@ -383,11 +386,18 @@ A linear model with many or correlated features can fit noise in the training ro
 - `Ridge(alpha=1.0)`, `Lasso(alpha=1.0)`: L2 or L1 penalty; larger `alpha` shrinks more.
 - `model.coef_`, `model.intercept_`: Fitted slopes and intercept.
 
-## Choosing a Model on Validation Rows
+## Model Selection
 
-A comparison is fair only when every candidate is fit on the same training rows and scored with the same metric on the same validation rows. Choose the metric before seeing any results.
+- Hold out a **test set** first and leave it closed.
+- Fit every candidate on the same training rows.
+- Score each on the same validation rows with one metric, chosen in advance.
+- **Freeze** the winner's features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists the model step's settings.
+- Optionally refit on training plus validation rows; for forecasts, only labels known by the first test forecast.
+- Score the test set once. Changing the model afterward turns it into another validation set.
 
-### Code Snippet: Comparing on Validation Rows
+![](media/freeze_test_once.png)
+
+### Code Snippet: Comparing Candidates
 
 `models` maps four names to diabetes-progression candidates: a mean baseline and scaled linear, Ridge, and Lasso pipelines. All four see the same 264 training and 89 validation patients.
 
@@ -407,18 +417,15 @@ lasso (alpha=2)      42.45
 dtype: float64
 ```
 
-The Lasso has the lowest validation MAE, so it goes forward.
-
-![](media/freeze_test_once.png)
-
-<callout icon="⚠️" color="yellow_bg">
-	## Freeze the winner, then test once
-	Record its features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists the model step's settings. Optionally refit on training plus validation rows; for forecasts, use only labels available by the first test prediction. Then score the test rows once: the refit Lasso scores an MAE of 42.84 on the 89 test patients. Changing the model after that turns the test rows into validation rows.
-</callout>
+The Lasso wins on validation. Refit on training plus validation rows, it scores a test MAE of 42.84.
 
 ## Cross-Validation
 
-A different validation split could reorder the candidates. Hold the test rows out first. **Cross-validation** then divides the remaining development rows (training plus validation) into k **folds**, fits k times with each fold held out once, and reports a mean and spread. Use one splitter for every candidate.
+One validation split gives one score, and a different split could reorder the candidates.
+
+- **Cross-validation**: split the development rows (all but the test set) into k **folds**; fit k times, holding each fold out once.
+- Report the mean and spread of the k scores.
+- Use one splitter for every candidate.
 
 ![](media/cross_validation_holdout.png)
 
@@ -433,13 +440,14 @@ Import these from `sklearn.model_selection`.
 
 ## Model Inspection
 
-**Model inspection** asks which features a fitted model relies on. **Permutation importance** shuffles one feature across validation rows and measures how much error rises. Correlated features can stand in for each other. Other tools explain single predictions: **SHAP** values (the `shap` package) split one prediction among its features, and `eli5` and LIME give similar per-prediction views. All of them describe the model's behavior. None estimates what changing a patient's lab value would do.
+**Model inspection** asks which features a fitted model relies on.
+
+- **Permutation importance** (`sklearn.inspection.permutation_importance`): shuffle one feature on validation rows and measure how much error rises.
+- **SHAP** (`shap` package): splits one prediction among its features.
+- `eli5` and LIME: other per-prediction explanations.
+- All describe the model. None says what changing a patient's lab value would do. Correlated features can stand in for each other.
 
 ![](media/permutation_importance.png)
-
-### Reference Card: `permutation_importance`
-
-- `permutation_importance(model, X_valid, y_valid, scoring='neg_mean_absolute_error', n_repeats=10, random_state=42)`: Returns `importances_mean`, one value per column (`sklearn.inspection`).
 
 !["I'm not an ambi-turner. I can't turn left. I can't turn right. But I CAN fit, predict, and score!"](media/really_really__really_ridiculously_good_looking.jpg)
 
@@ -453,7 +461,8 @@ Import these from `sklearn.model_selection`.
 
 ## Logistic Regression
 
-**Logistic regression** converts a weighted sum of features to a probability between 0 and 1. At a **threshold** of 0.5, scores of 0.6, 0.9, and 0.8 all receive a positive label. Ranking the same scores puts 0.9 and 0.8 first.
+- **Logistic regression**: turns a weighted sum of features into a probability between 0 and 1.
+- **Threshold**: the cutoff that turns a probability into a label; at 0.5, scores of 0.6, 0.9, and 0.8 are all positive.
 
 ![](media/logistic_threshold.png)
 
@@ -464,9 +473,11 @@ Import these from `sklearn.model_selection`.
 
 ## Measuring Classification Error
 
-A **confusion matrix** counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, misses), and true negatives (TN). Lower thresholds catch more cases and raise more false alarms. **Recall** is the share of all positives caught. **Precision** is the share of flags that are positive. Choose the threshold on validation rows.
-
-An **ROC curve** plots recall against the **false-positive rate** (share of negatives flagged) across thresholds. Its area, **ROC AUC**, is how often a positive outranks a negative.
+- **Confusion matrix**: counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, misses), and true negatives (TN).
+- **Recall**: share of all positives caught.
+- **Precision**: share of flags that are positive.
+- Lower thresholds catch more cases and raise more false alarms; choose the threshold on validation rows.
+- **ROC curve**: recall against the **false-positive rate** (share of negatives flagged) across thresholds. Its area, **ROC AUC**, is how often a positive outranks a negative.
 
 ![](media/confusion_matrix.png)
 
@@ -535,7 +546,9 @@ scikit-learn also offers support vector machines (`SVC`), nearest neighbors (`KN
 
 # Gradient Boosting
 
-A forest averages independent trees. **Boosting** builds trees in sequence, and each new tree concentrates on the rows the earlier trees predict worst. **Gradient boosting** does this by fitting each new tree to the current residuals, which are largest for those rows. In classification, the misclassified cases, often from the rarer class, carry the largest residuals, so later trees focus on them. On tables, boosted trees are often the most accurate model available.
+- **Boosting**: builds trees in sequence; each new tree focuses on the rows earlier trees got most wrong.
+- **Gradient boosting**: fits each new tree to the current residuals.
+- In classification, misclassified cases, often from the rarer class, get the most attention.
 
 ![](media/boosting_sequence.png)
 
@@ -554,7 +567,9 @@ A forest averages independent trees. **Boosting** builds trees in sequence, and 
 
 ## `XGBoost`
 
-**XGBoost** fits boosted trees with the scikit-learn `fit`/`predict` pattern. **Early stopping** ends training when validation loss stops improving. `LightGBM` trains faster on large tables; `CatBoost` handles text categories directly.
+- **XGBoost**: boosted trees with the scikit-learn `fit`/`predict` pattern.
+- **Early stopping**: ends training when validation loss stops improving.
+- `LightGBM` trains faster on large tables; `CatBoost` handles text categories directly.
 
 ![](media/xgboost_early_stopping.png)
 
@@ -583,7 +598,9 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 
 # Deep Learning
 
-A **neural network** learns weighted combinations of the inputs in a **layer**, then combines those in the next layer. "Deep" means many layers. Networks lead on images, text, audio, and very large datasets. On a table of a few thousand patients, boosted trees usually match them with less tuning.
+- **Neural network**: learns weighted combinations of the inputs in a **layer**, then combines those in the next layer. "Deep" means many layers.
+- Networks lead on images, text, audio, and very large datasets.
+- On a table of a few thousand patients, boosted trees usually match them with less tuning.
 
 ## How a Network Learns
 

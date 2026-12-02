@@ -159,7 +159,7 @@ Split by `followup_time` using Lecture 10's "Code Snippet: A Chronological Split
 
 ### 3.1 Compare two baselines and a pipeline on the validation rows
 
-Lecture 10's "Reference Card: Pipelines" and "Code Snippet: Comparing on Validation Rows" cover the same comparison as Demo 2 steps 2 and 3. In the Task 3.1 cell, use the fit rows' `FEATURES` and `TARGET` to train the mean baseline and the pipeline:
+Lecture 10's "Reference Card: Pipelines" and "Code Snippet: Comparing Candidates" cover the same comparison as Demo 2 steps 2 and 3. In the Task 3.1 cell, use the fit rows' `FEATURES` and `TARGET` to train the mean baseline and the pipeline:
 
 1. `baseline`: a `DummyRegressor` that predicts the fit rows' mean.
 2. Persistence needs no fitting: it predicts that the next reading equals `sbp_today`, the way Demo 2 step 2 uses this week’s CO₂ reading to forecast next week’s.
@@ -174,7 +174,7 @@ Lecture 10's "Reference Card: Pipelines" and "Code Snippet: Comparing on Validat
 
 ### 3.2 Test the frozen pipeline once, and by clinic
 
-Lecture 10's "Choosing a Model on Validation Rows" section and Demo 2 step 4 show how to score the selected model. Keep the pipeline fitted in Task 3.1. The cutoff in Task 2.2 ensures every outcome used to select the pipeline was known by the first test prediction. In the Task 3.2 cell:
+Lecture 10's "Model Selection" section and Demo 2 step 4 show how to score the selected model. Keep the pipeline fitted in Task 3.1. The cutoff in Task 2.2 ensures every outcome used to select the pipeline was known by the first test prediction. In the Task 3.2 cell:
 
 1. Predict the test rows once with the fitted `pipeline`, and name the result `test_predicted`.
 2. Build `test_metrics`, one row with `approach` `"linear_pipeline"` and its test `mae`, `rmse`, and `r2`. A dictionary of single values makes `pd.DataFrame()` stop with `If using all scalar values, you must pass an index`; put each value in a one-item list.
