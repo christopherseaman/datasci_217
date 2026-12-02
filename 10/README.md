@@ -282,20 +282,23 @@ Only 31 of the 60 validation outcomes were known when the first test forecast wa
 
 # Machine Learning with `scikit-learn`
 
-A scikit-learn **estimator** learns from training features `X` and outcomes `y` with `fit()`. Like a lab analyzer calibrated against known standards, it then takes new samples: pass only their features to `predict()`. Every model here, through XGBoost, follows this pattern.
+Machine learning focuses on prediction: accurate outcomes for new rows. `scikit-learn` gives every model the same interface (`fit`, `predict`, `transform`), which makes it easy to try different models and chain preparation steps. A scikit-learn **estimator** learns from training features `X` and outcomes `y` with `fit()`. Like a lab analyzer calibrated against known standards, it then takes new samples: pass only their features to `predict()`.
+
+The sections below follow one prediction workflow:
+
+```mermaid
+flowchart LR
+    A[Fit and predict] --> B[Score against a baseline]
+    B --> C[Prepare features in a pipeline]
+    C --> D[Add regularization]
+    D --> E[Compare on validation rows, freeze]
+    E --> F[Check stability with cross-validation]
+    F --> G[See what the model relies on]
+```
 
 ## Fitting and Predicting
 
 `LinearRegression` fits the same least-squares line as `statsmodels` on the same rows, without standard errors or p-values.
-
-```mermaid
-flowchart LR
-    A[Split rows] --> B[Fit pipeline on training rows]
-    B --> C[Predict validation rows]
-    C --> D[Score with the chosen metric]
-    D -->|Try another setting| B
-    D -->|Winner chosen| E[Freeze, then score test rows once]
-```
 
 ![](media/estimator_pattern.png)
 
@@ -321,29 +324,21 @@ A **baseline** gives candidates a prediction to beat. **Persistence** repeats th
 
 ![xkcd 2899: Goodhart's Law. A metric that becomes a target stops measuring anything.](media/xkcd_2899.png)
 
-## Cyclic Time Features
+## Pipelines: Preparing Features
 
-- A linear model gives the hour number one slope, so midnight and 23:00 sit 23 apart. On a clock they are neighbors.
-- Sine and cosine put both hours on a clock face, preserving their spacing across midnight.
+Most models need numeric columns with no blanks. **Preprocessing** gets them there:
 
-![](media/cyclic_hours.png)
+- **Imputing**: fill blanks, such as with the training median.
+- **Scaling**: subtract each training mean and divide by the training standard deviation (`StandardScaler`).
+- **One-hot encoding**: turn a category into one 0/1 column per value.
 
-### Reference Card: Cyclic Time Features
-
-- `np.sin(2 * np.pi * df['hour'] / 24)`, `np.cos(...)`: Position on the clock face, each from -1 to 1; use both.
-- `2 * np.pi * value / cycle_length`: The angle for any cycle: 24 for hours, 360 for compass degrees, 365.25 or 366 for the day of the year minus 1.
-
-## Pipelines
-
-- Fit preprocessing on the same training rows as the model.
-- **Transformer**: a step that changes input columns. For example, `StandardScaler` subtracts each training mean and divides by the training standard deviation.
-- **Pipeline**: bundles transformers and a model into one estimator.
+Each step learns from training rows only. A **pipeline** chains the steps and the model: `fit()` learns every step on the training rows, and `predict()` applies them unchanged to new rows.
 
 ![](media/sklearn_pipeline_diagram.png)
 
 ### Reference Card: Pipelines
 
-- `Pipeline([('scale', StandardScaler()), ('model', LinearRegression())])`: Named steps (`sklearn.pipeline`); transformers learn in `fit()` and reuse it in `predict()`.
+- `Pipeline([('scale', StandardScaler()), ('model', LinearRegression())])`: Named steps (`sklearn.pipeline`); each step learns in `fit()` and reuses it in `predict()`.
 - `SimpleImputer(strategy='median')`: Fill missing numbers with the training median; `'most_frequent'` for categories (`sklearn.impute`).
 - `OneHotEncoder(handle_unknown='ignore', sparse_output=False)`: One 0/1 column per category; unseen ones become all zeros.
 - `ColumnTransformer([('numeric', numeric_steps, ['age', 'ldl']), ('categorical', categorical_steps, ['site'])])`: Different preprocessing per column group (`sklearn.compose`).
@@ -359,6 +354,17 @@ preprocess = ColumnTransformer([('numeric', numeric, ['age', 'ldl']),
 model = Pipeline([('preprocess', preprocess), ('model', Ridge())])
 model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [152.2, 137.1] mmHg
 ```
+
+### Cyclic Time Features
+
+Clock and calendar values need one more preparation step. A linear model gives the hour number one slope, so 23:00 and midnight sit 23 apart. Sine and cosine place both hours on a clock face, where they are neighbors.
+
+![](media/cyclic_hours.png)
+
+#### Reference Card: Cyclic Time Features
+
+- `np.sin(2 * np.pi * df['hour'] / 24)`, `np.cos(...)`: Position on the clock face, each from -1 to 1; use both.
+- `2 * np.pi * value / cycle_length`: The angle for any cycle: 24 for hours, 360 for compass degrees, 365.25 or 366 for the day of the year minus 1.
 
 ## Regularization: Ridge and Lasso
 
