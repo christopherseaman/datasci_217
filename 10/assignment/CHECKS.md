@@ -19,7 +19,7 @@ All checks passed.
 How the files are read:
 
 - Each check is scored on its own, so one mistake costs only that check's points.
-- A mistake that reaches several checks costs points at the first check that finds it. Later checks name that first check. Examples include using `visit_time` to split, a random split, skipping a label cutoff, saving the new patient's intervals as two rows, or reporting MSE for RMSE.
+- A mistake that reaches several checks costs points at the first check that finds it. Later checks name that first check. Examples include using `visit_time` to split, a random split, dropping visits with a blank `bmi` or `prior_sbp`, skipping a label cutoff, saving the new patient's intervals as two rows, or reporting MSE for RMSE.
 - When a later check of the same file is wrong in the same rows for a reason the checks do not recognize, it prints `PASS` with a line naming the first check: `Likely the same cause as ...`. Fix the first check and run the checks again; a second mistake in those rows then shows its own message.
 - A missing column, or one saved under another name with the right values, costs only the columns check; values in the other columns are still checked. An empty table or one with no recognizable rows earns no value points.
 - Spacing, line endings, quoting, column order, and row order never cost points, and cells may be separated by commas, semicolons, or tabs.

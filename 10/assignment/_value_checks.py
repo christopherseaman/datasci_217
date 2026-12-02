@@ -398,7 +398,7 @@ FEATURE_ROWS = {
     "output/clinic_test_errors.csv:": None,
 }
 FEATURE_CHECK = "availability: available values"
-# Label cutoffs compared with visit_time, from completions run with each mistake (outside the GENERATED block, which
+# Split mistakes, from completions run with each mistake (outside the GENERATED block, which
 # scripts/build_assignment10_data.py writes). Every file the mistake reaches names it, and only the first charges it.
 CUTOFF_VARIANTS = {
     "fit_cut_on_visit_time": {'split': {('fit',): {'row_count': 275630, 'last_target_time': '2025-06-30T19:28:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.72651, 'rmse': 14.696059, 'r2': -0.049327}, ('linear_pipeline',): {'mae': 9.113321, 'rmse': 11.453741, 'r2': 0.362612}}, 'test': {('linear_pipeline',): {'mae': 8.976007, 'rmse': 11.268916, 'r2': 0.356897}}, 'clinics': {('Alameda',): {'mae': 8.790218, 'mean_error': 0.698733}, ('Berkeley',): {'mae': 8.825211, 'mean_error': 0.469716}, ('Eastmont',): {'mae': 9.273185, 'mean_error': 3.323817}, ('Fremont',): {'mae': 8.936436, 'mean_error': 0.546733}, ('Fruitvale',): {'mae': 9.260934, 'mean_error': 2.548896}, ('Hayward',): {'mae': 8.880828, 'mean_error': 1.504364}, ('San Leandro',): {'mae': 8.996861, 'mean_error': 0.941351}, ('Union City',): {'mae': 8.84943, 'mean_error': 0.092679}}},
@@ -408,12 +408,15 @@ CUTOFF_VARIANTS = {
     # train, rest = train_test_split(visits, test_size=0.3, random_state=42); valid, test = train_test_split(rest,
     # test_size=0.5, random_state=42); fit = train.
     "random_split": {'split': {('train',): {'row_count': 361025, 'first_target_time': '2024-01-15T19:40:00Z', 'last_target_time': '2026-01-01T00:54:00Z'}, ('fit',): {'row_count': 361025, 'first_target_time': '2024-01-15T19:40:00Z', 'last_target_time': '2026-01-01T00:54:00Z'}, ('validation',): {'row_count': 77362, 'first_target_time': '2024-01-15T19:05:00Z', 'last_target_time': '2026-01-01T00:54:00Z'}, ('test',): {'row_count': 77363, 'first_target_time': '2024-01-16T21:38:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.205942, 'rmse': 14.097858, 'r2': -4.7e-05}, ('persistence',): {'mae': 11.029032, 'rmse': 13.839192, 'r2': 0.036314}, ('linear_pipeline',): {'mae': 9.041436, 'rmse': 11.330593, 'r2': 0.354019}}, 'test': {('linear_pipeline',): {'mae': 8.994828, 'rmse': 11.290805, 'r2': 0.35742}}, 'clinics': {('Alameda',): {'test_visits': 13282, 'mae': 8.948622, 'mean_error': -0.720149}, ('Berkeley',): {'test_visits': 12360, 'mae': 8.934725, 'mean_error': -1.303365}, ('Eastmont',): {'test_visits': 11373, 'mae': 9.175657, 'mean_error': 1.901354}, ('Fremont',): {'test_visits': 10152, 'mae': 8.801537, 'mean_error': -0.928822}, ('Fruitvale',): {'test_visits': 9456, 'mae': 9.231138, 'mean_error': 1.146859}, ('Hayward',): {'test_visits': 8471, 'mae': 8.942248, 'mean_error': 0.201184}, ('San Leandro',): {'test_visits': 7083, 'mae': 8.924411, 'mean_error': -0.252334}, ('Union City',): {'test_visits': 5186, 'mae': 8.989406, 'mean_error': -1.272919}}},
+    # visits = visits.dropna(subset=["bmi", "prior_sbp"]) before the split, otherwise correct.
+    "missing_rows_dropped": {'split': {('train',): {'row_count': 259418, 'first_target_time': '2024-01-30T19:23:00Z'}, ('fit',): {'row_count': 189931, 'first_target_time': '2024-01-30T19:23:00Z'}, ('validation',): {'row_count': 7322}, ('test',): {'row_count': 82253}}, 'validation': {('mean_baseline',): {'mae': 11.784349, 'rmse': 14.718827, 'r2': -0.052194}, ('persistence',): {'mae': 10.888009, 'rmse': 13.690924, 'r2': 0.089636}, ('linear_pipeline',): {'mae': 9.11797, 'rmse': 11.446909, 'r2': 0.363606}}, 'test': {('linear_pipeline',): {'mae': 8.920663, 'rmse': 11.196926, 'r2': 0.365078}}, 'clinics': {('Alameda',): {'test_visits': 14308, 'mae': 8.754941, 'mean_error': 0.635823}, ('Berkeley',): {'test_visits': 12970, 'mae': 8.794622, 'mean_error': 0.215463}, ('Eastmont',): {'test_visits': 11937, 'mae': 9.245365, 'mean_error': 3.270665}, ('Fremont',): {'test_visits': 10820, 'mae': 8.874704, 'mean_error': 0.395513}, ('Fruitvale',): {'test_visits': 10100, 'mae': 9.155037, 'mean_error': 2.250467}, ('Hayward',): {'test_visits': 8812, 'mae': 8.811296, 'mean_error': 1.394807}, ('San Leandro',): {'test_visits': 7672, 'mae': 8.892618, 'mean_error': 0.557973}, ('Union City',): {'test_visits': 5634, 'mae': 8.821073, 'mean_error': -0.131436}}},
 }
 CUTOFF_CAUSES = {
     "fit_cut_on_visit_time": 'The fit rows were cut on their visit_time; keep the training rows whose followup_time is on or before the first validation visit_time.',
     "validation_cut_on_visit_time": 'The validation rows were cut on their visit_time; keep the rows whose followup_time is on or before the first test visit_time.',
     "cutoffs_skipped": 'Both label cutoffs were left out: fit is every training row, and validation keeps labels measured after the first test visit_time. Keep fit rows whose followup_time is on or before the first validation visit_time, and validation rows whose followup_time is on or before the first test visit_time.',
     "random_split": 'Those partitions come from a random split, such as train_test_split(), which mixes future visits into train; split on followup_time at VALIDATION_START and TEST_START, then apply the two label cutoffs.',
+    "missing_rows_dropped": 'Those values come from dropping the visits with a blank bmi or prior_sbp before the split; keep those rows, because the pipeline\'s SimpleImputer fills the blanks.',
 }
 
 
@@ -1028,6 +1031,25 @@ def _other_edges(table: Table, artifact: Artifact, found: dict[str, str]) -> boo
         for row in table.rows)
 
 
+def _shuffled(table: Table, artifact: Artifact, found: dict[str, str]) -> str:
+    """The random-split cause when train runs past TEST_START and test starts before VALIDATION_START, or "".
+
+    Any seed or test_size gives that shape; a split on time cannot, so the frozen random_split counts need not match.
+    """
+    if artifact is not SPLIT or not {"first_target_time", "last_target_time"} <= set(found):
+        return ""
+    grouped, _ = _group(table, artifact, found)
+
+    def times(key: str, column: str) -> list:
+        return [_instant(row[found[column]]) for row in grouped.get((key,), [])]
+
+    test_start = _instant(SPLIT_VALUES[("test",)]["first_target_time"])
+    validation_start = _instant(SPLIT_VALUES[("validation",)]["first_target_time"])
+    late = any(moment and moment >= test_start for key in ("train", "fit") for moment in times(key, "last_target_time"))
+    early = any(moment and moment < validation_start for moment in times("test", "first_target_time"))
+    return f" {CUTOFF_CAUSES['random_split']}" if late and early else ""
+
+
 def _group(table: Table, artifact: Artifact, found: dict[str, str], checked: tuple[str, ...] | None = None):
     """({expected key: [rows]}, [rows naming no expected key]) for the saved table.
 
@@ -1397,7 +1419,8 @@ def values_check(
                 f"{'does' if len(spare) == 1 else 'do'} not match {'it' if one else 'them'} (expected "
                 + _join(f"{column} {_show(artifact.rows[first][column])}" for column in absent)
                 + f" for {_key_name(first, artifact)}, for example)."
-                + (f" Also, {_listed(wrong)}." + (_relabeled(grouped, artifact, found) or _cause(misses, artifact, named))
+                + (f" Also, {_listed(wrong)}." + (_relabeled(grouped, artifact, found) or _shuffled(table, artifact, found)
+                   or _cause(misses, artifact, named))
                    if wrong else "")
                 + f" Fix it in {artifact.task}: {hint}",
             )
@@ -1406,7 +1429,8 @@ def values_check(
         if wrong:
             error = AssertionError(
                 f"{artifact.path}: " + _listed(wrong) + "."
-                + (_relabeled(grouped, artifact, found) or _cause(misses, artifact, named))
+                + (_relabeled(grouped, artifact, found) or _shuffled(table, artifact, found)
+                   or _cause(misses, artifact, named))
                 + f" Fix it in {artifact.task}: {hint}"
             )
             # run_checks() reads these: a later check wrong in the same rows for no named cause says "same cause".

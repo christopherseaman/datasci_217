@@ -329,6 +329,22 @@ def check_slips() -> None:
         cause = value_checks.CUTOFF_CAUSES[variant]
         named = [test for test in result["tests"] if test["detail"]]
         assert len(named) > 2 and all(cause in test["detail"] for test in named), (variant, named)
+    # A random split with another test_size or seed: named by its shape, train past TEST_START and test before
+    # VALIDATION_START, and charged once by row_count (train_test_split(test_size=0.35, random_state=42), then 0.5).
+    random_cause = value_checks.CUTOFF_CAUSES["random_split"]
+    frames = correct()
+    frames[value_checks.SPLIT.path] = pd.DataFrame({
+        "partition": ["train", "fit", "validation", "test"],
+        "row_count": [335237, 335237, 90256, 90257],
+        "first_target_time": ["2024-01-15 19:40:00+00:00", "2024-01-15 19:40:00+00:00", "2024-01-15 19:05:00+00:00",
+                              "2024-01-16 19:40:00+00:00"],
+        "last_target_time": ["2026-01-01 00:54:00+00:00"] * 4,
+    })
+    result = graded(write(SCRATCH / "slips", frames), cli=True)
+    assert failing(result) == ["split summary: row_count values"] and result["score"] == 96, failing(result)
+    assert random_cause in detail(result, "split summary: row_count values")
+    for column in ("first_target_time", "last_target_time"):
+        assert 'same cause as "split summary: row_count values"' in detail(result, f"split summary: {column} values")
     # pd.concat() without axis=1: the keys and the intervals on two rows. One charge, at the rows check.
     intervals = value_checks.NEW_PATIENT_INTERVALS
     table = correct()[intervals.path]
@@ -387,6 +403,7 @@ def check_shared_causes() -> None:
                                                       last_target_time="2025-04-08T18:47:00Z")))
     assert failing(result) == ["split summary: row_count values"], failing(result)
     assert "on or before" in detail(result, "split summary: row_count values")
+    assert value_checks.CUTOFF_CAUSES["random_split"] not in detail(result, "split summary: row_count values")
     message = detail(result, "split summary: last_target_time values")
     assert f'{same} "split summary: row_count values"' in message and "full timestamp" in message, message
     # Two mistakes in the same rows, counts 100 short and times saved as dates: the time checks keep their hint.
