@@ -59,7 +59,7 @@ Each Python modeling tool has its place. Statistical models explain how variable
 ## Choosing a Tool
 
 - **Statistical inference** (p-values, confidence intervals, hypothesis tests): `statsmodels`.
-- **Predictions from tabular data**: `scikit-learn`, or `XGBoost` when accuracy matters most.
+- **Predictions from tabular data**: `scikit-learn`, starting with a linear or logistic model; `XGBoost` when it beats the simple model.
 - **Images, text, or audio**: deep learning with `TensorFlow`/`Keras` or `PyTorch`.
 
 As models grow more flexible, they usually predict better and become harder to interpret.
@@ -67,17 +67,21 @@ As models grow more flexible, they usually predict better and become harder to i
 ![](media/interpretability_tradeoff.webp)
 
 ```mermaid
-flowchart TD
-    A[What is the question?] --> B{Need coefficients<br/>with uncertainty?}
-    B -->|Yes| C[statsmodels]
-    B -->|No| D{What kind of data?}
+flowchart LR
+    A[What is the question?] --> B{Explain how variables relate?}
+    B -->|Yes| C[statsmodels<br/>OLS, logistic, Poisson]
+    B -->|No, predict an outcome| D{What kind of data?}
     D -->|Images, text, audio| E[Deep learning<br/>TensorFlow/Keras, PyTorch]
-    D -->|Table of rows| F{How much data?}
-    F -->|Thousands of rows| G[scikit-learn<br/>linear models, random forest]
-    F -->|Large, or accuracy first| H[XGBoost<br/>LightGBM, CatBoost]
+    D -->|Table of rows| F[Baseline, then linear or<br/>logistic regression]
+    F --> G[Forest, XGBoost]
+    G --> H{Beats the simple model<br/>on validation rows?}
+    H -->|No| I[Keep the simple model]
+    H -->|Yes| J[Keep the flexible model]
 ```
 
-Start simple: a well-tuned linear regression often beats a poorly tuned neural network. Add flexibility only when it improves the score on rows the model has not seen.
+Fit the simplest model first, such as logistic regression. Then compare more flexible models on the same validation rows, and keep one only if it beats the simple model.
+
+> Stakeholder: I need machine learning<br>Me: No, you don't.
 
 # Statistical Modeling with `statsmodels`
 
