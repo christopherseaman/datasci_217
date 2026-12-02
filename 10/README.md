@@ -376,6 +376,23 @@ model = Pipeline([('preprocess', preprocess), ('model', Ridge())])
 model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [152.2, 137.1] mmHg
 ```
 
+### Cyclic Time Features
+
+Clock and calendar values need one more preparation step within a pipeline.
+
+- A linear model gives the hour one slope, so 23:00 and midnight sit 23 apart.
+- Sine and cosine place both hours on a clock face, where they are neighbors.
+
+![](media/cyclic_hours.png)
+
+#### Reference Card: Cyclic Time Features
+
+- `np.sin(2 * np.pi * df['hour'] / 24)`, `np.cos(...)`: Position on the clock face, each from -1 to 1; use both.
+- `2 * np.pi * value / cycle_length`: The angle for any cycle.
+    - Hours: 24.
+    - Compass degrees: 360.
+    - Day of the year minus 1: 365.25 or 366.
+
 ## Cross-Validation
 
 One validation split gives one score per model. A different split could favor a different model.
@@ -595,6 +612,7 @@ The most influential feature is `worst concave points` (importance 0.140).
 - `n_estimators`: Maximum boosting rounds; 50 to 200, more with early stopping.
 - `max_depth`: Depth of each tree; 3 to 6, and deeper trees can memorize.
 - `learning_rate`: Share of each correction added; 0.01 to 0.3, and smaller needs more rounds.
+- `subsample`, `colsample_bytree`: Share of rows or features each tree sees; 0.8 to 1.0.
 
 ### Code Snippet: XGBoost with Early Stopping
 
@@ -619,8 +637,6 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 ## How a Network Learns
 
 - **Neuron**: adds up weighted inputs and an intercept, then applies an **activation function**.
-    - **ReLU**: negatives become 0.
-    - **Sigmoid**: a probability between 0 and 1.
 - **Hidden layers**: the layers between the input and the output.
 - **Training**: predict, measure log loss (Keras calls it `binary_crossentropy`), and adjust every weight to reduce it.
 - **Optimizer**: the rule for adjusting weights, such as Adam.

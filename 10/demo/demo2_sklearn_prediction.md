@@ -37,8 +37,6 @@ Run the cells from top to bottom.
 
 For this exercise, assume each weekly measurement becomes available on its dated Saturday. Keep missing weeks on the calendar until the targets are aligned. Shifting a table with those weeks already removed could pair a reading with an observation two weeks later.
 
-Sine and cosine of the day of year place late December next to early January, so a linear model can follow the yearly CO₂ cycle.
-
 ```python
 import matplotlib.pyplot as plt
 import numpy as np
