@@ -24,18 +24,18 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 <callout icon="🧭" color="blue_bg">
 	# This Lecture
 	## Covers
-	- **Choosing a tool**: match the question and the data to `statsmodels`, `scikit-learn`, boosting, or deep learning.
-	- **Statistical modeling**: fit OLS with `statsmodels` and read its coefficients and intervals.
+	- **Choosing a tool**: matching question and data to `statsmodels`, `scikit-learn`, boosting, or deep learning.
+	- **Statistical modeling**: regression with OLS with `statsmodels`
 	- **Honest evaluation**: avoid leakage, split on target time, and test once.
 	- **Machine learning with `scikit-learn`**: baselines, pipelines, regularization, and classification metrics.
-	- **Flexible models**: random forests, XGBoost, and Keras, with the scikit-learn families compared on shared folds.
-	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 12.1 to 12.4.
+	- **Flexible models**: random forests, XGBoost, and Keras, and scikit-learn.
+	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 12.1 to 12.4.; plus a lot more
 	## Enables
-	- Estimate the association between BMI and disease progression in diabetes records with `statsmodels`.
-	- Split weekly CO₂ forecasts by target time and check which labels were available.
-	- Compare predictions with persistence on the same CO₂ validation weeks.
-	- Read a confusion matrix to count the misses and false alarms at a given threshold.
-	- Compare logistic regression, a forest, and XGBoost on the same cross-validation folds.
+	- Estimate how an outcome relates to patient characteristics, with uncertainty.
+	- Design train, validation, and test splits that keep future information out of a model.
+	- Judge a predictive model against a simple baseline using an error metric suited to the task.
+	- Set a classification threshold by weighing missed cases against false alarms.
+	- Compare model families fairly and choose the simplest one that performs as well.
 </callout>
 
 ![Choosing a statistical test by outcome and exposure](media/Flowchart_WST.jpg)
