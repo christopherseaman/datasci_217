@@ -152,7 +152,7 @@ def scores_for(name, cases):
         return cases["mean radius"]
     prepared = scale.transform(cases)
     if name == "Keras":
-        return network(prepared, training=False).numpy().ravel()
+        return network.predict(prepared, verbose=0).ravel()
     return models[name].predict_proba(prepared)[:, 1]
 
 models = {"Logistic": logistic, "Forest": forest, "XGBoost": boost}
@@ -243,7 +243,7 @@ wide = keras.Sequential([
 ])
 wide.compile(optimizer="adam", loss="binary_crossentropy")
 wide.fit(train, y_train, epochs=20, batch_size=32, verbose=0)
-wide_first = first_session(wide(valid, training=False).numpy().ravel(), X_valid)
+wide_first = first_session(wide.predict(valid, verbose=0).ravel(), X_valid)
 small_first = first_session(scores_for("Keras", X_valid), X_valid)
 display(pd.Series({"malignant among first 38": y_valid[wide_first].sum(),
                    "specimens selected by both networks": (wide_first & small_first).sum()}))

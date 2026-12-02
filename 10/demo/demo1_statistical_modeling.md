@@ -194,7 +194,7 @@ display(pd.Series({"first validation forecast": first_validation.date(),
                    "first test forecast": first_test.date()}))
 ```
 
-The split gives 1,576 fit rows, 313 validation rows, and 313 held-out test rows. The first validation forecast runs on December 30, 1989. All training labels were available by then. That day's reading supplies both the last training label and the current value for the first validation forecast. The final validation label arrives on December 30, 1995, before the bulletin issues its first test forecast later that same day.
+The split gives 1,576 fit rows, 313 validation rows, and 313 held-out test rows. The first validation forecast runs on December 30, 1989. All training labels were available by then. That day's reading supplies both the last training label and the current value for the first validation forecast. The final validation label arrives on December 30, 1995, before the team issues its first test forecast later that same day.
 
 ## Independent practice
 
@@ -212,7 +212,7 @@ forms = [formula, formula + " + I(age ** 2)", "progression ~ np.log(age) + bmi +
 display(pd.Series({form: smf.ols(form, study).fit().aic for form in forms}, name="AIC").round(1))
 ```
 
-The array fit reproduces the 9.99-point BMI slope. Adding the age curve lowers AIC from 4911.3 to 4909.1.
+The array fit reproduces the 9.99-point BMI slope. Adding the age curve lowers AIC from 4911.3 to 4909.1. The interaction has the lowest AIC, 4905.0.
 
 ### How sensitive is the BMI interval to the sampled patients?
 

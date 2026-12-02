@@ -27,6 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 	- **Statistical inference**: interpret an adjusted association, its uncertainty, and the residuals behind it.
 	- **Forecast design**: identify available predictors and labels at each forecast cutoff.
 	- **Model selection**: choose a baseline and measure, compare candidates on validation rows, and freeze one for testing.
+	- **Classification**: turn scores into decisions with a threshold and count misses and false alarms in a confusion matrix.
 	- **Flexible models**: compare trees, ensembles, and a neural network with logistic regression on the same validation rows.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 12.1 to 12.4.
 	## Enables
@@ -580,7 +581,7 @@ Accuracy is 5/8, identical to predicting nobody returns. The flag catches 1/3 of
 
 # Trees and Forests
 
-An additive logistic model gives blood pressure the same weight at every age. A tree can learn that blood pressure matters only in one age group.
+An additive logistic model gives blood pressure the same weight at every age. A tree can learn a different blood pressure cutoff for each BMI group.
 
 - **Decision tree**: predicts by asking yes/no questions, such as a blood pressure cutoff after a BMI split. A final group, or **leaf**, predicts its training outcomes’ mean for regression. For classification it estimates class probabilities from training proportions and predicts the most common class.
 - A few different training patients can shift the cutoffs.
@@ -726,7 +727,7 @@ model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy']
 model.count_params()  # 4,097 trainable weights and intercepts
 ```
 
-![At a 0.5 cutoff on the 114 validation biopsies used in the classifier snippets, logistic regression, the forest, and the 64-32 network each classify 111 correctly. The majority-class baseline gets 71 right.](media/model_comparison.png)
+![At a 0.5 cutoff on the 114 validation biopsies used in the classifier snippets, logistic regression, the forest, and the 64-32 network each classify 111 correctly, and early-stopped XGBoost 108. The majority-class baseline gets 71 right.](media/model_comparison.png)
 
 ![xkcd 2173: Trained a Neural Net. Do the task by hand and you can technically say you trained a neural net to do it.](media/xkcd_2173.png)
 
@@ -740,7 +741,7 @@ A teaching lab has 38 review slots and wants as many malignant cases as possible
 | Logistic regression | 38 | 5 |
 | Forest, XGBoost or Keras | 38 each | 5 each |
 
-Logistic regression fills all 38 slots with malignant cases. The lab freezes it for testing because the other fitted rankings tie at the 38-slot limit.
+Logistic regression fills all 38 slots with malignant cases. The other fitted rankings tie with it at 38, so the lab freezes the simplest, logistic regression, for testing.
 
 ![xkcd 2400: Statistics. When the data are good enough, the answer is obvious without any statistics; better data settles what no model choice can.](media/xkcd_2400.png)
 

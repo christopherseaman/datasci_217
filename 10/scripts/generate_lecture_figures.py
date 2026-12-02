@@ -599,7 +599,7 @@ def logistic_threshold():
     ax.annotate(f"weighted sum {point:.2f}\nprobability 0.72, flag 1", xy=(point, 0.72),
                 xytext=(1.8, 0.6), fontsize=10, color=VERMILLION,
                 arrowprops=dict(arrowstyle="->", color=VERMILLION))
-    ax.set(xlabel="Weighted sum of features (log-odds)", ylabel="Predicted probability of readmission",
+    ax.set(xlabel="Weighted sum of features", ylabel="Predicted probability of readmission",
            ylim=(-0.03, 1.05))
     save(fig, "logistic_threshold.png")
 
@@ -742,32 +742,6 @@ def estimator_pattern():
                     arrowprops=dict(arrowstyle="-|>", color=INK, linewidth=1.5))
         ax.text((x0 + x1) / 2, 0.62, label, ha="center", fontsize=10, family="DejaVu Sans Mono")
     save(fig, "estimator_pattern.png")
-
-
-def threshold_tradeoff():
-    """Logistic regression flags progression above 200; lowering the threshold trades precision for recall."""
-    d = diabetes_split()
-    classifier = Pipeline([("scale", StandardScaler()), ("model", LogisticRegression(max_iter=1000))])
-    classifier.fit(d["X_train"], d["y_train"] > 200)
-    probability = classifier.predict_proba(d["X_valid"])[:, 1]
-    actual = (d["y_valid"] > 200).astype(int).to_numpy()
-    thresholds = np.linspace(0.05, 0.9, 86)
-    recall = [recall_score(actual, probability >= t) for t in thresholds]
-    precision = [precision_score(actual, probability >= t, zero_division=0) for t in thresholds]
-    fig, ax = plt.subplots(figsize=(8, 4))
-    ax.plot(thresholds, recall, color=BLUE, linewidth=2, label="recall: share of the 29 high patients flagged")
-    ax.plot(thresholds, precision, color=ORANGE, linewidth=2, label="precision: share of flags that are high")
-    notes = {0.5: (0.56, 0.9), 0.2: (0.26, 0.2)}
-    for t, (tx, ty) in notes.items():
-        flagged = probability >= t
-        caught = int((flagged & (actual == 1)).sum())
-        ax.axvline(t, color=GREY, linestyle="--", linewidth=1)
-        ax.text(tx, ty, f"threshold {t}:\n{flagged.sum()} flagged,\n{caught} of 29 caught", fontsize=9.5)
-    assert int((probability >= 0.5).sum()) == 22 and int((probability >= 0.2).sum()) == 42
-    ax.set(xlabel="Probability threshold (flag when probability >= threshold)", ylabel="Score",
-           ylim=(0, 1.05), title="Progression above 200, 89 validation patients")
-    ax.legend(loc="lower left", fontsize=9, frameon=False)
-    save(fig, "threshold_tradeoff.png")
 
 
 def roc_pr_curves():
@@ -951,7 +925,8 @@ def model_comparison():
     """Validation accuracy for every candidate on the same 114 biopsies."""
     d = biopsy_models()
     # The dropout/L2 network is BONUS material; keras_dropout_curves() still reads its fit.
-    names = [n for n in d["accuracy"] if "dropout" not in n]
+    # Only the models the lecture defines: the 100-round XGBoost, the deeper net and the dropout net are not among them.
+    names = [n for n in d["accuracy"] if n not in ("XGBoost (100 rounds)", "Neural net 128-64-32-16") and "dropout" not in n]
     fig, ax = plt.subplots(figsize=(8.5, 4.2))
     for i, name in enumerate(names):
         acc = d["accuracy"][name]
@@ -969,7 +944,7 @@ def model_comparison():
 FIGURES = [residuals_vs_fitted, ols_summary, intervals, bootstrap_interval, qq_plot, anscombe, leakage_timeline, cyclic_hours,
            overfit_polynomial, target_time_split, ridge_lasso_paths, logistic_threshold,
            validation_diagnostics, confusion_matrix_figure, permutation_importance_chart, freeze_test_once,
-           estimator_pattern, threshold_tradeoff, roc_pr_curves, neural_network, decision_tree, boosting_stages, xgboost_early_stopping, keras_loss_curves, keras_dropout_curves,
+           estimator_pattern, roc_pr_curves, neural_network, decision_tree, boosting_stages, xgboost_early_stopping, keras_loss_curves, keras_dropout_curves,
            model_comparison]
 
 if __name__ == "__main__":

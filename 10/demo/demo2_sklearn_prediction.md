@@ -76,7 +76,7 @@ The **training mean** predicts the same concentration every week. **Persistence*
 
 ```python
 from sklearn.dummy import DummyRegressor
-from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 mean_model = DummyRegressor().fit(train[features], train["next_co2"])
 validation_predictions = {
@@ -89,7 +89,7 @@ def validation_scores(predictions):
     actual = valid["next_co2"]
     return pd.DataFrame({
         name: {"MAE": mean_absolute_error(actual, forecast),
-               "RMSE": root_mean_squared_error(actual, forecast),
+               "RMSE": np.sqrt(mean_squared_error(actual, forecast)),
                "R²": r2_score(actual, forecast)}
         for name, forecast in predictions.items()
     }).T.sort_values("MAE")
@@ -211,6 +211,8 @@ plt.show()
 plt.close()
 ```
 
+Shuffling `co2` raises validation MAE by about 2.94 ppm. Each other feature adds less than 0.11 ppm.
+
 ### 3. When does the forecast miss high or low?
 
 Subtract the frozen choice's validation prediction from the observed concentration. A positive residual means the forecast was too low.
@@ -224,6 +226,8 @@ plt.show()
 plt.close()
 display(residual.agg(["min", "mean", "max"]).round(3))
 ```
+
+Residuals run from about -1.62 to 1.66 ppm with a mean near 0.01.
 
 ## Optional extension: Save the bulletin forecast
 
