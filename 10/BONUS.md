@@ -58,6 +58,23 @@ The lecture's main path uses linear models, random forests, and gradient boostin
 
 _Let validation evidence decide, not a favorite algorithm. Blue steel is a style, not a model-selection rule._
 
+## Cyclic Time Features
+
+Clock and calendar values need one more preparation step.
+
+- A linear model gives the hour one slope, so 23:00 and midnight sit 23 apart.
+- Sine and cosine place both hours on a clock face, where they are neighbors.
+
+![](media/cyclic_hours.png)
+
+### Reference Card: Cyclic Time Features
+
+- `np.sin(2 * np.pi * df['hour'] / 24)`, `np.cos(...)`: Position on the clock face, each from -1 to 1; use both.
+- `2 * np.pi * value / cycle_length`: The angle for any cycle.
+    - Hours: 24.
+    - Compass degrees: 360.
+    - Day of the year minus 1: 365.25 or 366.
+
 # Other Boosting Libraries
 
 Beyond `XGBoost`, two other gradient-boosting libraries are common. Neither is part of Lecture 10's recorded environment; add them to the demo folder's environment with `uv add lightgbm catboost` (Lecture 03), or run `%pip install lightgbm catboost` in Colab, before trying them.

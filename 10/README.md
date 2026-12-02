@@ -63,12 +63,6 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 - **Predictions from tabular data**: `scikit-learn`, starting with a linear model (logistic for yes/no outcomes); `XGBoost` when it beats the simple model.
 - **Images, text, or audio**: deep learning with `TensorFlow`/`Keras` or `PyTorch`.
 
-Choose `statsmodels` over machine learning when:
-
-- The answer must be a coefficient with a confidence interval or p-value.
-- Subject knowledge fixes the model's form.
-- The sample is small.
-
 Flexible models usually predict better and are harder to interpret.
 
 ![](media/interpretability_tradeoff.webp)
@@ -110,7 +104,6 @@ Always try the simplest possible models (looking at you, **logistic regression**
 ### Reference Card: Fitting OLS
 
 - `smf.ols('sbp ~ age + bmi', data=df)` (`statsmodels.formula.api as smf`): OLS from a **formula**, where `~` means "is modeled by" and `+` adds a predictor; includes an intercept.
-- `sm.OLS(y, sm.add_constant(X))` (`statsmodels.api as sm`): The same model from arrays; `add_constant` adds the intercept.
 - `C(site)`: In a formula, treat a column as categorical, with one coefficient per non-reference level.
 - `I(age ** 2)`: In a formula, a squared term.
 - `np.log(age)`: In a formula, a log term.
@@ -215,14 +208,6 @@ results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | 147.2 | 1.5 | 144.3 | 150.2 | 131.4 | 163.0 |
 
-## Other Statistical Models
-
-### Reference Card: Which Model for Which Outcome
-
-- `smf.logit('readmitted ~ age + bmi', data=df)`: **Logistic regression** for a 0/1 outcome such as readmission.
-- `smf.poisson('visits ~ age', data=df)`: **Poisson regression** for event counts, such as visits per year.
-- `smf.mixedlm('sbp ~ age', data=df, groups=df['patient_id'])`: **Mixed effects model** for repeated readings from each patient.
-
 # Honest Evaluation
 
 A model's error on the rows it was fitted to understates its error on new rows.
@@ -273,7 +258,6 @@ A model's error on the rows it was fitted to understates its error on new rows.
 
 - `df['visit_date'] + pd.Timedelta(days=7)`: Target time when the forecast horizon is exactly seven days.
 - `df[df['target_date'] < cutoff]`: Rows whose target falls before a cutoff; combine two conditions with `&` for one period.
-- `df['target_utc'] < pd.Timestamp('2024-01-01', tz='America/Chicago')`: Compare UTC targets with a local midnight; pandas compares the instants.
 - `train[train['target_date'] <= first_validation_forecast]`: Keep labels available by the first validation forecast.
 
 ### Code Snippet: A Chronological Split
@@ -286,8 +270,6 @@ valid = readings[in_valid]
 selection = valid[valid['target_time'] <= first_test_forecast]
 len(valid), len(selection)  # (60, 31)
 ```
-
-Only 31 of the 60 validation outcomes were known when the first test forecast was due.
 
 ![xkcd 1122: Electoral Precedent. Every rule fits past elections until the next one breaks it.](media/xkcd_1122.png)
 
@@ -394,23 +376,6 @@ model = Pipeline([('preprocess', preprocess), ('model', Ridge())])
 model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [152.2, 137.1] mmHg
 ```
 
-### Cyclic Time Features
-
-Clock and calendar values need one more preparation step within a pipeline.
-
-- A linear model gives the hour one slope, so 23:00 and midnight sit 23 apart.
-- Sine and cosine place both hours on a clock face, where they are neighbors.
-
-![](media/cyclic_hours.png)
-
-#### Reference Card: Cyclic Time Features
-
-- `np.sin(2 * np.pi * df['hour'] / 24)`, `np.cos(...)`: Position on the clock face, each from -1 to 1; use both.
-- `2 * np.pi * value / cycle_length`: The angle for any cycle.
-    - Hours: 24.
-    - Compass degrees: 360.
-    - Day of the year minus 1: 365.25 or 366.
-
 ## Cross-Validation
 
 One validation split gives one score per model. A different split could favor a different model.
@@ -506,7 +471,7 @@ scikit-learn offers many more estimators, all with the same `fit` pattern:
 
 ## Logistic Regression
 
-- Logistic regression (as in `smf.logit`): turns a weighted sum of features into a probability between 0 and 1.
+- **Logistic regression**: turns a weighted sum of features into a probability between 0 and 1.
 - **Log loss**: its loss function, which penalizes confident wrong probabilities.
 - **Threshold**: the probability cutoff for a positive label; at 0.5, scores of 0.6, 0.9, and 0.8 are all positive.
 
@@ -519,11 +484,7 @@ scikit-learn offers many more estimators, all with the same `fit` pattern:
 
 ## Classification Metrics
 
-- **Confusion matrix**: counts four outcomes.
-    - **True positive (TP)**: correct flag.
-    - **False positive (FP)**: false alarm.
-    - **False negative (FN)**: miss.
-    - **True negative (TN)**: correct non-flag.
+- **Confusion matrix**: counts true positives (TP), false positives (FP), false negatives (FN), and true negatives (TN).
 - **Recall**: share of all positives caught.
 - **Precision**: share of flags that are positive.
 - Lower thresholds catch more cases and raise more false alarms.
@@ -576,7 +537,6 @@ confusion_matrix(readmitted, flagged)  # [[4, 1], [2, 1]]
 - Each split considers a random subset of features.
 - Averaging many trees reduces how much any one sample moves the cutoffs.
 - Forests capture curves and interactions without scaling.
-- Encode text categories before fitting.
 
 ![](media/trees.webp)
 
@@ -584,7 +544,6 @@ confusion_matrix(readmitted, flagged)  # [[4, 1], [2, 1]]
 
 - `RandomForestClassifier(n_estimators=100, min_samples_leaf=3)`: 100 trees, at least 3 rows per leaf (`sklearn.ensemble`).
 - `RandomForestRegressor(...)`: The same, for numeric targets.
-- `n_jobs=-1`: Build trees on all CPU cores at once.
 - `forest.feature_importances_`: Each feature's share of the drop in **impurity** (how mixed the labels are); correlated features split credit.
 
 ### Code Snippet: Random-Forest Classification
@@ -632,12 +591,10 @@ The most influential feature is `worst concave points` (importance 0.140).
 
 - `XGBClassifier(early_stopping_rounds=10)`: Stop after ten rounds without improvement; `XGBRegressor` for numbers.
 - `model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)])`: Track validation loss after each new tree.
-- `model.evals_result()['validation_0']['logloss']`: Validation loss after each round, as plotted above.
 - `model.best_iteration`: The round with the lowest validation loss, counting from 0.
 - `n_estimators`: Maximum boosting rounds; 50 to 200, more with early stopping.
 - `max_depth`: Depth of each tree; 3 to 6, and deeper trees can memorize.
 - `learning_rate`: Share of each correction added; 0.01 to 0.3, and smaller needs more rounds.
-- `subsample`, `colsample_bytree`: Share of rows or features each tree sees; 0.8 to 1.0.
 
 ### Code Snippet: XGBoost with Early Stopping
 
@@ -680,8 +637,7 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 
 ### Reference Card: `tf.keras`
 
-- `from tensorflow import keras`, then `keras.utils.set_random_seed(42)`: Load Keras and seed Python, NumPy, and TensorFlow at once.
-- `keras.Sequential([keras.layers.Input(shape=(n_features,)), ...])`: A stack of layers, starting with the input width.
+- `keras.Sequential([...])`: A stack of layers, starting with `keras.layers.Input(shape=(n_features,))`.
 - `keras.layers.Dense(units, activation='relu')`: A fully connected layer.
 - `model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])`: Set how training measures and reduces error.
 - `model.fit(X, y, epochs=50, batch_size=32, validation_data=(X_valid, y_valid))`: Train; `.history` holds per-epoch `loss` and `val_loss`.
