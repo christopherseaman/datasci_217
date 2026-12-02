@@ -143,7 +143,7 @@ dtype: float64
 	`statsmodels` silently drops rows with a missing value in the formula's columns. Compare `results.nobs` with `len(clinic)`.
 </callout>
 
-At the same age, each BMI unit goes with 1.19 mmHg higher average SBP. That is an **association**. **Causation** would mean lowering BMI lowers SBP, and other patient differences can produce the same pattern.
+At the same age, each BMI unit goes with 1.19 mmHg higher average SBP. This **association** describes the patients as observed. **Causation** would mean that lowering BMI lowers SBP. Other differences between patients can produce the same coefficient.
 
 ![xkcd 552: Correlation. Correlation does not imply causation, but it waggles its eyebrows suggestively.](media/xkcd_552.png)
 
@@ -212,7 +212,7 @@ results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
 - `KaplanMeierFitter()`, `CoxPHFitter()` from `lifelines`: **Survival analysis** for time until an event.
 - `ARIMA(series, order=(1, 0, 0))` from `statsmodels.tsa.arima.model`: **Time series** model where each value depends on earlier ones.
 
-A statistical model beats machine learning when:
+Choose a statistical model over machine learning when:
 
 - The answer must be a coefficient with a confidence interval or p-value.
 - Subject knowledge fixes the model's form.
@@ -229,7 +229,7 @@ A model's error on the rows it was fitted to understates its error on new rows.
 - **Validation set**: compares candidate models and settings.
 - **Test set**: opened once, after the choice is frozen, to report final performance.
 
-**Overfitting** captures details peculiar to the training rows, like memorizing practice-exam answers: practice scores rise, new questions stay hard. **Underfitting** misses a pattern even in training.
+**Overfitting** captures details peculiar to the training rows, like memorizing practice-exam answers: practice scores rise while scores on new questions do not. **Underfitting** misses a pattern even in training.
 
 ![Degree 0 underfits, degree 1 fits, and degree 10 overfits the training patients.](media/overfit_polynomial.png)
 
@@ -356,7 +356,7 @@ A **baseline** gives candidates a prediction to beat. **Persistence** repeats th
 
 ### Code Snippet: A Pipeline with Mixed Columns
 
-`clinic_train` holds 45 patients with blanks in `ldl` and `site`. `numeric` imputes and scales; `categorical` imputes and one-hot encodes.
+`clinic_train` holds 45 patients with blanks in `ldl` and `site`. `numeric` fills blanks and scales. `categorical` fills blanks and one-hot encodes.
 
 ```python
 preprocess = ColumnTransformer([('numeric', numeric, ['age', 'ldl']),
@@ -501,7 +501,7 @@ An additive logistic model gives blood pressure the same weight in every BMI gro
 ## From One Tree to a Forest
 
 - **Random forest**: averages trees fitted to bootstrap samples (rows drawn with replacement). Each split considers a random subset of features.
-- **Ensemble**: several models combined into one prediction; averaging steadies the cutoffs.
+- **Ensemble**: several models combined into one prediction. Averaging many trees reduces how much any one sample moves the cutoffs.
 - Forests capture curves and interactions without scaling. Encode text categories before fitting.
 
 ![One tree, a forest of averaged trees, and XGBoost's trees fit in sequence.](media/trees.webp)
@@ -514,7 +514,7 @@ An additive logistic model gives blood pressure the same weight in every BMI gro
 
 ### Code Snippet: Random-Forest Classification
 
-30 cell-nucleus measurements from 341 training biopsies; malignant is 1.
+`X_train` holds 30 cell-nucleus measurements from 341 training biopsies. Malignant is coded 1.
 
 ```python
 model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
@@ -597,7 +597,7 @@ A **neural network** learns weighted combinations of the inputs in a **layer**, 
 
 ## `TensorFlow`/`Keras`
 
-**Keras** (`tf.keras`) is TensorFlow's high-level interface: stack layers, `compile()`, then `fit()` and `predict()`. **PyTorch** builds the same networks with more manual control and dominates research code.
+**Keras** (`tf.keras`) is TensorFlow's high-level interface: stack layers, `compile()`, then `fit()` and `predict()`. **PyTorch** builds the same networks with more manual control and is common in research code.
 
 ### Reference Card: `tf.keras`
 
@@ -629,7 +629,7 @@ pd.Series(history.history['val_loss']).idxmin() + 1  # 20, the epoch with the lo
 
 # Comparing Model Families
 
-Compare families with one metric, chosen first, on the same folds for every model. **ROC AUC** suits a ranking of biopsies. Keras models are not scikit-learn estimators, so score them on the validation rows instead.
+Compare families with one metric, chosen first, on the same folds for every model. **ROC AUC** scores how well each model ranks malignant biopsies above benign ones. Keras models are not scikit-learn estimators, so score them on the validation rows instead.
 
 ## Shared Folds for Every Family
 
@@ -653,7 +653,7 @@ XGBoost              0.994  0.003
 
 ![ROC AUC on each of five folds; every family ranks malignant biopsies near the top.](media/model_comparison.png)
 
-The three means differ by less than about one fold-to-fold standard deviation. Freeze the simplest, logistic regression, and score the test biopsies once.
+The largest gap between means, 0.007, is smaller than the forest's fold-to-fold standard deviation of 0.008. Freeze the simplest, logistic regression, and score the test biopsies once.
 
 ![xkcd 2400: Statistics. Good enough data makes the answer obvious without statistics.](media/xkcd_2400.png)
 

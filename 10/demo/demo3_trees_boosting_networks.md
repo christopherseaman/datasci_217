@@ -219,7 +219,7 @@ ax.set(xticks=range(3), xticklabels=auc.columns, xlim=(-0.5, 2.5), ylabel="ROC A
 plt.show()
 ```
 
-Logistic regression averages 0.994 AUC (standard deviation 0.007), the forest 0.987 (0.015) and XGBoost 0.995 (0.005). The largest gap, 0.008 between XGBoost and the forest, is smaller than the forest's fold-to-fold standard deviation. Gaps within about one fold standard deviation are noise, so the tie rule still freezes logistic regression.
+Logistic regression averages 0.994 AUC (standard deviation 0.007), the forest 0.987 (0.015) and XGBoost 0.995 (0.005). The largest gap, 0.008 between XGBoost and the forest, is smaller than the forest's fold-to-fold standard deviation. A different set of folds could reorder the three, so the tie rule still freezes logistic regression.
 
 ### 6. How does the ranking perform on 114 held-out specimens?
 
