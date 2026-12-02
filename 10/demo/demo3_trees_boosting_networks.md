@@ -192,6 +192,35 @@ print("Frozen ranking:", winner)
 
 Both losses are still falling at epoch 20: 0.087 on training cases and 0.073 on validation cases. Validation loss has not started to rise, so 20 epochs stop before overfitting. Passing `validation_data` only scores each epoch and leaves the fitted weights unchanged. In the seeded run, all four fitted models catch 38 of 43 malignant cases (88.4%). The tie rule selects logistic regression. On another machine Keras scores can vary slightly.
 
+The tie on 114 validation cases may hide a difference. Compare the three scikit-learn-compatible families on shared folds of the 455 training and validation cases, scored by ROC AUC. **ROC AUC** is the chance that a random malignant case scores above a random benign case. The pipeline refits the scaler inside each fold. XGBoost uses the 148 trees chosen above without early stopping. Keras is not a scikit-learn estimator, so it stays out.
+
+```python
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+
+X_dev = pd.concat([X_train, X_valid])
+y_dev = pd.concat([y_train, y_valid])
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+families = {
+    "Logistic": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
+    "Forest": RandomForestClassifier(n_estimators=100, min_samples_leaf=3, random_state=42),
+    "XGBoost": XGBClassifier(n_estimators=boost.best_iteration + 1, max_depth=2, learning_rate=0.1,
+                             eval_metric="logloss", random_state=42, n_jobs=1),
+}
+auc = pd.DataFrame({name: cross_val_score(model, X_dev, y_dev, cv=cv, scoring="roc_auc")
+                    for name, model in families.items()})
+display(auc.agg(["mean", "std"]).T.round(3))
+
+ax = auc.plot(style="o", figsize=(6, 3.5), legend=False)
+ax.scatter(range(3), auc.mean(), marker="_", s=600, color="black", zorder=3)
+ax.set(xticks=range(3), xticklabels=auc.columns, xlim=(-0.5, 2.5), ylabel="ROC AUC per fold",
+       title="Do the families differ across the same five folds?")
+plt.show()
+```
+
+Logistic regression averages 0.994 AUC (standard deviation 0.007), the forest 0.987 (0.015) and XGBoost 0.995 (0.005). The largest gap, 0.008 between XGBoost and the forest, is smaller than the forest's fold-to-fold standard deviation. Gaps within about one fold standard deviation are noise, so the tie rule still freezes logistic regression.
+
 ### 6. How does the ranking perform on 114 held-out specimens?
 
 Use the frozen, fitted ranking once on the held-out cases. Each horizontal bar shows recall, labeled with malignant cases caught out of all malignant cases. The highlighted validation bar identifies the choice that goes forward. The test bar shows what that choice delivered on different specimens.
@@ -231,7 +260,6 @@ Dr. Kim asks how sensitive the queue is to these modeling choices.
 2. The lab asks whether the logistic scores match the observed malignant share. Group validation scores and diagnoses into four equally sized groups using `pd.qcut`. Compare mean score, observed malignant share and case count in each group. **Calibration** measures this agreement. A useful ranking can still have poorly calibrated probabilities. Expect three groups to match closely and the third group to average 0.40 against an observed share of 0.50.
 3. A colleague proposes adding the pathologist's final diagnosis as a feature. Identify when that value becomes available relative to queue selection. Explain how including it would leak the answer.
 4. A student proposes deeper trees. Compare the forest with `min_samples_leaf=1` against the current forest on training and validation cases using `forest.score` (accuracy), because both forests fill all 38 validation slots with malignant cases. Expect training accuracy to rise from 0.991 to 1.000 while validation accuracy falls from 0.965 to 0.956. Keep the test set closed.
-5. Dr. Kim asks how much recall depends on which cases land in validation. Combine the training and validation cases. Run `cross_val_score` from `sklearn.model_selection` with `scoring="recall"` and one shared `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` for two models: `make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))` and the forest's settings. The pipeline refits the scaler inside each fold. Recall here uses the default 0.5 cutoff, not 38 slots. Expect logistic regression to average 0.953 recall across folds (standard deviation 0.030) and the forest 0.918 (0.029), on 455 cases.
 
 ## Optional extension: Where does the forest’s score change with radius?
 

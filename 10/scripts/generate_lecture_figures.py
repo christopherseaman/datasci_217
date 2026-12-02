@@ -951,22 +951,36 @@ def keras_dropout_curves():
 
 
 def model_comparison():
-    """Malignant biopsies among each ranking's 38 highest scores, on the same 114 validation cases."""
-    d = biopsy_models()
-    caught = {name: int(d["y_valid"][pd.Series(score).nlargest(38).index].sum())
-              for name, score in d["scores"].items()}
-    assert list(caught.values()) == [34, 38, 38, 38, 38], caught
-    total = int(d["y_valid"].sum())
-    names = list(caught)
-    fig, ax = plt.subplots(figsize=(8, 3.6))
-    bars = ax.barh(names[::-1], [caught[n] for n in names[::-1]],
-                   color=[GREY if n.startswith("Largest") else BLUE for n in names[::-1]])
-    ax.bar_label(bars, labels=[f"{caught[n]}/{total}" for n in names[::-1]], padding=3)
-    ax.set(xlim=(0, 43), xlabel=f"Malignant biopsies in the first 38 of 114 slots ({total} malignant in all)")
+    """The lecture's loop: ROC AUC for three families on the same five folds of 455 development biopsies."""
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.pipeline import make_pipeline
+    import xgboost as xgb
+
+    cancer = load_breast_cancer(as_frame=True)
+    X = cancer.frame[cancer.feature_names.tolist()]
+    y = (cancer.target == 0).astype(int)
+    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+    models = {
+        "logistic regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
+        "random forest": RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1),
+        "XGBoost": xgb.XGBClassifier(n_estimators=100, max_depth=3, learning_rate=0.1, random_state=42),
+    }
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    auc = pd.DataFrame({name: cross_val_score(model, X_dev, y_dev, cv=cv, scoring="roc_auc")
+                        for name, model in models.items()})
+    summary = auc.agg(["mean", "std"]).T.round(3)
+    assert len(X_dev) == 455 and summary["mean"].tolist() == [0.996, 0.989, 0.994], summary
+    names = list(models)[::-1]
+    fig, ax = plt.subplots(figsize=(8, 3.2))
+    for row, name in enumerate(names):
+        ax.scatter(auc[name], [row] * len(auc), color=GREY, s=30, zorder=2, label="One fold" if row == 0 else None)
+        ax.scatter(auc[name].mean(), row, color=BLUE, marker="D", s=70, zorder=3, label="Mean" if row == 0 else None)
+    ax.set_yticks(range(len(names)), names)
+    ax.set(xlim=(0.97, 1.001), xlabel="ROC AUC on each of 5 folds (455 development biopsies)")
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
+    ax.legend(loc="upper left", frameon=False)
     save(fig, "model_comparison.png")
-
 
 FIGURES = [residuals_vs_fitted, ols_summary, intervals, bootstrap_interval, qq_plot, anscombe, leakage_timeline, cyclic_hours,
            overfit_polynomial, target_time_split, ridge_lasso_paths, logistic_threshold,

@@ -28,14 +28,14 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 	- **Statistical modeling**: fit OLS with `statsmodels` and read its coefficients, intervals, and residuals.
 	- **Honest evaluation**: keep leakage out, split on target time, compare candidates on validation rows, and test once.
 	- **Machine learning with `scikit-learn`**: baselines, pipelines, regularization, and classification metrics.
-	- **Flexible models**: random forests, XGBoost, and a Keras network, compared by recall at a fixed review capacity.
+	- **Flexible models**: random forests, XGBoost, and a Keras network, compared on shared cross-validation folds.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 12.1 to 12.4.
 	## Enables
 	- Estimate the association between BMI and disease progression in diabetes records with `statsmodels`.
 	- Split weekly CO₂ forecasts by target time and check which labels were available.
 	- Compare predictions with persistence on the same CO₂ validation weeks.
 	- Read a confusion matrix to count the misses and false alarms at a given threshold.
-	- Compare logistic regression, a forest, XGBoost, and Keras by recall at a fixed review capacity.
+	- Compare logistic regression, a forest, and XGBoost on the same cross-validation folds.
 </callout>
 
 ![Choosing a statistical test by outcome and exposure](media/Flowchart_WST.jpg)
@@ -71,6 +71,17 @@ A **model** relates inputs to an outcome. A line through countries’ smoking an
 | `TensorFlow`/`Keras` | Images, text, audio, or millions of rows | Reading chest X-rays |
 
 ![Flexible models tend to predict better and explain less.](media/interpretability_tradeoff.webp)
+
+```mermaid
+flowchart TD
+    A[What is the question?] --> B{Need coefficients<br/>with uncertainty?}
+    B -->|Yes| C[statsmodels]
+    B -->|No| D{What kind of data?}
+    D -->|Images, text, audio| E[Deep learning<br/>TensorFlow/Keras, PyTorch]
+    D -->|Table of rows| F{How much data?}
+    F -->|Thousands of rows| G[scikit-learn<br/>linear models, random forest]
+    F -->|Large, or accuracy first| H[XGBoost<br/>LightGBM, CatBoost]
+```
 
 Start with the simplest model that answers the question. Add flexibility only when it improves the score on rows the model has not seen.
 
@@ -204,8 +215,14 @@ results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
 - `smf.poisson('visits ~ age', data=df)`: **Poisson regression** for event counts, such as visits per year.
 - `smf.mixedlm('sbp ~ age', data=df, groups=df['patient_id'])`: **Mixed effects model** for repeated readings from each patient; `smf.gee(...)` fits **generalized estimating equations (GEE)**.
 - `KaplanMeierFitter()`, `CoxPHFitter()` from `lifelines`: **Survival analysis** for time until an event.
+- `ARIMA(series, order=(1, 0, 0))` from `statsmodels.tsa.arima.model`: **Time series** model where each value depends on earlier ones.
 
-A statistical model is the better choice when the answer must be a coefficient with an interval, when the sample is small, or when subject knowledge fixes the model's form.
+A statistical model beats machine learning when:
+
+- The answer must be a coefficient with a confidence interval or p-value.
+- Subject knowledge fixes the model's form.
+- The sample is small.
+- The question is a hypothesis test rather than a forecast.
 
 # Honest Evaluation
 
@@ -240,7 +257,7 @@ At visit end, use only features where `hours_after_visit <= 0`. A lab drawn duri
 - A model that will predict the _future_: split into chronological blocks of target times.
 
 <callout icon="⚠️" color="yellow_bg">
-	## Split on the target time, not the visit date
+	## Split on the target time
 	Assign each row by when its **target** is measured: the Feb 8 visit predicts SBP measured on Feb 15, so it belongs to validation. Splitting on the visit date puts outcomes from the validation weeks into training.
 </callout>
 
@@ -280,6 +297,15 @@ A scikit-learn **estimator** learns from training features `X` and outcomes `y` 
 ## Fitting and Predicting
 
 `LinearRegression` fits the same least-squares line as `statsmodels` on the same rows, without standard errors or p-values.
+
+```mermaid
+flowchart LR
+    A[Split rows] --> B[Fit pipeline on training rows]
+    B --> C[Predict validation rows]
+    C --> D[Score with the chosen metric]
+    D -->|Try another setting| B
+    D -->|Winner chosen| E[Freeze, then score test rows once]
+```
 
 ![`fit()` learns coefficients from training patients; `predict()` applies them to new ones.](media/estimator_pattern.png)
 
@@ -428,7 +454,7 @@ The single split favored the Lasso. Across five folds, the three linear models d
 
 ## Permutation Importance
 
-**Permutation importance** measures what a fitted model relies on. It scrambles one feature across rows, keeps the others in place, and measures how much validation error rises. It describes the fitted model's behavior, not the effect of changing a patient's lab value. Correlated features can stand in for each other and hide reliance on either one.
+**Permutation importance** measures what a fitted model relies on. It scrambles one feature across rows, keeps the others in place, and measures how much validation error rises. It describes the fitted model's behavior. It does not estimate what changing a patient's lab value would do. Correlated features can stand in for each other and hide reliance on either one.
 
 ![How much validation MAE rises when each feature is shuffled.](media/permutation_importance.png)
 
@@ -476,7 +502,7 @@ Import these from `sklearn.metrics`. Pass the true labels first.
 - `precision_score(y_true, y_pred, zero_division=0)`: TP / (TP + FP); 0 when nothing is flagged.
 - `recall_score(y_true, y_pred)`: TP / (TP + FN).
 - `classification_report(y_true, y_pred)`: Precision, recall, and **F1** (their harmonic mean) for each class.
-- `roc_auc_score(y_true, y_score)`: 0.5 is random, 1 is perfect; pass scores, not flags.
+- `roc_auc_score(y_true, y_score)`: 0.5 is random, 1 is perfect; pass probabilities from `predict_proba`.
 - `average_precision_score(y_true, y_score)`: 0 to 1; random scores equal the positive rate.
 
 ### Code Snippet: Accuracy Hides Missed Readmissions
@@ -593,8 +619,6 @@ A **neural network** learns several weighted combinations of the inputs in a **l
 
 ![The biopsy network's layers (left) and its two activation functions (right).](media/neural_network.png)
 
-If training loss keeps falling after validation loss rises, later epochs are overfitting.
-
 ![Training loss keeps falling while validation loss turns back up.](media/keras_loss_curves.png)
 
 ## `TensorFlow`/`Keras`
@@ -627,30 +651,35 @@ history = model.fit(X_train, y_train, epochs=50, batch_size=32,
 pd.Series(history.history['val_loss']).idxmin() + 1  # 20, the epoch with the lowest validation loss
 ```
 
-The network has 4,097 weights and intercepts (`model.count_params()`).
-
 ![xkcd 2173: Trained a Neural Net. Do the task by hand and you technically trained a neural net.](media/xkcd_2173.png)
 
 # Comparing Model Families
 
-Compare families on the decision the scores will drive. A teaching lab has 38 review slots for 114 validation biopsies and wants as many of the 43 malignant cases as possible in them. Accuracy at a 0.5 threshold does not answer that question.
+Compare families the same way as the linear candidates: one metric, chosen first, scored on the same folds for every model. For a ranking of biopsies, **ROC AUC** fits. Cross-validation on the 455 development biopsies shows whether a gap between families exceeds fold-to-fold variation. Keras models are not scikit-learn estimators, so score them on the same validation rows instead.
 
-## Recall at Capacity
+## Shared Folds for Every Family
 
-Each method ranks the biopsies, and its 38 highest scores fill the slots. **Recall at capacity** is the share of malignant cases inside those 38.
+### Code Snippet: One Loop over Three Families
 
-### Code Snippet: Filling a Fixed Number of Slots
-
-`scores` holds one model's predicted probabilities for the validation biopsies, indexed like `y_valid`.
+`models` maps names to a scaled logistic regression pipeline, a 100-tree random forest, and a 100-round XGBoost classifier.
 
 ```python
-first = pd.Series(scores, index=y_valid.index).nlargest(38).index
-y_valid[first].sum()  # 38 malignant cases in 38 slots for logistic regression
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+auc = {name: cross_val_score(model, X_dev, y_dev, cv=cv, scoring='roc_auc')
+       for name, model in models.items()}
+pd.DataFrame(auc).agg(['mean', 'std']).T.round(3)
 ```
 
-![Malignant biopsies among each ranking's 38 review slots.](media/model_comparison.png)
+```text
+                      mean    std
+logistic regression  0.996  0.005
+random forest        0.989  0.008
+XGBoost              0.994  0.003
+```
 
-With 43 malignant cases and 38 slots, 38 is the most any ranking can catch. Every fitted model reaches it, so the lab freezes the simplest, logistic regression, for testing.
+![ROC AUC on each of five folds; every family ranks malignant biopsies near the top.](media/model_comparison.png)
+
+The three means differ by less than about one fold-to-fold standard deviation. Freeze the simplest, logistic regression, and score the test biopsies once.
 
 ![xkcd 2400: Statistics. Good enough data makes the answer obvious without statistics.](media/xkcd_2400.png)
 
