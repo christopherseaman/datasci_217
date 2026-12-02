@@ -107,13 +107,13 @@ A new patient is 60 years old with a BMI of 31.0; `new_patient` is built for you
 
 A straight line in age may miss a curve, and older patients' readings vary more. Demo 1 step 6 plots residuals and compares their spread across fitted-value bins. Here the bins are ages. In the Task 1.3 cells:
 
-1. Build `diagnostics`, a DataFrame with the columns `age` (from `patients`) and `residual` (from the results). The residuals line up with `patients` by index, so the 10,344 dropped patients get a blank residual.
+1. Build `diagnostics`, a DataFrame with the columns `age` (from `patients`), `fitted` (`results.fittedvalues`), and `residual` (from the results). The residuals line up with `patients` by index, so the 10,344 dropped patients get a blank fitted value and residual.
 2. Add `age_band`: `age` binned with `pd.cut()` at the scaffold's `AGE_BINS`, named with `AGE_LABELS` (Lecture 05).
 3. Build `residual_bands`, one row per age band, with named aggregation (Lecture 08): `patients` (how many residuals, skipping the blanks), `mean_residual`, and `sd_residual`. Keep only the bands that occur, and keep `age_band` as a column.
     - Expect: `rows: 6`.
 4. Save it to `RESIDUAL_BANDS_PATH` without the index.
     - Expect: a mean residual of +1.8 mmHg at 18 to 39, -1.4 at 50 to 59, and +2.6 at 80 and over. That U shape means SBP rises faster with age after 50 than a straight line allows (Demo 1’s “Which formulas describe the same patients?” fits a squared age term). The standard deviation grows from 12.9 to 16.7 mmHg, a funnel, so the default standard errors and the Task 1.2 prediction interval are approximate.
-5. In the plot cell, scatter a random 5,000 fitted values (x) against their residuals (y) on the scaffold's `ax`: adapt Demo 1 step 6, pass `ax=ax` to `.plot.scatter()`, and take the rows with `.sample(n=5000, random_state=42)`. Add a gray dashed line at 0 and the axis labels `Fitted SBP (mmHg)` and `Residual (observed - fitted)`. Save to `RESIDUAL_PLOT_PATH` with `dpi=100` and `bbox_inches="tight"` before `plt.show()`.
+5. In the plot cell, scatter a random 5,000 fitted values (x) against their residuals (y) on the scaffold's `ax`: adapt Demo 1 step 6, pass `ax=ax` to `.plot.scatter()`, and take the rows with `diagnostics.dropna().sample(n=5000, random_state=42)`. Add a gray dashed line at 0 and the axis labels `Fitted SBP (mmHg)` and `Residual (observed - fitted)`. Save to `RESIDUAL_PLOT_PATH` with `dpi=100` and `bbox_inches="tight"` before `plt.show()`.
 
 > **Checkpoint: `output/residual_bands.csv`**
 > The header line `age_band,patients,mean_residual,sd_residual`, then six rows, `18-39` to `80+`. The first reads about `18-39,24239,1.79,12.94`. Values may be rounded to one decimal.

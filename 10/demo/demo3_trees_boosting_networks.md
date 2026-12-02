@@ -18,7 +18,7 @@ jupyter:
 
 # Demo 3: Which Specimens Belong in the First Review Batch?
 
-Dr. Kim’s methods group is helping a pathology teaching lab plan its first review session. Students will review every archived breast specimen. For this exercise, one third of the cases fit in the first session. Which ranking brings the most known malignant cases into that session? This exercise uses existing diagnoses to evaluate a teaching queue.
+Dr. Kim’s methods group is helping a pathology lab rank incoming breast specimens for review. One third of the cases fit in the first session. Which ranking puts the most malignant cases in that session? A diagnosis arrives only after review, so the archived diagnoses serve as evaluation labels.
 
 Run the cells from top to bottom.
 
@@ -192,7 +192,7 @@ print("Frozen ranking:", winner)
 
 Both losses are still falling at epoch 20: 0.087 on training cases and 0.073 on validation cases. Validation loss has not started to rise, so 20 epochs stop before overfitting. Passing `validation_data` only scores each epoch and leaves the fitted weights unchanged. In the seeded run, all four fitted models catch 38 of 43 malignant cases (88.4%). The tie rule selects logistic regression. On another machine Keras scores can vary slightly.
 
-The tie on 114 validation cases may hide a difference. Compare the three scikit-learn-compatible families on shared folds of the 455 training and validation cases, scored by ROC AUC. **ROC AUC** is the chance that a random malignant case scores above a random benign case. The pipeline refits the scaler inside each fold. XGBoost uses the 148 trees chosen above without early stopping. Keras is not a scikit-learn estimator, so it stays out.
+The tie on 114 validation cases may hide a difference. Compare the three scikit-learn-compatible families on shared folds of the 455 training and validation cases, scored by ROC AUC. **ROC AUC** is the chance that a random malignant case scores above a random benign case. The pipeline refits the scaler inside each fold. XGBoost uses a fixed 100 rounds, because the 148 trees above were chosen on validation cases that now sit inside the folds. Keras is not a scikit-learn estimator, so it stays out.
 
 ```python
 from sklearn.ensemble import RandomForestClassifier
@@ -205,7 +205,7 @@ cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
 families = {
     "Logistic": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
     "Forest": RandomForestClassifier(n_estimators=100, min_samples_leaf=3, random_state=42),
-    "XGBoost": XGBClassifier(n_estimators=boost.best_iteration + 1, max_depth=2, learning_rate=0.1,
+    "XGBoost": XGBClassifier(n_estimators=100, max_depth=2, learning_rate=0.1,
                              eval_metric="logloss", random_state=42, n_jobs=1),
 }
 auc = pd.DataFrame({name: cross_val_score(model, X_dev, y_dev, cv=cv, scoring="roc_auc")
@@ -219,7 +219,7 @@ ax.set(xticks=range(3), xticklabels=auc.columns, xlim=(-0.5, 2.5), ylabel="ROC A
 plt.show()
 ```
 
-Logistic regression averages 0.994 AUC (standard deviation 0.007), the forest 0.987 (0.015) and XGBoost 0.995 (0.005). The largest gap, 0.008 between XGBoost and the forest, is smaller than the forest's fold-to-fold standard deviation. A different set of folds could reorder the three, so the tie rule still freezes logistic regression.
+Logistic regression and XGBoost both average 0.994 AUC (standard deviations 0.007 and 0.005), and the forest 0.987 (0.015). The largest gap, 0.007, is smaller than the forest's fold-to-fold standard deviation. A different set of folds could reorder the three, so the tie rule still freezes logistic regression.
 
 ### 6. How does the ranking perform on 114 held-out specimens?
 

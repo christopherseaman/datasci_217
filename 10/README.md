@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 	- **Statistical modeling**: fit OLS with `statsmodels` and read its coefficients and intervals.
 	- **Honest evaluation**: avoid leakage, split on target time, and test once.
 	- **Machine learning with `scikit-learn`**: baselines, pipelines, regularization, and classification metrics.
-	- **Flexible models**: random forests, XGBoost, and Keras, compared on shared folds.
+	- **Flexible models**: random forests, XGBoost, and Keras, with the scikit-learn families compared on shared folds.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 12.1 to 12.4.
 	## Enables
 	- Estimate the association between BMI and disease progression in diabetes records with `statsmodels`.
@@ -381,7 +381,7 @@ model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [
 
 1. Choose the metric before seeing any results.
 2. Fit every candidate on the same training rows and score it on the same validation rows.
-3. **Freeze** the winner's features, preprocessing, and settings; `model.get_params(deep=False)` lists the settings.
+3. **Freeze** the winner's features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists the model step's settings.
 4. Optionally refit on training plus validation rows; for forecasts, only labels available by the first test prediction.
 5. Score the test rows once. Changing the model after that turns them into validation rows.
 
@@ -419,6 +419,7 @@ Import these from `sklearn.model_selection`.
 
 - `KFold(n_splits=5, shuffle=True, random_state=42)`: Five folds of independent rows.
 - `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`: Each fold keeps the class rate.
+- Forecasts: use chronological blocks as folds. Each fold fits on earlier targets and scores the next period, since shuffled folds would train on the future.
 - `cross_val_score(model, X, y, cv=splitter, scoring='neg_mean_absolute_error')`: One score per fold; scikit-learn negates errors so that larger is better.
 
 ## Permutation Importance
@@ -493,7 +494,7 @@ An additive logistic model gives blood pressure the same weight in every BMI gro
 
 ## From One Tree to a Forest
 
-- **Random forest**: averages trees fitted to bootstrap samples (rows drawn with replacement). Each split considers a random subset of features.
+- **Random forest**: averages trees fitted to bootstrap samples (rows drawn with replacement). In `RandomForestClassifier`, each split considers a random subset of features.
 - **Ensemble**: several models combined into one prediction. Averaging many trees reduces how much any one sample moves the cutoffs.
 - Forests capture curves and interactions without scaling. Encode text categories before fitting.
 

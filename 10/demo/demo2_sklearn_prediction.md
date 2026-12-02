@@ -166,7 +166,7 @@ Expect Ridge to miss by about 0.33 ppm on the 313 test weeks. Report this error 
 
 ## Independent practice
 
-### 1. Would the seasonal forecast have worked in earlier years?
+### 1. Would the seasonal forecast have worked in earlier years? (time-ordered cross-validation)
 
 Compare three seven-year evaluation periods inside the original training dates. Use date boundaries because missing measurements make observation counts uneven. Each period fits its own imputer, scaler and regression on labels already available when forecasting begins. `clone` copies the pipeline's settings without its fitted values, and `pd.DateOffset(years=7)` moves a date forward seven calendar years.
 

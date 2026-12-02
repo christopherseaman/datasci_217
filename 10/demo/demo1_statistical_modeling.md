@@ -120,7 +120,7 @@ bands = pd.qcut(diagnostics["fitted"], 4)
 display(diagnostics.groupby(bands, observed=True)["residual"].agg(["size", "mean", "std"]).round(1))
 ```
 
-Residual standard deviation rises from 49.3 points in the lowest fitted group to 67.4 in the highest. Unequal residual spread makes a single estimate of individual uncertainty less reliable across the fitted range.
+Residual standard deviation rises from 49.3 points in the lowest fitted group to about 68 in the top two groups. Unequal residual spread makes a single estimate of individual uncertainty less reliable across the fitted range.
 
 ### 7. What counts as a one-week forecast?
 
@@ -153,13 +153,12 @@ The record spans 2,284 Saturdays, including 59 without a reading. Gaps in the li
 
 ### 8. Which readings exist when the forecast runs?
 
-- Use today's recorded value as a **persistence forecast** (repeat the latest observation). A second baseline averages available observations from the four calendar weeks ending today.
+- Use today's recorded value as a **persistence forecast** (repeat the latest observation).
 - Shift the outcome back one row to pair today's features with next Saturday's measurement. Exclude rows missing today's or next Saturday's observation.
 
 ```python
 weekly = pd.DataFrame({
     "current": co2,
-    "trailing_mean": co2.rolling(4, min_periods=1).mean(),
     "next_week": co2.shift(-1),
     "target_date": co2.index + pd.Timedelta(weeks=1),
 }).dropna()
@@ -167,7 +166,7 @@ weekly.index.name = "prediction_date"
 display(weekly.head())
 ```
 
-On March 29, 1958, both baselines predict 316.1 ppm. The April 5 measurement, 317.3 ppm, becomes the label for that forecast.
+On March 29, 1958, persistence predicts 316.1 ppm. The April 5 measurement, 317.3 ppm, becomes the label for that forecast.
 
 ### 9. Which labels could the analyst use at the first validation forecast?
 
