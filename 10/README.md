@@ -25,10 +25,10 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 	# This Lecture
 	## Covers
 	- **Choosing a tool**: match the question and the data to `statsmodels`, `scikit-learn`, boosting, or deep learning.
-	- **Statistical modeling**: fit OLS with `statsmodels` and read its coefficients, intervals, and residuals.
-	- **Honest evaluation**: keep leakage out, split on target time, compare candidates on validation rows, and test once.
+	- **Statistical modeling**: fit OLS with `statsmodels` and read its coefficients and intervals.
+	- **Honest evaluation**: avoid leakage, split on target time, and test once.
 	- **Machine learning with `scikit-learn`**: baselines, pipelines, regularization, and classification metrics.
-	- **Flexible models**: random forests, XGBoost, and a Keras network, compared on shared cross-validation folds.
+	- **Flexible models**: random forests, XGBoost, and Keras, compared on shared folds.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 12.1 to 12.4.
 	## Enables
 	- Estimate the association between BMI and disease progression in diabetes records with `statsmodels`.
@@ -87,7 +87,7 @@ Start with the simplest model that answers the question. Add flexibility only wh
 
 # Statistical Modeling with `statsmodels`
 
-`statsmodels` fits models for inference: coefficients with standard errors, confidence intervals, p-values, and diagnostics. **Linear regression** estimates a numeric outcome from a weighted sum of predictors. In the simulated clinic records, it estimates how average SBP differs with BMI among patients of the same age.
+`statsmodels` fits models for inference: coefficients with standard errors, confidence intervals, p-values, and diagnostics. **Linear regression** estimates a numeric outcome from a weighted sum of predictors.
 
 > _But why male models?_ - Derek Zoolander
 
@@ -102,12 +102,10 @@ Start with the simplest model that answers the question. Add flexibility only wh
 
 ### Reference Card: `statsmodels`
 
-- `import statsmodels.formula.api as smf`: The formula interface; `import statsmodels.api as sm` is the array interface.
-- `smf.ols('sbp ~ age + bmi', data=df)`: OLS from a **formula**, where `~` means "is modeled by" and `+` adds a predictor; includes an intercept.
-- `sm.OLS(y, sm.add_constant(X))`: The same model from arrays; `add_constant` adds the intercept.
+- `smf.ols('sbp ~ age + bmi', data=df)` (`statsmodels.formula.api as smf`): OLS from a **formula**, where `~` means "is modeled by" and `+` adds a predictor; includes an intercept.
+- `sm.OLS(y, sm.add_constant(X))` (`statsmodels.api as sm`): The same model from arrays; `add_constant` adds the intercept.
 - `C(site)`: In a formula, treat a column as categorical, with one coefficient per non-reference level.
 - `I(age ** 2)`, `np.log(age)`, `age * bmi`: In a formula, a squared term, a log, or an interaction (`age`, `bmi`, and `age:bmi`).
-- `smf.ols(...).fit()`: Estimate the coefficients and return a results object.
 
 ### Reference Card: OLS Results
 
@@ -126,7 +124,7 @@ Start with the simplest model that answers the question. Add flexibility only wh
 
 ### Code Snippet: OLS with the Formula API
 
-`clinic` holds 60 simulated patients' `age`, `bmi`, and `sbp`, generated with true slopes of 0.5 mmHg per year of age and 0.8 mmHg per kg/m² of BMI.
+`clinic` holds 60 simulated patients. The true slopes are 0.5 mmHg per year of age and 0.8 mmHg per kg/m² of BMI.
 
 ```python
 results = smf.ols('sbp ~ age + bmi', data=clinic).fit()
@@ -145,16 +143,14 @@ dtype: float64
 	`statsmodels` silently drops rows with a missing value in the formula's columns. Compare `results.nobs` with `len(clinic)`.
 </callout>
 
-The BMI coefficient estimates 1.19 mmHg higher average SBP per BMI unit among patients of the same age. **Association** describes how variables vary together. **Causation** asks what would happen under an intervention, such as lowering BMI. Patients of the same age can differ in other ways that affect SBP.
+At the same age, each BMI unit goes with 1.19 mmHg higher average SBP. That is an **association**. **Causation** would mean lowering BMI lowers SBP, and other patient differences can produce the same pattern.
 
 ![xkcd 552: Correlation. Correlation does not imply causation, but it waggles its eyebrows suggestively.](media/xkcd_552.png)
 
 ## Uncertainty in the Coefficients
 
-How much might the BMI estimate change in another sample of patients?
-
 - **Standard error**: estimated sample-to-sample variation in the fitted coefficient.
-- **95% confidence interval**: a range computed so that about 95% of such intervals, across repeated samples, cover the true coefficient.
+- **95% confidence interval**: across repeated samples, about 95% of such intervals cover the true coefficient.
 - **P-value**: how often an estimate at least this extreme would occur if the true slope were zero.
 - **Multiple comparisons**: with 20 tests of true-zero effects, at least one gives p < 0.05 about 64% of the time.
 
@@ -182,13 +178,12 @@ OLS intervals assume the residuals are independent with constant spread around z
 - Shapeless cloud around zero: encouraging.
 - Curve: the straight-line form is wrong; try `I(age ** 2)` or `np.log(age)`.
 - Funnel: the spread is not constant, so the intervals are approximate.
-- Repeated readings from one patient can violate independence even with a shapeless cloud.
 
 ![Residuals versus fitted values: a shapeless cloud (left) and a missed curve (right).](media/ols_residuals_vs_fitted.png)
 
 ## Prediction Intervals
 
-A fitted model also gives intervals for a new patient's age and BMI:
+Two intervals describe a new patient:
 
 - **Mean-response interval**: estimates the average SBP of all 55-year-olds with BMI 30.
 - **Prediction interval**: estimates a range for one new patient's SBP. Person-to-person variation makes it much wider.
@@ -197,7 +192,7 @@ A fitted model also gives intervals for a new patient's age and BMI:
 
 ### Code Snippet: A New-Patient Interval
 
-`new_patient` has one row with age 55 and BMI 30. In the result, `mean_ci_*` is the mean-response interval and `obs_ci_*` is the prediction interval.
+`new_patient` is one row with age 55 and BMI 30. `mean_ci_*` holds the mean-response interval and `obs_ci_*` the prediction interval.
 
 ```python
 results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
@@ -226,7 +221,7 @@ A statistical model beats machine learning when:
 
 # Honest Evaluation
 
-A model's error on the rows it was fitted to understates its error on new rows. Honest evaluation holds rows back, uses only information available when each prediction is made, and opens the final test rows once.
+A model's error on the rows it was fitted to understates its error on new rows.
 
 ## Training, Validation, and Test Rows
 
@@ -234,7 +229,7 @@ A model's error on the rows it was fitted to understates its error on new rows. 
 - **Validation set**: compares candidate models and settings.
 - **Test set**: opened once, after the choice is frozen, to report final performance.
 
-**Overfitting** occurs when extra flexibility captures details peculiar to the training rows, like memorizing practice-exam answers: practice scores rise while new questions remain difficult. **Underfitting** misses a pattern even in training.
+**Overfitting** captures details peculiar to the training rows, like memorizing practice-exam answers: practice scores rise, new questions stay hard. **Underfitting** misses a pattern even in training.
 
 ![Degree 0 underfits, degree 1 fits, and degree 10 overfits the training patients.](media/overfit_polynomial.png)
 
@@ -292,7 +287,7 @@ Only 31 of the 60 validation outcomes were known when the first test forecast wa
 
 # Machine Learning with `scikit-learn`
 
-A scikit-learn **estimator** learns from training features `X` and outcomes `y` with `fit()`. Like a lab analyzer calibrated against known standards, the fitted model can then take new samples: pass only their features to `predict()`. Every model in this lecture, from linear regression to XGBoost, follows this pattern.
+A scikit-learn **estimator** learns from training features `X` and outcomes `y` with `fit()`. Like a lab analyzer calibrated against known standards, it then takes new samples: pass only their features to `predict()`. Every model here, through XGBoost, follows this pattern.
 
 ## Fitting and Predicting
 
@@ -317,7 +312,7 @@ flowchart LR
 
 ## Baselines and Error Metrics
 
-A **baseline** gives candidates a prediction to beat. The training mean is a baseline for patient SBP. **Persistence** predicts the last known measurement again, such as this week's CO₂ for next week. A **metric** measures the error that matters for the task, on the same validation rows for every candidate.
+A **baseline** gives candidates a prediction to beat. **Persistence** repeats the last known measurement, such as this week's CO₂ for next week. A **metric** measures the error that matters, on the same validation rows for every candidate.
 
 ![A linear model's validation predictions (left) and residuals (right); the dotted line marks their mean.](media/validation_diagnostics.png)
 
@@ -361,7 +356,7 @@ A **baseline** gives candidates a prediction to beat. The training mean is a bas
 
 ### Code Snippet: A Pipeline with Mixed Columns
 
-`clinic_train` holds 45 clinic patients with blanks in `ldl` and `site`. `numeric` fills missing values with the training median and scales the columns. `categorical` fills missing sites with the training mode and encodes the two known sites.
+`clinic_train` holds 45 patients with blanks in `ldl` and `site`. `numeric` imputes and scales; `categorical` imputes and one-hot encodes.
 
 ```python
 preprocess = ColumnTransformer([('numeric', numeric, ['age', 'ldl']),
@@ -372,7 +367,7 @@ model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [
 
 ## Regularization: Ridge and Lasso
 
-- **Regularization**: a penalty that shrinks coefficients and can reduce overfitting when features are many or correlated. Scale features first, since the penalty treats every coefficient alike.
+- **Regularization**: a penalty that shrinks coefficients, reducing overfitting when features are many or correlated. Scale features first, since the penalty treats every coefficient alike.
 - **Ridge** (L2) penalizes the sum of squared coefficients.
 - **Lasso** (L1) penalizes the sum of absolute values, which can set some coefficients to exactly zero.
 - `alpha` sets the penalty's strength. Choose it on validation rows.
@@ -390,8 +385,8 @@ model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [
 1. Choose the metric before seeing any results.
 2. Fit every candidate on the same training rows and score it on the same validation rows.
 3. **Freeze** the winner's features, preprocessing, and settings; `model.get_params(deep=False)` lists the settings.
-4. Optionally refit with those settings on training plus validation rows. For forecasts, use only labels available by the first test prediction.
-5. Score the test rows once. Changing the model after reading that score turns the test rows into validation rows.
+4. Optionally refit on training plus validation rows; for forecasts, only labels available by the first test prediction.
+5. Score the test rows once. Changing the model after that turns them into validation rows.
 
 ![Compare on validation, freeze the winner, then score the test patients once.](media/freeze_test_once.png)
 
@@ -419,7 +414,7 @@ The Lasso wins. Refit on training and validation rows, it scores an MAE of 42.84
 
 ## Cross-Validation
 
-One validation split gives one score per model, and a different split could reorder them. **Cross-validation** divides the development rows (training plus validation) into k **folds**. It fits a fresh model k times, holding each fold out once, and reports a mean and spread. Use the same splitter for every candidate.
+A different validation split could reorder the candidates. **Cross-validation** divides the development rows (training plus validation) into k **folds**, fits k times with each fold held out once, and reports a mean and spread. Use one splitter for every candidate.
 
 ### Reference Card: Cross-Validation
 
@@ -431,30 +426,9 @@ Import these from `sklearn.model_selection`.
 - `TimeSeriesSplit(n_splits=3, gap=1)`: Rows sorted by time; each fold fits on earlier rows only.
 - `cross_val_score(model, X, y, cv=splitter, scoring='neg_mean_absolute_error')`: One score per fold; scikit-learn negates errors so that larger is better.
 
-### Code Snippet: Cross-Validated Comparison
-
-The same four candidates, scored on five folds of the 353 development patients.
-
-```python
-cv = KFold(n_splits=5, shuffle=True, random_state=42)
-scores = {name: -cross_val_score(model, X_dev, y_dev, cv=cv, scoring='neg_mean_absolute_error')
-          for name, model in models.items()}
-pd.DataFrame(scores).agg(['mean', 'std']).T.round(2)
-```
-
-```text
-                    mean   std
-mean baseline      66.87  6.30
-linear regression  45.05  1.98
-ridge (alpha=10)   45.06  2.18
-lasso (alpha=2)    45.39  2.35
-```
-
-The single split favored the Lasso. Across five folds, the three linear models differ by less than one fold-to-fold standard deviation.
-
 ## Permutation Importance
 
-**Permutation importance** measures what a fitted model relies on. It scrambles one feature across rows, keeps the others in place, and measures how much validation error rises. It describes the fitted model's behavior. It does not estimate what changing a patient's lab value would do. Correlated features can stand in for each other and hide reliance on either one.
+**Permutation importance** shuffles one feature across validation rows and measures how much error rises. It describes what the fitted model relies on. It does not estimate what changing a patient's lab value would do. Correlated features can stand in for each other.
 
 ![How much validation MAE rises when each feature is shuffled.](media/permutation_importance.png)
 
@@ -470,7 +444,7 @@ The single split favored the Lasso. Across five folds, the three linear models d
 
 # Classification: From Scores to Decisions
 
-A regression forecast above 200 can flag diabetes progression for review. **Classification** predicts the category directly. For a binary outcome, a classifier scores each row for the positive class, and a decision rule turns those scores into labels.
+**Classification** predicts the category directly. For a binary outcome, a classifier scores each row for the positive class, and a decision rule turns those scores into labels.
 
 ## Logistic Regression
 
@@ -485,9 +459,9 @@ A regression forecast above 200 can flag diabetes progression for review. **Clas
 
 ## Measuring Classification Error
 
-A **confusion matrix** counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, missed cases), and true negatives (TN, correct negatives). Lower thresholds catch more cases and raise more false alarms. **Recall** is the share of all positives caught. **Precision** is the share of flags that are positive. Choose the threshold on validation rows.
+A **confusion matrix** counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, misses), and true negatives (TN). Lower thresholds catch more cases and raise more false alarms. **Recall** is the share of all positives caught. **Precision** is the share of flags that are positive. Choose the threshold on validation rows.
 
-An **ROC curve** plots recall against the **false-positive rate** (the fraction of negatives flagged) across thresholds. Its area, **ROC AUC**, measures how often a positive outranks a negative. For rare outcomes, also examine **average precision**.
+An **ROC curve** plots recall against the **false-positive rate** (share of negatives flagged) across thresholds. Its area, **ROC AUC**, is how often a positive outranks a negative. For rare outcomes, also check **average precision**.
 
 ![Confusion matrix for flagging progression above 200 in 89 validation patients.](media/confusion_matrix.png)
 
@@ -519,7 +493,7 @@ Accuracy is 5/8, identical to predicting nobody returns. The flag catches 1/3 of
 
 An additive logistic model gives blood pressure the same weight in every BMI group. A tree can learn a different blood pressure cutoff for each BMI group.
 
-- **Decision tree**: predicts by asking yes/no questions, such as a blood pressure cutoff after a BMI split. A final group, or **leaf**, predicts its training rows' mean for regression or their class proportions for classification.
+- **Decision tree**: asks yes/no questions, such as a blood pressure cutoff after a BMI split. Each final group, or **leaf**, predicts its training rows' mean or class shares.
 - A few different training patients can shift the cutoffs.
 
 ![A depth-3 regression tree for diabetes progression.](media/decision_tree.png)
@@ -527,7 +501,7 @@ An additive logistic model gives blood pressure the same weight in every BMI gro
 ## From One Tree to a Forest
 
 - **Random forest**: averages trees fitted to bootstrap samples (rows drawn with replacement). Each split considers a random subset of features.
-- **Ensemble**: several models combined into one prediction. Averaging trees reduces sensitivity to any one training sample.
+- **Ensemble**: several models combined into one prediction; averaging steadies the cutoffs.
 - Forests capture curves and interactions without scaling. Encode text categories before fitting.
 
 ![One tree, a forest of averaged trees, and XGBoost's trees fit in sequence.](media/trees.webp)
@@ -540,7 +514,7 @@ An additive logistic model gives blood pressure the same weight in every BMI gro
 
 ### Code Snippet: Random-Forest Classification
 
-The forest uses 30 cell-nucleus measurements from 341 training biopsies and scores 114 validation biopsies. Malignancy is coded as 1.
+30 cell-nucleus measurements from 341 training biopsies; malignant is 1.
 
 ```python
 model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
@@ -563,7 +537,7 @@ The most influential feature is `worst concave points` (importance 0.140).
 
 # Gradient Boosting
 
-A forest averages trees fitted independently. **Gradient boosting** builds trees in sequence: each new tree is fitted to the current ensemble's residuals. On tables of numbers and categories, boosted trees are often the most accurate model available.
+A forest averages independent trees. **Gradient boosting** builds trees in sequence, each fitted to the current ensemble's residuals. On tables, boosted trees are often the most accurate model available.
 
 ## How Boosting Learns
 
@@ -580,7 +554,7 @@ A forest averages trees fitted independently. **Gradient boosting** builds trees
 
 ## `XGBoost`
 
-**XGBoost** (Extreme Gradient Boosting) fits boosted trees through the scikit-learn estimator pattern. **Early stopping** ends training when validation loss stops improving. `LightGBM` and `CatBoost` work the same way: LightGBM trains faster on large tables, and CatBoost handles text categories directly.
+**XGBoost** fits boosted trees with the scikit-learn `fit`/`predict` pattern. **Early stopping** ends training when validation loss stops improving. `LightGBM` trains faster on large tables; `CatBoost` handles text categories directly.
 
 ![XGBoost validation log loss by round, with early stopping.](media/xgboost_early_stopping.png)
 
@@ -609,13 +583,13 @@ model.best_iteration + 1  # 55 trees at the lowest validation loss
 
 # Deep Learning
 
-A **neural network** learns several weighted combinations of the inputs in a **layer**, then combines their outputs in another layer. "Deep" means many layers. Networks lead on images, text, and audio, and on very large datasets. On a table of a few thousand patients, boosted trees usually match them with less tuning.
+A **neural network** learns weighted combinations of the inputs in a **layer**, then combines those in the next layer. "Deep" means many layers. Networks lead on images, text, audio, and very large datasets. On a table of a few thousand patients, boosted trees usually match them with less tuning.
 
 ## How a Network Learns
 
 - **Neuron**: adds up weighted inputs and an intercept, then applies an **activation function** such as **ReLU** (negatives become 0) or **sigmoid** (a probability between 0 and 1).
 - **Hidden layers**: the layers between the input and the output.
-- **Training**: predict, measure the loss (`binary_crossentropy` for yes/no targets), and let the **optimizer** (such as Adam) nudge every weight to reduce it. One pass through the training rows is an **epoch**.
+- **Training**: predict, measure the loss (`binary_crossentropy` for yes/no), and let the **optimizer** (Adam) adjust every weight to reduce it. One pass through the training rows is an **epoch**.
 
 ![The biopsy network's layers (left) and its two activation functions (right).](media/neural_network.png)
 
@@ -623,7 +597,7 @@ A **neural network** learns several weighted combinations of the inputs in a **l
 
 ## `TensorFlow`/`Keras`
 
-**Keras** (`tf.keras`) is TensorFlow's high-level interface: stack layers, `compile()` with a loss and an optimizer, then `fit()` and `predict()`. **PyTorch** builds the same networks with more manual control and is common in research code.
+**Keras** (`tf.keras`) is TensorFlow's high-level interface: stack layers, `compile()`, then `fit()` and `predict()`. **PyTorch** builds the same networks with more manual control and dominates research code.
 
 ### Reference Card: `tf.keras`
 
@@ -655,13 +629,13 @@ pd.Series(history.history['val_loss']).idxmin() + 1  # 20, the epoch with the lo
 
 # Comparing Model Families
 
-Compare families the same way as the linear candidates: one metric, chosen first, scored on the same folds for every model. For a ranking of biopsies, **ROC AUC** fits. Cross-validation on the 455 development biopsies shows whether a gap between families exceeds fold-to-fold variation. Keras models are not scikit-learn estimators, so score them on the same validation rows instead.
+Compare families with one metric, chosen first, on the same folds for every model. **ROC AUC** suits a ranking of biopsies. Keras models are not scikit-learn estimators, so score them on the validation rows instead.
 
 ## Shared Folds for Every Family
 
 ### Code Snippet: One Loop over Three Families
 
-`models` maps names to a scaled logistic regression pipeline, a 100-tree random forest, and a 100-round XGBoost classifier.
+`models` maps names to a scaled logistic pipeline, a 100-tree forest, and 100-round XGBoost; `X_dev` holds 455 biopsies.
 
 ```python
 cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
