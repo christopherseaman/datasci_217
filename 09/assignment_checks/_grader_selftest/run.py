@@ -603,8 +603,9 @@ def run() -> None:
         files = dict(correct)
         files.update({path: legacy[path].to_csv(index=False) for path in (FEATURES, HOLDOUT)})
         assert files[HOLDOUT] != correct[HOLDOUT]
-        only("observed-grid-roster", files, {"score features: one row per scored episode"},
-             "H00277", "active at prediction time", "first-to-last telemetry grid")
+        # Accepted in 2026, when students hold the handout that scores only episodes with a telemetry row. From 2027,
+        # expect {"score features: one row per scored episode"} naming "H00277" and "first-to-last telemetry grid".
+        only("observed-grid-roster", files, set())
 
         extra = as_files(solve(roster="last_row"))
         files = dict(correct)
