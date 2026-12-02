@@ -301,7 +301,8 @@ flowchart LR
 
 ## Fitting and Predicting
 
-`LinearRegression` fits the same least-squares line as `statsmodels` on the same rows, without standard errors or p-values.
+- `LinearRegression` fits the same least-squares line as `statsmodels` on the same rows, without standard errors or p-values.
+- **Loss function**: the error `fit()` minimizes, such as the sum of squared residuals.
 
 ![](media/estimator_pattern.png)
 
@@ -391,6 +392,7 @@ A linear model with many or correlated features can fit noise in the training ro
 - Hold out a **test set** first and leave it closed.
 - Fit every candidate on the same training rows.
 - Score each on the same validation rows with one metric, chosen in advance.
+- Tune **hyperparameters**, settings chosen before fitting such as `alpha`, the same way.
 - **Freeze** the winner's features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists the model step's settings.
 - Optionally refit on training plus validation rows; for forecasts, only labels known by the first test forecast.
 - Score the test set once. Changing the model afterward turns it into another validation set.
@@ -462,6 +464,7 @@ Import these from `sklearn.model_selection`.
 ## Logistic Regression
 
 - **Logistic regression**: turns a weighted sum of features into a probability between 0 and 1.
+- **Log loss**: its loss function, which penalizes confident wrong probabilities.
 - **Threshold**: the cutoff that turns a probability into a label; at 0.5, scores of 0.6, 0.9, and 0.8 are all positive.
 
 ![](media/logistic_threshold.png)
@@ -540,23 +543,24 @@ The most influential feature is `worst concave points` (importance 0.140).
 
 ## Other Estimators
 
-scikit-learn also offers support vector machines (`SVC`), nearest neighbors (`KNeighborsClassifier`), clustering without a target (`KMeans`), and column compression (`PCA`). Each one uses the same `fit` pattern.
+scikit-learn offers many more estimators, all with the same `fit` pattern:
+
+- `SVC`: support vector machines.
+- `KNeighborsClassifier`: nearest neighbors.
+- `KMeans`: clustering without a target.
+- `PCA`: column compression.
 
 ![xkcd 1885: Ensemble Model. Many slightly different runs, some stranger than others.](media/xkcd_1885.png)
 
 # Gradient Boosting
 
-- **Boosting**: builds trees in sequence; each new tree focuses on the rows earlier trees got most wrong.
-- **Gradient boosting**: fits each new tree to the current residuals.
-- In classification, misclassified cases, often from the rarer class, get the most attention.
-
-![](media/boosting_sequence.png)
-
 ## How Boosting Learns
 
-- **Hyperparameter**: a setting chosen before fitting, such as the number of trees, depth, or learning rate.
-- **Learning rate**: fraction of each new tree’s correction added to the current prediction.
-- **Loss function**: the error fitting reduces. For classification, **log loss** penalizes confident wrong probabilities.
+- **Boosting**: builds trees in sequence; each new tree focuses on the rows earlier trees got most wrong.
+- **Gradient boosting**: fits each new tree to the current residuals. Misclassified cases, often from the rarer class, get the most attention.
+- Each update adds the new tree's correction times the **learning rate**, a hyperparameter from 0 to 1.
+
+![](media/boosting_sequence.png)
 
 | Current prediction | Actual | Residual | New tree’s correction | Learning rate | Updated prediction |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -646,7 +650,8 @@ pd.Series(history.history['val_loss']).idxmin() + 1  # 20, the epoch with the lo
 
 # Comparing Model Families
 
-Compare families with one metric, chosen first, on the same folds for every model. **ROC AUC** scores how well each model ranks malignant biopsies above benign ones. Keras models are not scikit-learn estimators, so score them on the validation rows instead.
+- Use one metric, chosen first, and the same folds for every family.
+- Keras models are not scikit-learn estimators, so score them on the validation rows instead.
 
 ## Shared Folds for Every Family
 
