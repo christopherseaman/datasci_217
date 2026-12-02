@@ -116,7 +116,7 @@ The examples predict **systolic blood pressure (SBP)** from age and **body mass 
 - `C(site)`: In a formula, treat a column as categorical, with one coefficient per non-reference level.
 - `I(age ** 2)`: In a formula, a squared term.
 - `np.log(age)`: In a formula, a log term.
-- `age * bmi`: Both predictors plus their **interaction** `age:bmi`, which lets BMI's slope change with age.
+- `age * bmi`: Both predictors plus their interaction `age:bmi`.
 
 ### Reference Card: OLS Results
 
@@ -227,7 +227,6 @@ results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
 - `smf.logit('readmitted ~ age + bmi', data=df)`: **Logistic regression** for a 0/1 outcome such as readmission.
 - `smf.poisson('visits ~ age', data=df)`: **Poisson regression** for event counts, such as visits per year.
 - `smf.mixedlm('sbp ~ age', data=df, groups=df['patient_id'])`: **Mixed effects model** for repeated readings from each patient.
-- `smf.gee('sbp ~ age', 'patient_id', data=df)`: **Generalized estimating equations (GEE)**, population-average effects from repeated readings.
 
 # Honest Evaluation
 
@@ -313,8 +312,8 @@ One prediction workflow:
 ```mermaid
 flowchart LR
     A[Fit and predict] --> B[Score against a baseline]
-    B --> C[Prepare features in a pipeline]
-    C --> D[Add regularization]
+    B --> C[Add regularization]
+    C --> D[Prepare features in a pipeline]
     D --> E[Score with cross-validation]
     E --> F[Select a model, test once]
     F --> G[Inspect what the model relies on]
@@ -352,12 +351,28 @@ flowchart LR
 
 ![xkcd 2899: Goodhart's Law. A metric that becomes a target stops measuring anything.](media/xkcd_2899.png)
 
+## Regularization: Ridge and Lasso
+
+- A linear model with many or correlated features can overfit.
+- **Regularization**: adds a penalty that shrinks coefficients toward zero. Training fit drops a little; predictions on new rows steady.
+
+- **Ridge** (L2) penalizes the sum of squared coefficients.
+- **Lasso** (L1) penalizes the sum of absolute values, which can set some coefficients to exactly zero.
+- `alpha`: the penalty's strength, a **hyperparameter** (a setting chosen before fitting); choose it on validation rows.
+
+![](media/ridge_lasso_paths.png)
+
+### Reference Card: Regularization
+
+- `Ridge(alpha=1.0)`, `Lasso(alpha=1.0)`: L2 or L1 penalty; larger `alpha` shrinks more.
+- `model.coef_`, `model.intercept_`: Fitted slopes and intercept.
+
 ## Pipelines: Preparing Features
 
 Most models need numeric columns with no blanks. **Preprocessing** gets them there:
 
 - **Imputing**: fill blanks, such as with the training median.
-- **Scaling**: subtract each training mean and divide by the training standard deviation (`StandardScaler`).
+- **Scaling**: subtract each training mean and divide by the training standard deviation (`StandardScaler`). Ridge and Lasso need it, since their penalty treats every coefficient alike.
 - **One-hot encoding**: turn a category into one 0/1 column per value.
 
 - **Pipeline**: chains the preprocessing steps and the model.
@@ -403,23 +418,6 @@ Clock and calendar values need one more preparation step within a pipeline.
     - Compass degrees: 360.
     - Day of the year minus 1: 365.25 or 366.
 
-## Regularization: Ridge and Lasso
-
-- A linear model with many or correlated features can overfit.
-- **Regularization**: adds a penalty that shrinks coefficients toward zero. Training fit drops a little; predictions on new rows steady.
-
-- **Ridge** (L2) penalizes the sum of squared coefficients.
-- **Lasso** (L1) penalizes the sum of absolute values, which can set some coefficients to exactly zero.
-- `alpha`: the penalty's strength, a **hyperparameter** (a setting chosen before fitting); choose it on validation rows.
-- Scale features first, since the penalty treats every coefficient alike.
-
-![](media/ridge_lasso_paths.png)
-
-### Reference Card: Regularization
-
-- `Ridge(alpha=1.0)`, `Lasso(alpha=1.0)`: L2 or L1 penalty; larger `alpha` shrinks more.
-- `model.coef_`, `model.intercept_`: Fitted slopes and intercept.
-
 ## Cross-Validation
 
 One validation split gives one score per model. A different split could favor a different model.
@@ -436,7 +434,7 @@ Import these from `sklearn.model_selection`.
 
 - `KFold(n_splits=5, shuffle=True, random_state=42)`: Five folds of independent rows.
 - `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`: Each fold keeps the class rate.
-- `TimeSeriesSplit(n_splits=5)`: Chronological folds for forecasts, rows sorted by target time; each fold fits on earlier rows and scores the next block.
+- Forecasts: chronological blocks as folds; shuffled folds would train on the future.
 - `cross_val_score(model, X, y, cv=splitter, scoring='neg_mean_absolute_error')`: One score per fold; scikit-learn negates errors so that larger is better.
 
 ## Model Selection
@@ -527,7 +525,6 @@ scikit-learn offers many more estimators, all with the same `fit` pattern:
 
 - `LogisticRegression(max_iter=1000)`: Linear model for 0/1 targets (`sklearn.linear_model`); `predict()` gives 0/1 at a 0.5 threshold.
 - `model.predict_proba(X)[:, 1]`: Probability of class 1.
-- `(model.predict_proba(X)[:, 1] >= 0.3).astype(int)`: Labels at a 0.3 threshold.
 
 ## Classification Metrics
 
