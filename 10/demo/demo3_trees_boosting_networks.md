@@ -132,7 +132,7 @@ plt.show()
 
 The dashed line marks 148 trees, where validation log loss is lowest.
 
-A small Keras network learns 12 combinations of measurements in a hidden layer. Its sigmoid output gives a score between 0 and 1. The scaler above learned its center and spread on training cases only.
+A small Keras network learns 12 combinations of measurements in a hidden layer. Its sigmoid output gives a score between 0 and 1. The scaler above learned its center and spread on training cases only. TensorFlow may print a line starting `E0000` that mentions `use_unbounded_threadpool`; it is a harmless startup message, and the cell still runs.
 
 ```python
 import tensorflow as tf
@@ -201,8 +201,8 @@ For Dr. Kim's teaching queue, logistic regression puts 38 of 42 malignant test c
 
 Dr. Kim asks how sensitive the queue is to these modeling choices.
 
-1. Dr. Kim asks which measurements the forest relies on. Run `permutation_importance(forest, valid, y_valid, scoring="neg_log_loss", random_state=42)` from `sklearn.inspection`. Match `importances_mean` to `X.columns`. Compare the five largest increases in loss with the forest's `feature_importances_`. Correlated measurements can substitute for a shuffled column.
-2. The lab asks whether the logistic scores match the observed malignant share. Group validation scores and diagnoses into four equally sized groups using `pd.qcut`. Compare mean score, observed malignant share and case count in each group. **Calibration** measures this agreement. A useful ranking can still have poorly calibrated probabilities.
+1. Dr. Kim asks which measurements the forest relies on. Run `permutation_importance(forest, valid, y_valid, scoring="neg_log_loss", random_state=42)` from `sklearn.inspection`. Match `importances_mean` to `X.columns`. Compare the five largest increases in loss with the forest's `feature_importances_`. Correlated measurements can substitute for a shuffled column. Expect worst area (0.080) and worst concave points (0.074) to lead the permutation list, and worst concave points (0.156) and worst area (0.146) to lead `feature_importances_`.
+2. The lab asks whether the logistic scores match the observed malignant share. Group validation scores and diagnoses into four equally sized groups using `pd.qcut`. Compare mean score, observed malignant share and case count in each group. **Calibration** measures this agreement. A useful ranking can still have poorly calibrated probabilities. Expect three groups to match closely and the third group to average 0.40 against an observed share of 0.50.
 3. A colleague proposes adding the pathologist's final diagnosis as a feature. Identify when that value becomes available relative to queue selection. Explain how including it would leak the answer.
 4. A student proposes deeper trees. Compare the forest with `min_samples_leaf=1` against the current forest on training and validation cases using `forest.score` (accuracy), because both forests fill all 38 validation slots with malignant cases. Expect training accuracy to rise from 0.991 to 1.000 while validation accuracy falls from 0.965 to 0.956. Keep the test set closed.
 

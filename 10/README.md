@@ -193,7 +193,7 @@ The bootstrap interval is 0.50 to 1.75 mmHg per BMI unit. The original OLS inter
 
 ## Checking Residuals
 
-OLS intervals assume independent errors with constant spread around the correct mean. Small samples also assume normal errors. A **residuals-versus-fitted plot** reveals two common problems:
+OLS intervals assume independent errors with constant spread around the correct mean. Small samples also assume normal errors. A **residuals-versus-fitted plot** shows:
 
 - Shapeless cloud around zero: encouraging.
 - Curve: the straight-line form is wrong.
@@ -215,13 +215,6 @@ A **Q-Q plot** compares ordered residuals with normal-distribution quantiles. Ro
 | `results.fittedvalues` / `results.resid` | One fitted value and one residual (observed minus fitted) per row. | Series |
 | `ax.scatter(results.fittedvalues, results.resid)`, `ax.axhline(0, color='gray', linestyle='--')` | Residuals-versus-fitted plot with a reference line at 0. | Points and a line drawn on `ax` |
 | `sm.qqplot(results.resid, line='s', ax=ax)` | Q-Q plot of the residuals. `line='s'` adds the reference line. | Figure |
-
-### Code Snippet: Residuals Versus Fitted Values
-
-```python
-ax.scatter(results.fittedvalues, results.resid)
-ax.axhline(0)
-```
 
 A U shape suggests another term, such as a **squared age term**, `I(age ** 2)`, or a **log**, `np.log(age)`. An **interaction**, `age * bmi`, lets the age slope change with BMI.
 
@@ -548,7 +541,7 @@ A regression forecast above 200 can flag diabetes progression for review. **Clas
 
 ## Measuring Classification Error
 
-A **confusion matrix** counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, missed cases), and true negatives (TN, correct negatives). Lower thresholds can catch more cases and raise more false alarms. **Recall** is the share of all positives caught. Choose the threshold on validation data.
+A **confusion matrix** counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, missed cases), and true negatives (TN, correct negatives). Lower thresholds can catch more cases and raise more false alarms. **Recall** is the share of all positives caught. **Precision** is the share of flags that are positive. Choose the threshold on validation data.
 
 An **ROC curve** plots recall against the **false-positive rate** (the fraction of negatives flagged) across thresholds. Its area, **ROC AUC**, measures how often a positive outranks a negative. For rare outcomes, also examine **average precision**. **Calibration** asks whether about 30% of patients assigned 30% risk have the outcome.
 
