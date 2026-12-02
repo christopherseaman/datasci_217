@@ -88,7 +88,7 @@ In the Task 1.1 cell:
     - Expect: about 0.88 mmHg more SBP per 1 kg/m² of BMI among patients of the same age, 95% CI 0.87 to 0.90. With 139,656 rows the interval is narrow; it does not say losing weight would lower SBP by that much.
 
 > **Checkpoint: `output/ols_coefficients.csv`**
-> The header line `term,coef,std_err,ci_lower,ci_upper`, then three rows: `Intercept`, `age`, and `bmi`. The `bmi` row reads about `bmi,0.884,0.0075,0.870,0.899`. Numbers may keep every digit or be rounded to two decimals. The intercept may be named `const`, as the array interface names it.
+> The header line `term,coef,std_err,ci_lower,ci_upper`, then three rows: `Intercept`, `age`, and `bmi`. The `bmi` row reads about `bmi,0.884,0.0075,0.870,0.899`. Numbers may keep every digit or be rounded to two decimals. The intercept may be named `const`.
 
 ### 1.2 Give a new patient both intervals
 

@@ -425,7 +425,7 @@ Import these from `sklearn.model_selection`.
     - Record the score.
 6. Pick the best mean score. A gap smaller than the fold-to-fold spread is not a real difference.
 7. **Freeze** the winner's features, preprocessing, and settings; `model.named_steps['model'].get_params(deep=False)` lists them.
-8. Refit the winner on training plus validation rows. For forecasts, use only labels known by the first test forecast.
+8. Optionally refit the winner on training plus validation rows. For forecasts, use only labels known by the first test forecast.
 9. Score the winner once on the test set. Changing the model afterward turns the test set into another validation set.
 
 ![](media/freeze_test_once.png)

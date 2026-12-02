@@ -124,7 +124,7 @@ for cutoff in [0.5, 0.2]:
     cutoff_results[cutoff] = {"flagged": flagged.sum(), "accuracy": accuracy_score(y_valid, flagged),
                               "precision": precision_score(y_valid, flagged, zero_division=0),
                               "recall": recall_score(y_valid, flagged)}
-display(pd.DataFrame.from_dict(cutoff_results, orient="index").rename_axis("cutoff").round(3))
+display(pd.DataFrame(cutoff_results).T.rename_axis("cutoff").round(3))
 ```
 
 At 0.5, logistic regression flags 40 cases. All 40 are malignant (precision 1.000), three malignant cases fall below the cutoff (recall 0.930), and accuracy is 0.974. At 0.2, it flags 44 cases and catches all 43 malignant ones (recall 1.000), at the cost of one benign flag (precision 0.977, accuracy 0.991). Both cutoffs flag more than the 38 first-session slots, so the next steps rank cases by score and fill the slots in order.
@@ -139,20 +139,16 @@ from sklearn.ensemble import RandomForestClassifier
 from xgboost import XGBClassifier
 
 forest = RandomForestClassifier(n_estimators=100, min_samples_leaf=3, random_state=42).fit(train, y_train)
+display(pd.Series(forest.feature_importances_, index=X.columns).nlargest(5).round(3))
 boost = XGBClassifier(n_estimators=300, max_depth=2, learning_rate=0.1, early_stopping_rounds=15,
-                      eval_metric="logloss", random_state=42, n_jobs=1)
+                      random_state=42, n_jobs=1)
 boost.fit(train, y_train, eval_set=[(valid, y_valid)], verbose=False)
 print("Best number of boosting rounds:", boost.best_iteration + 1)
-loss = boost.evals_result()["validation_0"]["logloss"]
-ax = pd.Series(loss, index=range(1, len(loss) + 1)).plot()
-ax.axvline(boost.best_iteration + 1, color="tab:orange", linestyle="--")
-ax.set(xlabel="Boosting round", ylabel="Validation log loss", title="When does another tree stop helping?")
-plt.show()
 ```
 
-The dashed line marks 148 trees, where validation log loss is lowest.
+Worst concave points (0.156) and worst area (0.146) lead the forest's importances. Early stopping keeps 148 trees, where validation log loss is lowest.
 
-A small Keras network learns 12 combinations of measurements in a hidden layer. Its sigmoid output gives a score between 0 and 1. The scaler above learned its center and spread on training cases only. TensorFlow may print a line starting `E0000` that mentions `use_unbounded_threadpool`; it is a harmless startup message, and the cell still runs.
+A small Keras network learns 12 combinations of measurements in a hidden layer. Its output layer gives a score between 0 and 1. The scaler above learned its center and spread on training cases only. TensorFlow may print a line starting `E0000` that mentions `use_unbounded_threadpool`; it is a harmless startup message, and the cell still runs.
 
 ```python
 import tensorflow as tf
@@ -165,8 +161,9 @@ network = keras.Sequential([keras.layers.Input(shape=(train.shape[1],)),
                             keras.layers.Dense(1, activation="sigmoid")])
 network.compile(optimizer="adam", loss="binary_crossentropy")
 history = network.fit(train, y_train, validation_data=(valid, y_valid), epochs=20, batch_size=32, verbose=0)
-print("Network weights and biases:", network.count_params())
-curves = pd.DataFrame(history.history)[["loss", "val_loss"]].set_axis(range(1, 21)).rename_axis("epoch")
+curves = pd.DataFrame(history.history)[["loss", "val_loss"]]
+curves.index = range(1, 21)
+curves = curves.rename_axis("epoch")
 ax = curves.plot()
 ax.set(xlabel="Epoch", ylabel="Log loss", title="Is the network still improving after 20 epochs?")
 plt.show()
@@ -197,16 +194,16 @@ The tie on 114 validation cases may hide a difference. Compare the three scikit-
 ```python
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import StratifiedKFold, cross_val_score
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline
 
 X_dev = pd.concat([X_train, X_valid])
 y_dev = pd.concat([y_train, y_valid])
 cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
 families = {
-    "Logistic": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
+    "Logistic": Pipeline([("scale", StandardScaler()), ("model", LogisticRegression(max_iter=1000))]),
     "Forest": RandomForestClassifier(n_estimators=100, min_samples_leaf=3, random_state=42),
     "XGBoost": XGBClassifier(n_estimators=100, max_depth=2, learning_rate=0.1,
-                             eval_metric="logloss", random_state=42, n_jobs=1),
+                             random_state=42, n_jobs=1),
 }
 auc = pd.DataFrame({name: cross_val_score(model, X_dev, y_dev, cv=cv, scoring="roc_auc")
                     for name, model in families.items()})
@@ -236,9 +233,9 @@ summary.index = [f"{name} (chosen)" if name == winner else name for name in cand
 caught = summary["malignant first"].astype(int)
 labels = (caught.astype(str) + "/" + (caught + summary["malignant later"].astype(int)).astype(str)).tolist()
 colors = ["tab:blue" if name == winner else "lightgray" for name in candidates] + ["tab:orange"]
-ax = summary["recall"].plot.barh(color=colors, figsize=(7, 3.5))
-ax.invert_yaxis()
-ax.bar_label(ax.containers[0], labels=labels, padding=3)
+fig, ax = plt.subplots(figsize=(7, 3.5))
+bars = ax.barh(summary.index[::-1], summary["recall"][::-1], color=colors[::-1])
+ax.bar_label(bars, labels=labels[::-1], padding=3)
 ax.set(xlabel="Recall in 38 first-session slots", xlim=(0, 1.1),
        title="Validation candidates and the frozen ranking on test cases")
 plt.show()

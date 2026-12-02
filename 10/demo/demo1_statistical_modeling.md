@@ -79,12 +79,13 @@ The model uses all 442 patients. Its predictors explain 35.1% of the variation i
 
 ### 4. How large is the BMI association?
 
-- Put estimates beside their 95% confidence intervals and p-values.
+- Put estimates beside their standard errors, 95% confidence intervals, and p-values.
 - Read the BMI slope in score points per kg/m², holding age and recorded sex fixed.
 
 ```python
 coefficients = results.conf_int().set_axis(["lower_95", "upper_95"], axis=1)
 coefficients.insert(0, "estimate", results.params)
+coefficients.insert(1, "std_error", results.bse)
 coefficients["p_value"] = results.pvalues
 display(coefficients)
 ```
@@ -153,7 +154,7 @@ The record spans 2,284 Saturdays, including 59 without a reading. Gaps in the li
 
 ### 8. Which readings exist when the forecast runs?
 
-- Use today's recorded value as a **persistence forecast** (repeat the latest observation).
+- Use today's recorded value as the feature.
 - Shift the outcome back one row to pair today's features with next Saturday's measurement. Exclude rows missing today's or next Saturday's observation.
 
 ```python
@@ -166,7 +167,7 @@ weekly.index.name = "prediction_date"
 display(weekly.head())
 ```
 
-On March 29, 1958, persistence predicts 316.1 ppm. The April 5 measurement, 317.3 ppm, becomes the label for that forecast.
+On March 29, 1958, the current reading is 316.1 ppm. The April 5 measurement, 317.3 ppm, becomes the label for that forecast.
 
 ### 9. Which labels could the analyst use at the first validation forecast?
 
@@ -199,19 +200,17 @@ The split gives 1,576 fit rows, 313 validation rows, and 313 held-out test rows.
 
 ### Which formulas describe the same patients?
 
-- Reproduce the BMI slope with `sm.OLS`. The array interface needs an intercept and a separate indicator for sex code 2.
-- Compare a straight line in age with a squared term, a log transform, and an interaction. A smaller AIC favors a model after accounting for the number of coefficients.
+- Add a squared age term, then an age-by-BMI interaction, to the step 3 formula.
+- Read each added term's estimate and p-value.
 
 ```python
-X = sm.add_constant(study[["age", "bmi"]].assign(sex_2=(study["sex"] == 2).astype(int)))
-array_fit = sm.OLS(study["progression"], X).fit()
-print("Array BMI slope:", round(array_fit.params["bmi"], 2))
-forms = [formula, formula + " + I(age ** 2)", "progression ~ np.log(age) + bmi + C(sex)",
-         "progression ~ age + bmi * C(sex) + age:bmi"]
-display(pd.Series({form: smf.ols(form, study).fit().aic for form in forms}, name="AIC").round(1))
+added = {"I(age ** 2)": formula + " + I(age ** 2)", "age:bmi": formula + " + age:bmi"}
+display(pd.DataFrame({term: {"estimate": smf.ols(form, study).fit().params[term],
+                             "p_value": smf.ols(form, study).fit().pvalues[term]}
+                      for term, form in added.items()}).T.round(3))
 ```
 
-The array fit reproduces the 9.99-point BMI slope. Adding the age curve lowers AIC from 4911.3 to 4909.1. The interaction has the lowest AIC, 4905.0.
+The squared age term (estimate 0.031, p = 0.042) and the age-by-BMI interaction (0.117, p = 0.026) both have p-values below 0.05.
 
 ## Optional extension: How sensitive is the BMI interval to the sampled patients?
 
@@ -221,18 +220,16 @@ Prerequisite: BONUS.md, Bootstrap Intervals; Normality and Shape.
 - Compare the middle 95% of the resulting BMI slopes with the interval in step 4. Use a normal quantile plot to inspect the residual distribution separately.
 
 ```python
-X = sm.add_constant(study[["age", "bmi"]].assign(sex_2=(study["sex"] == 2).astype(int)))
-rng = np.random.default_rng(0)
 slopes = []
-for _ in range(500):
-    rows = rng.integers(len(study), size=len(study))
-    slopes.append(sm.OLS(study["progression"].iloc[rows], X.iloc[rows]).fit().params["bmi"])
+for i in range(500):
+    resample = study.sample(frac=1, replace=True, random_state=i)
+    slopes.append(smf.ols(formula, data=resample).fit().params["bmi"])
 display(pd.Series(np.percentile(slopes, [2.5, 97.5]), index=["lower_95", "upper_95"]).round(2))
 sm.qqplot(results.resid, line="s")
 plt.show()
 ```
 
-The bootstrap interval runs from 8.70 to 11.24 points per BMI unit. A point far from the reference line represents a residual more extreme or less extreme than the normal model predicts at that rank.
+The bootstrap interval runs from 8.73 to 11.26 points per BMI unit. A point far from the reference line represents a residual more extreme or less extreme than the normal model predicts at that rank.
 
 ## Optional extension: What changes when each unit appears 20 times?
 

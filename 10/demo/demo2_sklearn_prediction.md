@@ -154,9 +154,9 @@ errors = scores["MAE"].drop("Training mean")
 colors = ["tab:blue" if name == winner else "lightgray" for name in errors.index] + ["tab:orange"]
 errors.index = [f"{name} (chosen)" if name == winner else name for name in errors.index]
 errors.loc[f"{winner} (test)"] = test_mae
-ax = errors.plot.barh(color=colors, figsize=(7, 3.5))
-ax.invert_yaxis()
-ax.bar_label(ax.containers[0], fmt="%.3f", padding=3)
+fig, ax = plt.subplots(figsize=(7, 3.5))
+bars = ax.barh(errors.index[::-1], errors[::-1], color=colors[::-1])
+ax.bar_label(bars, fmt="%.3f", padding=3)
 ax.set(xlabel="Mean absolute error (ppm)", xlim=(0, errors.max() * 1.2),
        title=f"Validation candidates ({len(valid)} weeks) and the frozen forecast on {len(test)} test weeks")
 plt.show()
