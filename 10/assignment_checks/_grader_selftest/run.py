@@ -147,10 +147,16 @@ def artifact_checks(artifact) -> list[str]:
 
 def check_expected_values() -> None:
     """Every frozen value matches a fresh computation from the handout's data."""
-    fresh = build.expected(load())
+    tables = load()
+    fresh = build.expected(tables)
     for name, value in fresh.items():
         frozen = getattr(value_checks, name)
         assert frozen == value, f"{name} in _value_checks.py differs from a fresh computation; rebuild the data"
+    # The no-intercept slip is frozen by hand outside the GENERATED block.
+    right = build.ols_tables(tables["bp_patients"])[1:]
+    slip = build.ols_tables(tables["bp_patients"], "sbp ~ age + bmi - 1")[1:]
+    assert value_checks.NO_INTERCEPT == {short: build._changed(wrong, ok) for short, wrong, ok in zip(
+        ("coefficients", "intervals", "bands"), slip, right)}, "NO_INTERCEPT differs from smf.ols(\"sbp ~ age + bmi - 1\")"
     print(f"frozen values: {len(fresh)} names match a fresh computation")
 
 
@@ -329,6 +335,39 @@ def check_slips() -> None:
         cause = value_checks.CUTOFF_CAUSES[variant]
         named = [test for test in result["tests"] if test["detail"]]
         assert len(named) > 2 and all(cause in test["detail"] for test in named), (variant, named)
+    # A model without an intercept: one charge, at the rows check, and every later Task 1 file says same cause.
+    frames = correct()
+    for short, rows in value_checks.NO_INTERCEPT.items():
+        artifact = ARTIFACT_OF[short]
+        table = frames[artifact.path].set_index(list(artifact.key)).astype(object)
+        for key, values in rows.items():
+            for column, value in values.items():
+                table.loc[key if len(key) > 1 else key[0], column] = value
+        frames[artifact.path] = table.reset_index()[list(artifact.columns)]
+    table = frames[value_checks.COEFFICIENTS.path]
+    frames[value_checks.COEFFICIENTS.path] = table[table["term"] != "Intercept"]
+    result = graded(write(SCRATCH / "slips", frames), cli=True)
+    rows_name = "coefficients: one row per term"
+    assert failing(result) == [rows_name] and result["score"] == 98, failing(result)
+    assert value_checks.NO_INTERCEPT_CAUSE in detail(result, rows_name), detail(result, rows_name)
+    for name in ("coefficients: coef values", "coefficients: confidence interval values",
+                 "new-patient intervals: prediction interval", "residual bands: mean_residual values"):
+        assert f'same cause as "{rows_name}"' in detail(result, name), (name, detail(result, name))
+    # A split that leaves fit and validation empty stops Task 3.1: the Task 3 files are missing, charged once.
+    frames = correct()
+    table = frames[value_checks.SPLIT.path].astype(object)
+    empty = table["partition"].isin(["fit", "validation"])
+    table.loc[empty, "row_count"] = 0
+    table.loc[empty, ["first_target_time", "last_target_time"]] = ""
+    frames[value_checks.SPLIT.path] = table
+    task3 = (value_checks.VALIDATION, value_checks.TEST_METRICS, value_checks.CLINIC_ERRORS, value_checks.READMISSION)
+    for artifact in task3:
+        del frames[artifact.path]
+    result = graded(write(SCRATCH / "slips", frames), cli=True)
+    assert failing(result) == ["split summary: row_count values"] and result["score"] == 96, failing(result)
+    for artifact in task3:
+        for name in artifact_checks(artifact):
+            assert value_checks.EMPTY_SPLIT in detail(result, name), (name, detail(result, name))
     # A random split with another test_size or seed: named by its shape, train past TEST_START and test before
     # VALIDATION_START, and charged once by row_count (train_test_split(test_size=0.35, random_state=42), then 0.5).
     random_cause = value_checks.CUTOFF_CAUSES["random_split"]

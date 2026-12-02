@@ -109,7 +109,7 @@ Persistence misses by 0.441 ppm on average. In the training years CO₂ rises fr
 
 ### 3. Do fitted forecasts improve on persistence?
 
-A linear regression combines this week's reading, last week's reading and two calendar features. Sine and cosine place the target date on an annual cycle so late December sits near early January. **Ridge** and **Lasso** limit coefficient sizes. Lasso can reduce a coefficient to zero.
+A linear regression combines this week's reading, last week's reading and two calendar features. Sine and cosine place the target date on an annual cycle so late December sits near early January. **Ridge** and **Lasso** limit coefficient sizes. A stronger Lasso penalty can set a coefficient to exactly zero, which drops that feature.
 
 The previous week's measurement is missing from 23 training rows. Each pipeline learns its replacement median and scaling factors from training rows alone. Choose the smallest validation MAE before opening the test results.
 
@@ -131,14 +131,16 @@ scores = validation_scores(validation_predictions)
 winner = scores["MAE"].idxmin()
 display(scores.round(3))
 print("Frozen choice:", winner)
+display(pd.DataFrame({name: fitted[name].named_steps["model"].coef_
+                      for name in ["Linear", "Ridge", "Lasso"]}, index=features).round(3))
 ```
 
-Ridge misses by 0.377 ppm on average, just ahead of ordinary linear regression at 0.379 ppm. Keep Ridge’s coefficients and settings fixed for the final test.
+Ridge misses by 0.377 ppm on average, just ahead of ordinary linear regression at 0.379 ppm. The coefficients are in ppm per standard deviation of each feature. All three models put most weight on `co2` (10.8 to 11.2). Lasso shrinks the `previous` weight from 0.117 to 0.001, close to zero but not exactly zero at `alpha=0.05`. Keep Ridge’s coefficients and settings fixed for the final test.
 
 ### 4. Does the selected forecast hold up after 1995?
 
-- Compare all six validation errors in ppm. The arrow follows the choice with the lowest error.
-- Keep that forecast fixed and measure its error on the later test weeks.
+- Compare validation errors in ppm for every candidate except the training mean, whose 25 ppm error would flatten the scale. The winner is blue.
+- Keep that forecast fixed and measure its error once on the later test weeks, the orange bar.
 
 ```python
 rule_inputs = {"Persistence": "co2", "Four-week mean": "four_week"}
@@ -148,22 +150,16 @@ else:
     test_prediction = fitted[winner].predict(test[features])
 test_mae = mean_absolute_error(test["next_co2"], test_prediction)
 
-fig, ax = plt.subplots(figsize=(8, 3.8))
-ax.set(xlim=(0, 1), ylim=(-0.7, len(scores) + 0.6))
-ax.axis("off")
-ax.text(0, len(scores), f"Validate on {len(valid)} weeks", weight="bold", fontsize=14)
-ax.text(0.68, len(scores), f"Test on {len(test)} later weeks", weight="bold", fontsize=14)
-for row, (name, mae) in enumerate(scores["MAE"].sort_values(ascending=False).items()):
-    color = "tab:blue" if name == winner else "0.25"
-    ax.text(0, row, name, color=color, va="center")
-    ax.text(0.22, row, f"{mae:.3f} ppm", color=color, va="center")
-    if name == winner:
-        ax.annotate("", (0.66, row), (0.39, row), arrowprops={"arrowstyle": "->", "color": color})
-        ax.text(0.52, row + 0.18, "Freeze choice", ha="center", color=color)
-        ax.text(0.68, row, f"{winner}   {test_mae:.3f} ppm", va="center", weight="bold")
-ax.set_title("Weekly CO₂ forecast runoff by mean absolute error", loc="left", pad=18)
+errors = scores["MAE"].drop("Training mean")
+colors = ["tab:blue" if name == winner else "lightgray" for name in errors.index] + ["tab:orange"]
+errors.index = [f"{name} (chosen)" if name == winner else name for name in errors.index]
+errors.loc[f"{winner} (test)"] = test_mae
+ax = errors.plot.barh(color=colors, figsize=(7, 3.5))
+ax.invert_yaxis()
+ax.bar_label(ax.containers[0], fmt="%.3f", padding=3)
+ax.set(xlabel="Mean absolute error (ppm)", xlim=(0, errors.max() * 1.2),
+       title=f"Validation candidates ({len(valid)} weeks) and the frozen forecast on {len(test)} test weeks")
 plt.show()
-plt.close()
 ```
 
 Expect Ridge to miss by about 0.33 ppm on the 313 test weeks. Report this error for the frozen forecast. The tiny validation gap between Ridge and linear regression gives little reason to expect one will always win.
@@ -228,6 +224,49 @@ display(residual.agg(["min", "mean", "max"]).round(3))
 ```
 
 Residuals run from about -1.62 to 1.66 ppm with a mean near 0.01.
+
+### 4. How strong should the Lasso penalty be?
+
+Refit the Lasso pipeline with `alpha` set to 0.01, 0.05 and 0.2. `clone(...).set_params(model__alpha=...)` changes one setting inside the pipeline. Report validation MAE and how many of the four coefficients are exactly zero.
+
+```python
+sweep = {}
+for alpha in [0.01, 0.05, 0.2]:
+    lasso = clone(fitted["Lasso"]).set_params(model__alpha=alpha).fit(train[features], train["next_co2"])
+    sweep[alpha] = {"validation MAE": mean_absolute_error(valid["next_co2"], lasso.predict(valid[features])),
+                    "zero coefficients": int((lasso.named_steps["model"].coef_ == 0).sum())}
+display(pd.DataFrame.from_dict(sweep, orient="index").rename_axis("alpha").round(3))
+```
+
+Expect MAE of 0.381 ppm at 0.01 and 0.403 ppm at 0.05, with no zero coefficients. At 0.2, Lasso zeroes three of the four coefficients and keeps only `co2`, and MAE rises to 0.608 ppm.
+
+### 5. Do named seasons work as well as the annual cycle?
+
+Replace sine and cosine with a categorical `season` column built from the target month. A `ColumnTransformer` sends the two readings through median imputation and scaling, and the season through one-hot encoding. `handle_unknown="ignore"` turns a season absent from training into all zeros.
+
+```python
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder
+
+seasons = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring", 5: "spring",
+           6: "summer", 7: "summer", 8: "summer", 9: "fall", 10: "fall", 11: "fall"}
+
+def with_season(rows):
+    return rows.assign(season=rows["target_date"].dt.month.map(seasons).astype("category"))
+
+prepare = ColumnTransformer([
+    ("numeric", Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())]),
+     ["co2", "previous"]),
+    ("season", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["season"]),
+])
+season_model = Pipeline([("prepare", prepare), ("model", Ridge(alpha=1))])
+season_model.fit(with_season(train), train["next_co2"])
+season_mae = mean_absolute_error(valid["next_co2"], season_model.predict(with_season(valid)))
+display(pd.Series({"Ridge, sine and cosine": scores.loc["Ridge", "MAE"], "Ridge, four seasons": season_mae},
+                  name="validation MAE (ppm)").round(3))
+```
+
+Expect the four-season Ridge to miss by 0.381 ppm, against 0.377 ppm for sine and cosine. Four flat seasons lose the gradual change within each season.
 
 ## Optional extension: Save the bulletin forecast
 

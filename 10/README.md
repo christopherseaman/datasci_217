@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 	- **Statistical modeling**: fit OLS with `statsmodels` and read its coefficients, intervals, and residuals.
 	- **Honest evaluation**: keep leakage out, split on target time, compare candidates on validation rows, and test once.
 	- **Machine learning with `scikit-learn`**: baselines, pipelines, regularization, and classification metrics.
-	- **Flexible models**: random forests, XGBoost, and a Keras network, compared by cross-validation.
+	- **Flexible models**: random forests, XGBoost, and a Keras network, compared by recall at a fixed review capacity.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 12.1 to 12.4.
 	## Enables
 	- Estimate the association between BMI and disease progression in diabetes records with `statsmodels`.
@@ -166,7 +166,7 @@ Holding BMI fixed, each extra year of age is associated with about 0.66 mmHg hig
 
 ## Residuals
 
-A **residual** is a patient's observed SBP minus the fitted SBP. OLS intervals assume the residuals are independent with constant spread around zero. A **residuals-versus-fitted plot**, `results.fittedvalues` against `results.resid`, checks this:
+OLS intervals assume the residuals are independent with constant spread around zero. A **residuals-versus-fitted plot**, `results.fittedvalues` against `results.resid`, checks this:
 
 - Shapeless cloud around zero: encouraging.
 - Curve: the straight-line form is wrong; try `I(age ** 2)` or `np.log(age)`.
@@ -174,8 +174,6 @@ A **residual** is a patient's observed SBP minus the fitted SBP. OLS intervals a
 - Repeated readings from one patient can violate independence even with a shapeless cloud.
 
 ![Residuals versus fitted values: a shapeless cloud (left) and a missed curve (right).](media/ols_residuals_vs_fitted.png)
-
-![xkcd 539: Boyfriend. One clear outlier on a box plot makes a statistically significant other.](media/xkcd_539.png)
 
 ## Prediction Intervals
 
@@ -202,13 +200,10 @@ results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
 
 ### Reference Card: Which Model for Which Outcome
 
-| Outcome or design | Model family | What it estimates |
-| --- | --- | --- |
-| Numeric measurement, such as SBP | **Linear regression** | Mean SBP at a given age and BMI |
-| Binary outcome, such as readmission | **Logistic regression** | Probability of readmission |
-| Event count over time | **Poisson regression** | Visits per patient-year |
-| Repeated readings from each patient | **Mixed effects models** or **generalized estimating equations (GEE)** | Associations across correlated readings |
-| Time until an event | **Kaplan-Meier curves** or **Cox regression** | Event-free share over time, or relative event rates |
+- `smf.logit('readmitted ~ age + bmi', data=df)`: **Logistic regression** for a 0/1 outcome such as readmission.
+- `smf.poisson('visits ~ age', data=df)`: **Poisson regression** for event counts, such as visits per year.
+- `smf.mixedlm('sbp ~ age', data=df, groups=df['patient_id'])`: **Mixed effects model** for repeated readings from each patient; `smf.gee(...)` fits **generalized estimating equations (GEE)**.
+- `KaplanMeierFitter()`, `CoxPHFitter()` from `lifelines`: **Survival analysis** for time until an event.
 
 A statistical model is the better choice when the answer must be a coefficient with an interval, when the sample is small, or when subject knowledge fixes the model's form.
 
@@ -284,7 +279,7 @@ A scikit-learn **estimator** learns from training features `X` and outcomes `y` 
 
 ## Fitting and Predicting
 
-`LinearRegression` fits the same line as `statsmodels`, without standard errors or p-values.
+`LinearRegression` fits the same least-squares line as `statsmodels` on the same rows, without standard errors or p-values.
 
 ![`fit()` learns coefficients from training patients; `predict()` applies them to new ones.](media/estimator_pattern.png)
 
@@ -298,7 +293,7 @@ A scikit-learn **estimator** learns from training features `X` and outcomes `y` 
 
 A **baseline** gives candidates a prediction to beat. The training mean is a baseline for patient SBP. **Persistence** predicts the last known measurement again, such as this week's CO₂ for next week. A **metric** measures the error that matters for the task, on the same validation rows for every candidate.
 
-![Validation predictions against actual values (left) and their residuals (right).](media/validation_diagnostics.png)
+![A linear model's validation predictions (left) and residuals (right); the dotted line marks their mean.](media/validation_diagnostics.png)
 
 ### Reference Card: Baselines and Metrics
 
@@ -340,13 +335,13 @@ A **baseline** gives candidates a prediction to beat. The training mean is a bas
 
 ### Code Snippet: A Pipeline with Mixed Columns
 
-`numeric` fills missing values with the training median and scales the columns. `categorical` fills missing sites with the training mode and encodes the two known sites.
+`clinic_train` holds 45 clinic patients with blanks in `ldl` and `site`. `numeric` fills missing values with the training median and scales the columns. `categorical` fills missing sites with the training mode and encodes the two known sites.
 
 ```python
 preprocess = ColumnTransformer([('numeric', numeric, ['age', 'ldl']),
                                 ('categorical', categorical, ['site'])])
 model = Pipeline([('preprocess', preprocess), ('model', Ridge())])
-model.fit(clinic_train, clinic_sbp).predict(clinic_valid).shape  # (2,), one SBP prediction per patient
+model.fit(clinic_train, clinic_train['sbp']).predict(clinic_valid).round(1)  # [152.2, 137.1] mmHg
 ```
 
 ## Regularization: Ridge and Lasso
@@ -529,18 +524,20 @@ accuracy_score(y_valid, model.predict(X_valid))  # 0.9737: 111 of 114
 
 The most influential feature is `worst concave points` (importance 0.140).
 
+## Other Estimators
+
 ### Reference Card: Other scikit-learn Estimators
 
 - `SVC(probability=True)`: Support vector machine; finds the widest boundary between classes (`sklearn.svm`).
 - `KNeighborsClassifier(n_neighbors=5)`: Predicts from the five most similar training rows (`sklearn.neighbors`).
-- `KMeans(n_clusters=3)`: Groups unlabeled rows into three clusters (`sklearn.cluster`).
+- `KMeans(n_clusters=3)`: Groups rows into three clusters with no target `y` (**unsupervised**) (`sklearn.cluster`).
 - `PCA(n_components=2)`: Compresses many correlated columns into two summary columns (`sklearn.decomposition`).
 
 ![xkcd 1885: Ensemble Model. Many slightly different runs, some stranger than others.](media/xkcd_1885.png)
 
 # Gradient Boosting
 
-A forest averages trees fitted independently. **Gradient boosting** builds trees in sequence: each new tree learns a correction to the current ensemble's predictions. On tables of numbers and categories, boosted trees are often the most accurate model available.
+A forest averages trees fitted independently. **Gradient boosting** builds trees in sequence: each new tree is fitted to the current ensemble's residuals. On tables of numbers and categories, boosted trees are often the most accurate model available.
 
 ## How Boosting Learns
 
@@ -548,10 +545,10 @@ A forest averages trees fitted independently. **Gradient boosting** builds trees
 - **Learning rate**: fraction of each new tree’s correction added to the current prediction.
 - **Loss function**: the error fitting reduces. For classification, **log loss** penalizes confident wrong probabilities.
 
-| Current prediction | New tree’s correction | Learning rate | Updated prediction |
-| ---: | ---: | ---: | ---: |
-| 5.0 | +0.4 | 0.1 | 5.04 |
-| 7.0 | −0.1 | 0.1 | 6.99 |
+| Current prediction | Actual | Residual | New tree’s correction | Learning rate | Updated prediction |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5.0 | 5.5 | +0.5 | +0.4 | 0.1 | 5.04 |
+| 7.0 | 6.8 | −0.2 | −0.1 | 0.1 | 6.99 |
 
 ![Boosted stumps move from the mean toward the BMI trend in small steps.](media/boosting_stages.png)
 
@@ -625,16 +622,18 @@ model = keras.Sequential([
     keras.layers.Dense(1, activation='sigmoid'),
 ])
 model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
-model.count_params()  # 4,097 trainable weights and intercepts
+history = model.fit(X_train, y_train, epochs=50, batch_size=32,
+                    validation_data=(X_valid, y_valid), verbose=0)
+pd.Series(history.history['val_loss']).idxmin() + 1  # 20, the epoch with the lowest validation loss
 ```
+
+The network has 4,097 weights and intercepts (`model.count_params()`).
 
 ![xkcd 2173: Trained a Neural Net. Do the task by hand and you technically trained a neural net.](media/xkcd_2173.png)
 
 # Comparing Model Families
 
 Compare families on the decision the scores will drive. A teaching lab has 38 review slots for 114 validation biopsies and wants as many of the 43 malignant cases as possible in them. Accuracy at a 0.5 threshold does not answer that question.
-
-![Validation accuracy of each model on the same 114 biopsies.](media/model_comparison.png)
 
 ## Recall at Capacity
 
@@ -649,13 +648,9 @@ first = pd.Series(scores, index=y_valid.index).nlargest(38).index
 y_valid[first].sum()  # 38 malignant cases in 38 slots for logistic regression
 ```
 
-| Ranking | Malignant cases in the first 38 | Malignant cases left for later |
-| --- | ---: | ---: |
-| Largest mean radius first | 35 | 8 |
-| Logistic regression | 38 | 5 |
-| Forest, XGBoost or Keras | 38 each | 5 each |
+![Malignant biopsies among each ranking's 38 review slots.](media/model_comparison.png)
 
-The fitted rankings tie at 38, so the lab freezes the simplest, logistic regression, for testing.
+With 43 malignant cases and 38 slots, 38 is the most any ranking can catch. Every fitted model reaches it, so the lab freezes the simplest, logistic regression, for testing.
 
 ![xkcd 2400: Statistics. Good enough data makes the answer obvious without statistics.](media/xkcd_2400.png)
 

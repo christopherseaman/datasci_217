@@ -214,12 +214,15 @@ display(pd.Series({form: smf.ols(form, study).fit().aic for form in forms}, name
 
 The array fit reproduces the 9.99-point BMI slope. Adding the age curve lowers AIC from 4911.3 to 4909.1. The interaction has the lowest AIC, 4905.0.
 
-### How sensitive is the BMI interval to the sampled patients?
+## Optional extension: How sensitive is the BMI interval to the sampled patients?
+
+Prerequisite: BONUS.md, Bootstrap Intervals; Normality and Shape.
 
 - Draw 500 samples of 442 patients with replacement. Refit the same model for each sample.
 - Compare the middle 95% of the resulting BMI slopes with the interval in step 4. Use a normal quantile plot to inspect the residual distribution separately.
 
 ```python
+X = sm.add_constant(study[["age", "bmi"]].assign(sex_2=(study["sex"] == 2).astype(int)))
 rng = np.random.default_rng(0)
 slopes = []
 for _ in range(500):
@@ -231,19 +234,6 @@ plt.show()
 ```
 
 The bootstrap interval runs from 8.70 to 11.24 points per BMI unit. A point far from the reference line represents a residual more extreme or less extreme than the normal model predicts at that rank.
-
-### How hard are the weekly baselines to beat?
-
-- Calculate **mean absolute error (MAE)**, the mean absolute difference between forecast and observation, on identical validation dates.
-- Compare a fitted OLS forecast with the two baselines. Leave the test period for the final evaluation.
-
-```python
-forecast = smf.ols("next_week ~ current + trailing_mean", data=fit_rows).fit()
-predictions = valid[["current", "trailing_mean"]].assign(ols=forecast.predict(valid))
-display(predictions.sub(valid["next_week"], axis="index").abs().mean().round(2).rename("validation MAE (ppm)"))
-```
-
-Persistence misses by 0.44 ppm on average, the trailing mean by 0.72 ppm, and OLS by 0.43 ppm.
 
 ## Optional extension: What changes when each unit appears 20 times?
 

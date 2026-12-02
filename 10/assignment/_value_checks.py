@@ -377,13 +377,33 @@ FEATURE_RULES = {
     "features_no_audit": lambda hours: True,
 }
 
-FORMULA_SLIPS = tuple(_slip(name, "coefficients", CAUSES[name]) for name in ("formula_without_age", "formula_without_bmi"))
+# sm.OLS(y, X) without sm.add_constant(X), or smf.ols("sbp ~ age + bmi - 1"): frozen outside the GENERATED block, which
+# scripts/build_assignment10_data.py writes. It shows first as the missing Intercept row.
+NO_INTERCEPT = {
+    'coefficients': {('age',): {'coef': 0.688844, 'std_err': 0.002603, 'ci_lower': 0.683742, 'ci_upper': 0.693947}, ('bmi',): {'coef': 2.894141, 'std_err': 0.005443, 'ci_lower': 2.883473, 'ci_upper': 2.904809}},
+    'intervals': {(60, 31.0): {'mean': 131.049041, 'mean_ci_lower': 130.938799, 'mean_ci_upper': 131.159284, 'obs_ci_lower': 93.213395, 'obs_ci_upper': 168.884688}},
+    'bands': {('18-39',): {'mean_residual': 14.642409, 'sd_residual': 16.704153}, ('40-49',): {'mean_residual': 5.965607, 'sd_residual': 16.999967}, ('50-59',): {'mean_residual': 0.732416, 'sd_residual': 17.524559}, ('60-69',): {'mean_residual': -2.728312, 'sd_residual': 18.132898}, ('70-79',): {'mean_residual': -4.543185, 'sd_residual': 19.086141}, ('80+',): {'mean_residual': -4.822137, 'sd_residual': 19.996847}},
+}
+NO_INTERCEPT_CAUSE = (
+    'Those values come from a model without an intercept: sm.OLS needs sm.add_constant(X), or use '
+    'smf.ols("sbp ~ age + bmi"), which adds one.'
+)
+
+
+def _no_intercept(artifact: str) -> Slip:
+    return Slip(NO_INTERCEPT_CAUSE, NO_INTERCEPT[artifact], charge="formula_without_intercept")
+
+
+FORMULA_SLIPS = tuple(
+    _slip(name, "coefficients", CAUSES[name]) for name in ("formula_without_age", "formula_without_bmi")
+) + (_no_intercept("coefficients"),)
 FORMULA_CHARGES = frozenset(slip.charge for slip in FORMULA_SLIPS)
 INTERVAL_SLIPS = tuple(
     _slip(name, "intervals", CAUSES[name]) for name in ("intervals_at_90", "formula_without_age", "formula_without_bmi")
-)
+) + (_no_intercept("intervals"),)
 BAND_SLIPS = tuple(_slip(name, "bands", CAUSES[name]) for name in (
-    "formula_without_age", "formula_without_bmi", "bands_size_with_missing", "bands_sign_flipped"))
+    "formula_without_age", "formula_without_bmi", "bands_size_with_missing", "bands_sign_flipped")) + (
+    _no_intercept("bands"),)
 AVAILABILITY_SLIPS = tuple(
     Slip(CAUSES[name], {(feature,): {"available": Flag(rule(hours))} for feature, hours in CANDIDATE_HOURS.items()
                         if rule(hours) != (hours <= 0)}, charge=name)
@@ -809,8 +829,29 @@ def _artifact_path(root: Path, name: str) -> Path | None:
     return same_name[0] if len(same_name) == 1 else None
 
 
+# A split with an empty fit or validation partition makes Task 3.1 stop, so no Task 3 file is written.
+EMPTY_SPLIT = (
+    'Task 3.1 stops because fit or validation is empty; same cause as "split summary: row_count values".'
+)
+
+
+def _empty_split(root: Path) -> bool:
+    """Whether the saved split summary shows a fit or validation row_count of 0."""
+    try:
+        table = read_table(root, SPLIT)
+        found = _resolve(table, SPLIT, root)
+        grouped, _ = _group(table, SPLIT, found)
+        return "row_count" in found and any(
+            _number(row[found["row_count"]]) == 0 for key in (("fit",), ("validation",)) for row in grouped.get(key, ())
+        )
+    except (AssertionError, OSError, KeyError, ValueError, UnicodeDecodeError, csv.Error):
+        return False
+
+
 def _missing(root: Path, path: str, task: str) -> str:
     message = f"{path} is missing; run the {task} cell to write it, then commit it."
+    if task.startswith("Task 3.") and _empty_split(root):
+        return f"{message} {EMPTY_SPLIT}"
     wanted = root / path
     if wanted.parent.is_dir():
         # Another required file, such as validation_metrics.csv beside readmission_metrics.csv, is never a look-alike.
@@ -1900,7 +1941,9 @@ def run_checks(root: Path) -> list[tuple[str, str | None]]:
                 else:
                     unnamed.append((path, check.name, keys))
                     features = features or check.name == FEATURE_CHECK
-            if mistake and mistake in charged and ABSENT not in message:
+            if EMPTY_SPLIT in message:
+                SHARED.add(check.name)
+            elif mistake and mistake in charged and ABSENT not in message:
                 SHARED.add(check.name)
                 message = f'{message} The {SAME_CAUSE} "{charged[mistake]}" costs no points here.'
             elif mistake:

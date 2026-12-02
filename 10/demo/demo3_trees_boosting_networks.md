@@ -109,7 +109,27 @@ display(pd.Series(results(y_valid, first_session(logistic_scores, X_valid))).rou
 
 Logistic regression puts 38 malignant specimens in 38 slots, three more than the radius rule. This is the most any ranking can catch at this capacity. A more flexible model can still rank different specimens first.
 
-### 4. Do trees or a network earn a place ahead of logistic regression?
+### 4. What does a 0.5 cutoff flag?
+
+A **cutoff** turns each probability into a yes or no flag. **Precision** is the fraction of flagged cases that are malignant. Compare the default 0.5 cutoff with a lower 0.2 cutoff.
+
+```python
+from sklearn.metrics import accuracy_score, precision_score, recall_score
+
+cutoff_results = {}
+for cutoff in [0.5, 0.2]:
+    flagged = (logistic_scores >= cutoff).astype(int)
+    display(pd.DataFrame(confusion_matrix(y_valid, flagged), index=["benign", "malignant"],
+                         columns=[f"below {cutoff}", f"flagged at {cutoff}"]))
+    cutoff_results[cutoff] = {"flagged": flagged.sum(), "accuracy": accuracy_score(y_valid, flagged),
+                              "precision": precision_score(y_valid, flagged, zero_division=0),
+                              "recall": recall_score(y_valid, flagged)}
+display(pd.DataFrame.from_dict(cutoff_results, orient="index").rename_axis("cutoff").round(3))
+```
+
+At 0.5, logistic regression flags 40 cases. All 40 are malignant (precision 1.000), three malignant cases fall below the cutoff (recall 0.930), and accuracy is 0.974. At 0.2, it flags 44 cases and catches all 43 malignant ones (recall 1.000), at the cost of one benign flag (precision 0.977, accuracy 0.991). Both cutoffs flag more than the 38 first-session slots, so the next steps rank cases by score and fill the slots in order.
+
+### 5. Do trees or a network earn a place ahead of logistic regression?
 
 - A forest averages trees fitted to different samples of cases and features. XGBoost adds trees that correct earlier errors.
 - Stop boosting after 15 rounds without lower validation log loss. Log loss penalizes confident wrong probabilities. It chooses the number of trees. Recall in 38 slots still chooses the ranking.
@@ -144,8 +164,13 @@ network = keras.Sequential([keras.layers.Input(shape=(train.shape[1],)),
                             keras.layers.Dense(12, activation="relu"),
                             keras.layers.Dense(1, activation="sigmoid")])
 network.compile(optimizer="adam", loss="binary_crossentropy")
-network.fit(train, y_train, epochs=20, batch_size=32, verbose=0)
+history = network.fit(train, y_train, validation_data=(valid, y_valid), epochs=20, batch_size=32, verbose=0)
 print("Network weights and biases:", network.count_params())
+curves = pd.DataFrame(history.history)[["loss", "val_loss"]].set_axis(range(1, 21)).rename_axis("epoch")
+ax = curves.plot()
+ax.set(xlabel="Epoch", ylabel="Log loss", title="Is the network still improving after 20 epochs?")
+plt.show()
+display(curves.tail(1).round(3))
 
 def scores_for(name, cases):
     if name == "Radius":
@@ -165,11 +190,11 @@ display(validation.round(3))
 print("Frozen ranking:", winner)
 ```
 
-In the seeded run, all four fitted models catch 38 of 43 malignant cases (88.4%). The tie rule selects logistic regression. On another machine Keras scores can vary slightly.
+Both losses are still falling at epoch 20: 0.087 on training cases and 0.073 on validation cases. Validation loss has not started to rise, so 20 epochs stop before overfitting. Passing `validation_data` only scores each epoch and leaves the fitted weights unchanged. In the seeded run, all four fitted models catch 38 of 43 malignant cases (88.4%). The tie rule selects logistic regression. On another machine Keras scores can vary slightly.
 
-### 5. How does the ranking perform on 114 held-out specimens?
+### 6. How does the ranking perform on 114 held-out specimens?
 
-Use the frozen, fitted ranking once on the held-out cases. Each horizontal bar counts malignant cases in the first session. The highlighted validation bar identifies the choice that goes forward. The test bar shows what that choice delivered on different specimens.
+Use the frozen, fitted ranking once on the held-out cases. Each horizontal bar shows recall, labeled with malignant cases caught out of all malignant cases. The highlighted validation bar identifies the choice that goes forward. The test bar shows what that choice delivered on different specimens.
 
 ```python
 test_scores = scores_for(winner, X_test)
@@ -177,14 +202,15 @@ selected = first_session(test_scores, X_test)
 final = results(y_test, selected)
 display(pd.Series(final, name="Test").round(3))
 
-counts = validation["malignant first"].copy()
-counts.index = [f"{name} (chosen)" if name == winner else name for name in counts.index]
-counts.loc[f"{winner} (test)"] = final["malignant first"]
+summary = pd.concat([validation, pd.DataFrame([final], index=["test"])])
+summary.index = [f"{name} (chosen)" if name == winner else name for name in candidates] + [f"{winner} (test)"]
+caught = summary["malignant first"].astype(int)
+labels = (caught.astype(str) + "/" + (caught + summary["malignant later"].astype(int)).astype(str)).tolist()
 colors = ["tab:blue" if name == winner else "lightgray" for name in candidates] + ["tab:orange"]
-ax = counts.plot.barh(color=colors, figsize=(7, 3.5))
+ax = summary["recall"].plot.barh(color=colors, figsize=(7, 3.5))
 ax.invert_yaxis()
-ax.bar_label(ax.containers[0], padding=3)
-ax.set(xlabel="Malignant specimens in 38 first-session slots", xlim=(0, 42),
+ax.bar_label(ax.containers[0], labels=labels, padding=3)
+ax.set(xlabel="Recall in 38 first-session slots", xlim=(0, 1.1),
        title="Validation candidates and the frozen ranking on test cases")
 plt.show()
 
@@ -205,6 +231,7 @@ Dr. Kim asks how sensitive the queue is to these modeling choices.
 2. The lab asks whether the logistic scores match the observed malignant share. Group validation scores and diagnoses into four equally sized groups using `pd.qcut`. Compare mean score, observed malignant share and case count in each group. **Calibration** measures this agreement. A useful ranking can still have poorly calibrated probabilities. Expect three groups to match closely and the third group to average 0.40 against an observed share of 0.50.
 3. A colleague proposes adding the pathologist's final diagnosis as a feature. Identify when that value becomes available relative to queue selection. Explain how including it would leak the answer.
 4. A student proposes deeper trees. Compare the forest with `min_samples_leaf=1` against the current forest on training and validation cases using `forest.score` (accuracy), because both forests fill all 38 validation slots with malignant cases. Expect training accuracy to rise from 0.991 to 1.000 while validation accuracy falls from 0.965 to 0.956. Keep the test set closed.
+5. Dr. Kim asks how much recall depends on which cases land in validation. Combine the training and validation cases. Run `cross_val_score` from `sklearn.model_selection` with `scoring="recall"` and one shared `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` for two models: `make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))` and the forest's settings. The pipeline refits the scaler inside each fold. Recall here uses the default 0.5 cutoff, not 38 slots. Expect logistic regression to average 0.953 recall across folds (standard deviation 0.030) and the forest 0.918 (0.029), on 455 cases.
 
 ## Optional extension: Where does the forest’s score change with radius?
 

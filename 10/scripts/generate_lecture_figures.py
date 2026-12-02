@@ -163,14 +163,16 @@ def biopsy_models():
     scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train)
     X_valid_scaled = scaler.transform(X_valid)
-    accuracy = {}
+    accuracy, scores = {}, {"Largest mean radius first": X_valid[:, 0]}
     majority_class = int(pd.Series(y_train).mode()[0])
     accuracy["Majority-class baseline"] = accuracy_score(y_valid, np.full(len(y_valid), majority_class))
     lr = LogisticRegression(max_iter=1000, random_state=42).fit(X_train_scaled, y_train)
     accuracy["Logistic regression"] = accuracy_score(y_valid, lr.predict(X_valid_scaled))
+    scores["Logistic regression"] = lr.predict_proba(X_valid_scaled)[:, 1]
     rf = RandomForestClassifier(n_estimators=100, max_depth=5, min_samples_split=5,
                                 random_state=42, n_jobs=-1).fit(X_train, y_train)
     accuracy["Random forest"] = accuracy_score(y_valid, rf.predict(X_valid))
+    scores["Random forest"] = rf.predict_proba(X_valid)[:, 1]
 
     import xgboost as xgb
 
@@ -181,6 +183,7 @@ def biopsy_models():
                               colsample_bytree=0.8, early_stopping_rounds=10, random_state=42, n_jobs=-1)
     early.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], verbose=False)
     accuracy["XGBoost (early stopped)"] = accuracy_score(y_valid, early.predict(X_valid))
+    scores["XGBoost"] = early.predict_proba(X_valid)[:, 1]
     xgb_curve = early.evals_result()["validation_0"]["logloss"]
     assert early.best_iteration == 54 and round(early.best_score, 4) == 0.1168
 
@@ -197,13 +200,16 @@ def biopsy_models():
         history = model.fit(X_train_scaled, y_train, epochs=50, batch_size=32,
                             validation_data=(X_valid_scaled, y_valid), verbose=0)
         model.evaluate(X_valid_scaled, y_valid, verbose=0)
-        predicted = (model.predict(X_valid_scaled, verbose=0) > 0.5).astype(int).flatten()
+        probability = model.predict(X_valid_scaled, verbose=0).ravel()
+        predicted = (probability > 0.5).astype(int)
+        fit.last_probability = probability
         return pd.DataFrame(history.history), accuracy_score(y_valid, predicted)
 
     dense, l2 = keras.layers.Dense, keras.regularizers.l2
     plain_history, accuracy["Neural net 64-32"] = fit([
         dense(64, activation="relu", name="hidden1"), dense(32, activation="relu", name="hidden2"),
         dense(1, activation="sigmoid", name="output")])
+    scores["Keras 64-32"] = fit.last_probability
     _, accuracy["Neural net 128-64-32-16"] = fit([
         dense(128, activation="relu"), dense(64, activation="relu"), dense(32, activation="relu"),
         dense(16, activation="relu"), dense(1, activation="sigmoid")])
@@ -215,7 +221,7 @@ def biopsy_models():
     assert correct == [71, 111, 111, 110, 108, 111, 110, 111], correct
     for history in (plain_history, reg_history):
         history.index = range(1, len(history) + 1)
-    return dict(accuracy=accuracy, n_valid=len(y_valid), xgb_curve=xgb_curve,
+    return dict(accuracy=accuracy, scores=scores, y_valid=y_valid, n_valid=len(y_valid), xgb_curve=xgb_curve,
                 best_iteration=early.best_iteration, plain=plain_history, reg=reg_history)
 
 
@@ -719,7 +725,7 @@ def _box(ax, x, y, w, h, title, lines, color):
 
 
 def estimator_pattern():
-    """fit() on the snippet's 45 training patients, then predict() on the first 3 validation rows."""
+    """fit() on the first 45 clinic patients, then predict() on the next 3."""
     clinic, _ = clinic_fit()
     train, valid = clinic.iloc[:45], clinic.iloc[45:]
     model = LinearRegression().fit(train[["age", "bmi"]], train["sbp"])
@@ -742,6 +748,29 @@ def estimator_pattern():
                     arrowprops=dict(arrowstyle="-|>", color=INK, linewidth=1.5))
         ax.text((x0 + x1) / 2, 0.62, label, ha="center", fontsize=10, family="DejaVu Sans Mono")
     save(fig, "estimator_pattern.png")
+
+
+def mixed_pipeline():
+    """The mixed-column pipeline snippet: impute and scale numbers, impute and encode the site."""
+    from sklearn.compose import ColumnTransformer
+    from sklearn.impute import SimpleImputer
+    from sklearn.preprocessing import OneHotEncoder
+    clinic, _ = clinic_fit()
+    rng = np.random.default_rng(7)
+    frame = clinic.assign(ldl=rng.normal(120, 25, size=60).round(0),
+                          site=rng.choice(["Mission", "Sunset"], size=60))
+    frame.loc[[3, 17], "ldl"] = np.nan
+    frame.loc[[8, 50], "site"] = np.nan
+    clinic_train, clinic_valid = frame.iloc[:45], frame.iloc[45:47]
+    numeric = Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())])
+    categorical = Pipeline([("impute", SimpleImputer(strategy="most_frequent")),
+                            ("encode", OneHotEncoder(handle_unknown="ignore", sparse_output=False))])
+    preprocess = ColumnTransformer([("numeric", numeric, ["age", "ldl"]),
+                                    ("categorical", categorical, ["site"])])
+    model = Pipeline([("preprocess", preprocess), ("model", Ridge())])
+    predicted = model.fit(clinic_train, clinic_train["sbp"]).predict(clinic_valid).round(1)
+    assert predicted.tolist() == [152.2, 137.1], predicted
+    return predicted
 
 
 def roc_pr_curves():
@@ -922,20 +951,18 @@ def keras_dropout_curves():
 
 
 def model_comparison():
-    """Validation accuracy for every candidate on the same 114 biopsies."""
+    """Malignant biopsies among each ranking's 38 highest scores, on the same 114 validation cases."""
     d = biopsy_models()
-    # The dropout/L2 network is BONUS material; keras_dropout_curves() still reads its fit.
-    # Only the models the lecture defines: the 100-round XGBoost, the deeper net and the dropout net are not among them.
-    names = [n for n in d["accuracy"] if n not in ("XGBoost (100 rounds)", "Neural net 128-64-32-16") and "dropout" not in n]
-    fig, ax = plt.subplots(figsize=(8.5, 4.2))
-    for i, name in enumerate(names):
-        acc = d["accuracy"][name]
-        y = len(names) - 1 - i
-        ax.plot(acc, y, "o", color=GREY if i == 0 else BLUE, markersize=9)
-        ax.text(acc - 0.012, y, f"{acc:.4f} ({round(acc * d['n_valid'])}/{d['n_valid']})", ha="right",
-                va="center", fontsize=9.5)
-    ax.set_yticks(range(len(names)), names[::-1])
-    ax.set(xlim=(0.45, 1.0), xlabel="Validation accuracy (114 biopsies)")
+    caught = {name: int(d["y_valid"][pd.Series(score).nlargest(38).index].sum())
+              for name, score in d["scores"].items()}
+    assert list(caught.values()) == [34, 38, 38, 38, 38], caught
+    total = int(d["y_valid"].sum())
+    names = list(caught)
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    bars = ax.barh(names[::-1], [caught[n] for n in names[::-1]],
+                   color=[GREY if n.startswith("Largest") else BLUE for n in names[::-1]])
+    ax.bar_label(bars, labels=[f"{caught[n]}/{total}" for n in names[::-1]], padding=3)
+    ax.set(xlim=(0, 43), xlabel=f"Malignant biopsies in the first 38 of 114 slots ({total} malignant in all)")
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
     save(fig, "model_comparison.png")

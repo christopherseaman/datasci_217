@@ -113,7 +113,7 @@ A straight line in age may miss a curve, and older patients' readings vary more.
     - Expect: `rows: 6`.
 4. Save it to `RESIDUAL_BANDS_PATH` without the index.
     - Expect: a mean residual of +1.8 mmHg at 18 to 39, -1.4 at 50 to 59, and +2.6 at 80 and over. That U shape means SBP rises faster with age after 50 than a straight line allows (Demo 1’s “Which formulas describe the same patients?” fits a squared age term). The standard deviation grows from 12.9 to 16.7 mmHg, a funnel, so the default standard errors and the Task 1.2 prediction interval are approximate.
-5. In the plot cell, scatter a random 5,000 fitted values (x) against their residuals (y), using the axes from Demo 1 step 6. Add a gray dashed line at 0 and the axis labels `Fitted SBP (mmHg)` and `Residual (observed - fitted)`. Save to `RESIDUAL_PLOT_PATH` with `dpi=100` and `bbox_inches="tight"` before `plt.show()`.
+5. In the plot cell, scatter a random 5,000 fitted values (x) against their residuals (y) on the scaffold's `ax`: adapt Demo 1 step 6, pass `ax=ax` to `.plot.scatter()`, and take the rows with `.sample(n=5000, random_state=42)`. Add a gray dashed line at 0 and the axis labels `Fitted SBP (mmHg)` and `Residual (observed - fitted)`. Save to `RESIDUAL_PLOT_PATH` with `dpi=100` and `bbox_inches="tight"` before `plt.show()`.
 
 > **Checkpoint: `output/residual_bands.csv`**
 > The header line `age_band,patients,mean_residual,sd_residual`, then six rows, `18-39` to `80+`. The first reads about `18-39,24239,1.79,12.94`. Values may be rounded to one decimal.
@@ -133,7 +133,7 @@ A feature the model will not have at prediction time is **leakage**, however use
 2. Add `available`: `True` when the feature is known by the end of the visit, by the rule in Lecture 10's "Feature Availability" section.
 3. Add `decision` with `np.where()`: `"Keep"` where available, `"Exclude (leakage)"` where not.
 4. Save `decisions` to `AVAILABILITY_PATH` without the index.
-5. Set `FEATURES` to the kept `candidate_feature` names, as a list: select them with a row mask, then convert (Lecture 04).
+5. Set `FEATURES` to the kept `candidate_feature` names, as a list: select them with a row mask and `.loc` (Lecture 04), then `.tolist()` (Lecture 05).
     - Expect: `features: ['age', 'bmi', 'sbp_today', 'prior_sbp', 'n_bp_meds', 'med_change_today']`. `callback_sbp` and `refill_gap_days` would make a model look better on old visits, but the first measures the patient days after the decision and the second records whether the new pills were taken.
 
 > **Checkpoint: `output/availability_decisions.csv`**

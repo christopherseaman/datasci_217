@@ -52,8 +52,6 @@ print(round(cohort['readmit_30d'].mean(), 3))  # 0.133
 
 The lecture's main path uses linear models, random forests, and gradient boosting. Once that workflow feels routine, benchmark other candidates whose assumptions fit the task, always against the same baseline, split, and metric:
 
-- Classification: `SVC`, a support vector classifier that looks for the widest possible boundary between classes, beside the lecture's `LogisticRegression`.
-- Unsupervised work: `KMeans` for clustering patients into care-need groups and `PCA` for compressing dozens of correlated labs into a few components. Neither uses a target column.
 - Selection: `GridSearchCV` for hyperparameter tuning within the training data (examples under Hyperparameter Tuning Strategies below).
 - Patient groups in one split: `GroupShuffleSplit(n_splits=1, test_size=0.2)` does for a single train/validation split what `GroupKFold` does for folds; pass `groups=df['patient_id']` to `split(X, y, groups=...)`.
 - Delayed targets: `TimeSeriesSplit(gap=n)` leaves `n` rows out between each training block and the block it scores. Choose a gap large enough that every retained label was available at that fold's first prediction cutoff; a row count is not a fixed time delay with irregular visits.
@@ -251,6 +249,10 @@ The bootstrap interval, 0.50 to 1.75 mmHg per BMI unit, is close to the OLS inte
 
 ![Anscombe's quartet: one fitted line and one R² for four different shapes.](media/anscombe_quartet.png)
 
+### Reference Card: Q-Q Plots
+
+- `sm.qqplot(results.resid, line='s')`: Q-Q plot of the residuals with a reference line.
+
 ## Power and Multiple Comparisons
 
 - **Statistical power**: the probability of detecting an effect of a given size. Small studies can miss meaningful effects.
@@ -258,7 +260,6 @@ The bootstrap interval, 0.50 to 1.75 mmHg per BMI unit, is close to the OLS inte
 
 ### Reference Card: Power and Adjusted p-values
 
-- `sm.qqplot(results.resid, line='s')`: Q-Q plot with a reference line.
 - `multipletests(pvalues, method='holm')`: Reject flags and adjusted p-values; `'bonferroni'` also works (`statsmodels.stats.multitest`).
 - `TTestIndPower().solve_power(effect_size=0.5, alpha=0.05, power=0.8)`: Patients per group to detect a half-SD difference, `63.8` (`statsmodels.stats.power`).
 
@@ -370,16 +371,15 @@ Name: exp(coef), dtype: float64
 
 ## Dropout and L2 in Keras
 
-- **Dropout**: randomly masks a fraction of units during training; all units are active when the model predicts. Like L2, it is a regularization choice to validate against a plain network, not a guarantee against overfitting.
+- **Dropout**: randomly masks a fraction of units during training; all units are active when the model predicts. Like L2, it is a regularization choice to validate against a plain network.
+- Both networks below get 111 of 114 validation biopsies right (0.9737).
 
-![The plain 64-32 network's validation loss turns up after epoch 20, while with dropout and L2 the two curves fall together; both get 111 of 114 validation biopsies right (0.9737).](media/keras_dropout_curves.png)
+![Without regularization, validation loss turns up after epoch 20; with dropout and L2 it keeps falling.](media/keras_dropout_curves.png)
 
 ### Reference Card: Dropout and L2 Layers
 
-| Method / class | Purpose & arguments | Typical output |
-| :--- | :--- | :--- |
-| `keras.layers.Dropout(0.3)` | During training, randomly zero 30% of the previous layer's outputs. | Layer |
-| `Dense(..., kernel_regularizer=keras.regularizers.l2(0.01))` | Add an L2 penalty on that layer's weights (the Ridge idea from the linear-estimator card). The loss Keras reports then includes the penalty, so compare such a network with others on accuracy, not loss. | Layer |
+- `keras.layers.Dropout(0.3)`: During training, randomly zero 30% of the previous layer's outputs.
+- `Dense(..., kernel_regularizer=keras.regularizers.l2(0.01))`: L2 penalty on that layer's weights (the Ridge idea). The reported loss includes the penalty, so compare networks on accuracy.
 
 # Other Deep-Learning Frameworks
 
