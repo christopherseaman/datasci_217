@@ -329,6 +329,34 @@ def check_slips() -> None:
         cause = value_checks.CUTOFF_CAUSES[variant]
         named = [test for test in result["tests"] if test["detail"]]
         assert len(named) > 2 and all(cause in test["detail"] for test in named), (variant, named)
+    # pd.concat() without axis=1: the keys and the intervals on two rows. One charge, at the rows check.
+    intervals = value_checks.NEW_PATIENT_INTERVALS
+    table = correct()[intervals.path]
+    keys, values = list(intervals.key), [c for c in intervals.columns if c not in intervals.key]
+    stacked = pd.concat([table[keys], table[values]])
+    for wrong_mean in (False, True):
+        frames = correct()
+        frames[intervals.path] = stacked.assign(mean=[None, 130.0]) if wrong_mean else stacked
+        result = graded(write(SCRATCH / "slips", frames), cli=True)
+        rows_name = "new-patient intervals: one row for the new patient"
+        # A wrong value beside the stacked rows is a second mistake, charged by its own check.
+        assert failing(result) == [rows_name] + ["new-patient intervals: mean"] * wrong_mean, failing(result)
+        assert value_checks.STACKED.cause in detail(result, rows_name), detail(result, rows_name)
+        assert "blank blank" not in detail(result, rows_name)
+        if not wrong_mean:
+            assert f'same cause as "{rows_name}"' in detail(result, "new-patient intervals: prediction interval")
+    # pd.cut() at other edges without labels=: one charge, at the rows check; float edges at AGE_BINS still pass.
+    bands = value_checks.RESIDUAL_BANDS
+    for edges, failed in (((18, 40, 50, 60, 70, 80, 120), True), (tuple(float(e) for e in value_checks.AGE_BINS), False)):
+        frames = correct()
+        frames[bands.path] = frames[bands.path].assign(
+            age_band=[f"({low}, {high}]" for low, high in zip(edges[:-1], edges[1:])])
+        result = graded(write(SCRATCH / "slips", frames))
+        assert failing(result) == ["residual bands: one row per age band"] * failed, failing(result)
+        if failed:
+            assert value_checks.OTHER_EDGES.cause in detail(result, "residual bands: one row per age band")
+            assert 'same cause as "residual bands: one row per age band"' in detail(
+                result, "residual bands: patients values")
     print(f"slips: each of {len(value_checks.VARIANTS)} common mistakes costs one check and names its cause")
 
 

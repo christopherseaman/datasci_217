@@ -403,10 +403,17 @@ FEATURE_CHECK = "availability: available values"
 CUTOFF_VARIANTS = {
     "fit_cut_on_visit_time": {'split': {('fit',): {'row_count': 275630, 'last_target_time': '2025-06-30T19:28:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.72651, 'rmse': 14.696059, 'r2': -0.049327}, ('linear_pipeline',): {'mae': 9.113321, 'rmse': 11.453741, 'r2': 0.362612}}, 'test': {('linear_pipeline',): {'mae': 8.976007, 'rmse': 11.268916, 'r2': 0.356897}}, 'clinics': {('Alameda',): {'mae': 8.790218, 'mean_error': 0.698733}, ('Berkeley',): {'mae': 8.825211, 'mean_error': 0.469716}, ('Eastmont',): {'mae': 9.273185, 'mean_error': 3.323817}, ('Fremont',): {'mae': 8.936436, 'mean_error': 0.546733}, ('Fruitvale',): {'mae': 9.260934, 'mean_error': 2.548896}, ('Hayward',): {'mae': 8.880828, 'mean_error': 1.504364}, ('San Leandro',): {'mae': 8.996861, 'mean_error': 0.941351}, ('Union City',): {'mae': 8.84943, 'mean_error': 0.092679}}},
     "validation_cut_on_visit_time": {'split': {('validation',): {'row_count': 42001, 'last_target_time': '2025-09-30T23:54:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.688168, 'rmse': 14.604852, 'r2': -0.072289}, ('persistence',): {'mae': 10.912335, 'rmse': 13.695854, 'r2': 0.057035}, ('linear_pipeline',): {'mae': 9.071657, 'rmse': 11.372442, 'r2': 0.349833}}},
+    # Both cutoffs left out: fit = train, and validation keeps every row up to TEST_START.
+    "cutoffs_skipped": {'split': {('fit',): {'row_count': 327532, 'last_target_time': '2025-06-30T23:54:00Z'}, ('validation',): {'row_count': 97175, 'last_target_time': '2025-09-30T23:54:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.40178, 'rmse': 14.277624, 'r2': -0.028497}, ('persistence',): {'mae': 10.948958, 'rmse': 13.748351, 'r2': 0.046343}, ('linear_pipeline',): {'mae': 8.987286, 'rmse': 11.265441, 'r2': 0.359694}}, 'test': {('linear_pipeline',): {'mae': 9.005316, 'rmse': 11.306346, 'r2': 0.352618}}, 'clinics': {('Alameda',): {'mae': 8.811251, 'mean_error': 0.98851}, ('Berkeley',): {'mae': 8.839157, 'mean_error': 0.774074}, ('Eastmont',): {'mae': 9.337862, 'mean_error': 3.593047}, ('Fremont',): {'mae': 8.951372, 'mean_error': 0.842916}, ('Fruitvale',): {'mae': 9.315867, 'mean_error': 2.837603}, ('Hayward',): {'mae': 8.912227, 'mean_error': 1.79083}, ('San Leandro',): {'mae': 9.01567, 'mean_error': 1.243106}, ('Union City',): {'mae': 8.852904, 'mean_error': 0.397517}}},
+    # train, rest = train_test_split(visits, test_size=0.3, random_state=42); valid, test = train_test_split(rest,
+    # test_size=0.5, random_state=42); fit = train.
+    "random_split": {'split': {('train',): {'row_count': 361025, 'first_target_time': '2024-01-15T19:40:00Z', 'last_target_time': '2026-01-01T00:54:00Z'}, ('fit',): {'row_count': 361025, 'first_target_time': '2024-01-15T19:40:00Z', 'last_target_time': '2026-01-01T00:54:00Z'}, ('validation',): {'row_count': 77362, 'first_target_time': '2024-01-15T19:05:00Z', 'last_target_time': '2026-01-01T00:54:00Z'}, ('test',): {'row_count': 77363, 'first_target_time': '2024-01-16T21:38:00Z'}}, 'validation': {('mean_baseline',): {'mae': 11.205942, 'rmse': 14.097858, 'r2': -4.7e-05}, ('persistence',): {'mae': 11.029032, 'rmse': 13.839192, 'r2': 0.036314}, ('linear_pipeline',): {'mae': 9.041436, 'rmse': 11.330593, 'r2': 0.354019}}, 'test': {('linear_pipeline',): {'mae': 8.994828, 'rmse': 11.290805, 'r2': 0.35742}}, 'clinics': {('Alameda',): {'test_visits': 13282, 'mae': 8.948622, 'mean_error': -0.720149}, ('Berkeley',): {'test_visits': 12360, 'mae': 8.934725, 'mean_error': -1.303365}, ('Eastmont',): {'test_visits': 11373, 'mae': 9.175657, 'mean_error': 1.901354}, ('Fremont',): {'test_visits': 10152, 'mae': 8.801537, 'mean_error': -0.928822}, ('Fruitvale',): {'test_visits': 9456, 'mae': 9.231138, 'mean_error': 1.146859}, ('Hayward',): {'test_visits': 8471, 'mae': 8.942248, 'mean_error': 0.201184}, ('San Leandro',): {'test_visits': 7083, 'mae': 8.924411, 'mean_error': -0.252334}, ('Union City',): {'test_visits': 5186, 'mae': 8.989406, 'mean_error': -1.272919}}},
 }
 CUTOFF_CAUSES = {
     "fit_cut_on_visit_time": 'The fit rows were cut on their visit_time; keep the training rows whose followup_time is on or before the first validation visit_time.',
     "validation_cut_on_visit_time": 'The validation rows were cut on their visit_time; keep the rows whose followup_time is on or before the first test visit_time.',
+    "cutoffs_skipped": 'Both label cutoffs were left out: fit is every training row, and validation keeps labels measured after the first test visit_time. Keep fit rows whose followup_time is on or before the first validation visit_time, and validation rows whose followup_time is on or before the first test visit_time.',
+    "random_split": 'Those partitions come from a random split, such as train_test_split(), which mixes future visits into train; split on followup_time at VALIDATION_START and TEST_START, then apply the two label cutoffs.',
 }
 
 
@@ -415,6 +422,19 @@ def _cutoff(variant: str, artifact: str) -> Slip:
     rows = {key: {column: Instant(value) if column.endswith("_time") else value for column, value in values.items()}
             for key, values in rows.items()}
     return Slip(CUTOFF_CAUSES[variant], rows, charge=variant)
+
+
+# A one-row answer saved as two rows, keys on one and values on the other, and age bands cut at other edges: each
+# costs its rows check, which names the cause, and the file's values checks say same cause.
+STACKED = Slip(
+    "The new patient's age and bmi and its intervals were saved as two rows: pd.concat() without axis=1 stacks the "
+    "frames as rows. Use pd.concat([new_patient, ...], axis=1) to set them side by side in one row.", {},
+    charge="intervals_stacked")
+OTHER_EDGES = Slip(
+    f"Those bands are cut at other edges than AGE_BINS {AGE_BINS}, so their values cannot be compared with the six "
+    "expected bands.", {}, charge="bands_other_edges")
+# How pd.cut() without labels= names a band: (17, 39] or [17, 39).
+INTERVAL = re.compile(r"^[(\[]\s*-?[\d.]+\s*,\s*-?[\d.]+\s*[)\]]$")
 
 
 def _cutoffs(artifact: str) -> tuple[Slip, ...]:
@@ -436,7 +456,7 @@ CLINIC_SLIPS = tuple(_slip(name, "clinics", CAUSES[name]) for name in (
 READMISSION_SLIPS = tuple(_slip(name, "readmission", CAUSES[name]) for name in (
     "lace_strictly_greater", "flag_passed_first"))
 SLIPS = (*FORMULA_SLIPS, *INTERVAL_SLIPS, *BAND_SLIPS, *AVAILABILITY_SLIPS, *SPLIT_SLIPS, *VALIDATION_SLIPS,
-         *TEST_SLIPS, *CLINIC_SLIPS, *READMISSION_SLIPS)
+         *TEST_SLIPS, *CLINIC_SLIPS, *READMISSION_SLIPS, STACKED, OTHER_EDGES)
 
 
 COEFFICIENTS = Artifact(
@@ -693,6 +713,8 @@ def _key_matches(cell: str, part: object, artifact: Artifact, column: str) -> bo
     if isinstance(part, (int, float)):
         return _close(cell, part, artifact.tolerance)
     spelled = _label(cell)
+    if column in artifact.aliases:
+        spelled = re.sub(r"(\d)\.0+(?!\d)", r"\1", spelled)
     spelled = {_label(alias): _label(value) for alias, value in artifact.aliases.get(column, {}).items()}.get(spelled, spelled)
     return spelled == _label(str(part))
 
@@ -980,6 +1002,32 @@ def _by_values(row: dict[str, str], artifact: Artifact, found: dict[str, str], c
     return (unclaimed or exact or [None])[0]
 
 
+def _blank(cell: str) -> bool:
+    return _clean(cell).casefold() in MISSING_SPELLINGS
+
+
+def _stacked(table: Table, artifact: Artifact, found: dict[str, str]) -> dict[str, str] | None:
+    """The new patient's one row, when pd.concat() without axis=1 saved its keys and its values as two rows, or None."""
+    if artifact is not NEW_PATIENT_INTERVALS or len(table.rows) != 2 or not all(c in found for c in artifact.key):
+        return None
+    keys = [found[column] for column in artifact.key]
+    values = [found[column] for column in artifact.columns if column not in artifact.key and column in found]
+    for first, second in (table.rows, table.rows[::-1]):
+        if (values and not any(_blank(first[c]) for c in keys) and all(_blank(first[c]) for c in values)
+                and all(_blank(second[c]) for c in keys) and not all(_blank(second[c]) for c in values)):
+            return {column: second[column] if _blank(first[column]) else first[column] for column in first}
+    return None
+
+
+def _other_edges(table: Table, artifact: Artifact, found: dict[str, str]) -> bool:
+    """Whether every saved age band is named by an interval pd.cut() made from edges other than AGE_BINS."""
+    column = artifact.key[0]
+    return artifact is RESIDUAL_BANDS and column in found and bool(table.rows) and all(
+        INTERVAL.match(row[found[column]]) and not any(_key_matches(row[found[column]], key[0], artifact, column)
+                                                      for key in artifact.rows)
+        for row in table.rows)
+
+
 def _group(table: Table, artifact: Artifact, found: dict[str, str], checked: tuple[str, ...] | None = None):
     """({expected key: [rows]}, [rows naming no expected key]) for the saved table.
 
@@ -992,10 +1040,11 @@ def _group(table: Table, artifact: Artifact, found: dict[str, str], checked: tup
     """
     grouped: dict[tuple, list[dict[str, str]]] = {}
     unknown = []
-    if len(artifact.rows) == 1 and len(table.rows) == 1:
+    stacked = _stacked(table, artifact, found)
+    if len(artifact.rows) == 1 and (len(table.rows) == 1 or stacked):
         # A one-row answer saved as one row is compared as it stands; a wrong or missing
         # key value there costs the rows check, not the values checks.
-        only, row = next(iter(artifact.rows)), table.rows[0]
+        only, row = next(iter(artifact.rows)), stacked or table.rows[0]
         named = all(
             _key_matches(row[found[column]], only[position], artifact, column)
             for position, column in enumerate(artifact.key)
@@ -1025,12 +1074,13 @@ def _group(table: Table, artifact: Artifact, found: dict[str, str], checked: tup
             unknown = ["a row for " + " ".join(row[found[column]] or "blank" for column in artifact.key)
                        for row in unnamed]
             return grouped, unknown
-        # The rows check has already charged for these labels; read the values beneath them anyway.
+        # The rows check has already charged for these labels; read the values beneath them anyway, except under
+        # an interval label, a band cut at other edges, whose values belong to no expected band.
+        rows = [row for row in unnamed if not any(INTERVAL.match(row[found[column]]) for column in artifact.key)]
         found = {column: saved for column, saved in found.items() if column not in artifact.key}
         if not found:
             # A table of keys alone has no values to match its other rows by.
             return grouped, []
-        rows = unnamed
     else:
         rows = list(table.rows)
 
@@ -1111,7 +1161,8 @@ def rows_check(artifact: Artifact, hint: str) -> Callable[[Path], None]:
 
     def check(root: Path) -> None:
         table = read_table(root, artifact)
-        grouped, unknown = _group(table, artifact, _resolve(table, artifact, root))
+        found = _resolve(table, artifact, root)
+        grouped, unknown = _group(table, artifact, found)
         missing = [key for key in artifact.rows if key not in grouped]
         repeated = [key for key, rows in grouped.items() if len(rows) > 1]
         problems = []
@@ -1125,6 +1176,10 @@ def rows_check(artifact: Artifact, hint: str) -> Callable[[Path], None]:
         names = [_key_name(key, artifact) for key in artifact.rows]
         wanted = f"one row for each of {_expected_keys(names)}" if len(names) > 1 else f"one row, for {names[0]}"
         cause = ""
+        if _stacked(table, artifact, found):
+            problems, cause = ["holds two rows, one with age and bmi and one with the intervals"], f" {STACKED.cause}"
+        if problems and _other_edges(table, artifact, found):
+            cause = f" {OTHER_EDGES.cause}"
         if artifact is COEFFICIENTS and problems:
             # A coefficient table missing one predictor's row, with the other terms' coef from that one-predictor fit.
             cause = next((
@@ -1295,6 +1350,8 @@ def values_check(
     def check(root: Path) -> None:
         table = read_table(root, artifact)
         found = _resolve(table, artifact, root)
+        # Bands cut at other edges cost the rows check, which names them; their values match no expected band.
+        _assert(not _other_edges(table, artifact, found), f"{artifact.path}: {OTHER_EDGES.cause}")
         present = tuple(column for column in columns if column in found)
         grouped, unknown = _group(table, artifact, found, present)
         # A lone row with neither a recognizable key nor any of these columns gives nothing to credit.
@@ -1344,6 +1401,8 @@ def values_check(
                    if wrong else "")
                 + f" Fix it in {artifact.task}: {hint}",
             )
+        # Stacked rows with the right values: the rows check has charged it, so this check names it at no cost.
+        _assert(wrong or not _stacked(table, artifact, found), f"{artifact.path}: {STACKED.cause}")
         if wrong:
             error = AssertionError(
                 f"{artifact.path}: " + _listed(wrong) + "."

@@ -19,12 +19,12 @@ All checks passed.
 How the files are read:
 
 - Each check is scored on its own, so one mistake costs only that check's points.
-- A mistake that reaches several checks costs points at the first check that finds it. Later checks name that first check. Examples include using `visit_time` to split, skipping a label cutoff, or reporting MSE for RMSE.
+- A mistake that reaches several checks costs points at the first check that finds it. Later checks name that first check. Examples include using `visit_time` to split, a random split, skipping a label cutoff, saving the new patient's intervals as two rows, or reporting MSE for RMSE.
 - When a later check of the same file is wrong in the same rows for a reason the checks do not recognize, it prints `PASS` with a line naming the first check: `Likely the same cause as ...`. Fix the first check and run the checks again; a second mistake in those rows then shows its own message.
 - A missing column, or one saved under another name with the right values, costs only the columns check; values in the other columns are still checked. An empty table or one with no recognizable rows earns no value points.
 - Spacing, line endings, quoting, column order, and row order never cost points, and cells may be separated by commas, semicolons, or tabs.
 - Numbers are compared as numbers, so `2`, `2.0`, and `2.00` are the same value. Any number may be rounded to one or two decimals, as `9.0` or `9.01` for an MAE of 9.0105. Accuracy, precision, recall, and R² may also be written as percents, as `35.7%` for 0.357.
-- Labels, IDs, and column names are compared in any letter case, with spaces, hyphens, and underscores alike. An age band may be named as `pd.cut()` names it without `labels=`, as `(17, 39]`.
+- Labels, IDs, and column names are compared in any letter case, with spaces, hyphens, and underscores alike. An age band may be named as `pd.cut()` names it without `labels=`, as `(17, 39]`; bands cut at other edges cost only the rows check, since their values cannot be compared.
 - Timestamps are compared as instants in UTC; one written without a zone is read as UTC.
 - A leading column of row numbers, which `to_csv()` writes when `index=False` is left out, is ignored.
 - The new patient's intervals may follow your own saved coefficients, and each `decision` may follow your own `available` value.
