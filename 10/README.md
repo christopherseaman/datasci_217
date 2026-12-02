@@ -152,7 +152,6 @@ At the same age, each BMI unit goes with 1.19 mmHg higher average SBP. This **as
 - **Standard error**: estimated sample-to-sample variation in the fitted coefficient.
 - **95% confidence interval**: across repeated samples, about 95% of such intervals cover the true coefficient.
 - **P-value**: how often an estimate at least this extreme would occur if the true slope were zero.
-- **Multiple comparisons**: with 20 tests of true-zero effects, at least one gives p < 0.05 about 64% of the time.
 
 ### Code Snippet: Coefficient Uncertainty
 
@@ -209,8 +208,6 @@ results.get_prediction(new_patient).summary_frame(alpha=0.05).round(1)
 - `smf.logit('readmitted ~ age + bmi', data=df)`: **Logistic regression** for a 0/1 outcome such as readmission.
 - `smf.poisson('visits ~ age', data=df)`: **Poisson regression** for event counts, such as visits per year.
 - `smf.mixedlm('sbp ~ age', data=df, groups=df['patient_id'])`: **Mixed effects model** for repeated readings from each patient; `smf.gee(...)` fits **generalized estimating equations (GEE)**.
-- `KaplanMeierFitter()`, `CoxPHFitter()` from `lifelines`: **Survival analysis** for time until an event.
-- `ARIMA(series, order=(1, 0, 0))` from `statsmodels.tsa.arima.model`: **Time series** model where each value depends on earlier ones.
 
 Choose a statistical model over machine learning when:
 
@@ -422,8 +419,6 @@ Import these from `sklearn.model_selection`.
 
 - `KFold(n_splits=5, shuffle=True, random_state=42)`: Five folds of independent rows.
 - `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`: Each fold keeps the class rate.
-- `GroupKFold(n_splits=5)`, with `groups=df['patient_id']`: Keeps each patient's rows in one fold.
-- `TimeSeriesSplit(n_splits=3, gap=1)`: Rows sorted by time; each fold fits on earlier rows only.
 - `cross_val_score(model, X, y, cv=splitter, scoring='neg_mean_absolute_error')`: One score per fold; scikit-learn negates errors so that larger is better.
 
 ## Permutation Importance
@@ -461,7 +456,7 @@ Import these from `sklearn.model_selection`.
 
 A **confusion matrix** counts true positives (TP, correct flags), false positives (FP, false alarms), false negatives (FN, misses), and true negatives (TN). Lower thresholds catch more cases and raise more false alarms. **Recall** is the share of all positives caught. **Precision** is the share of flags that are positive. Choose the threshold on validation rows.
 
-An **ROC curve** plots recall against the **false-positive rate** (share of negatives flagged) across thresholds. Its area, **ROC AUC**, is how often a positive outranks a negative. For rare outcomes, also check **average precision**.
+An **ROC curve** plots recall against the **false-positive rate** (share of negatives flagged) across thresholds. Its area, **ROC AUC**, is how often a positive outranks a negative.
 
 ![Confusion matrix for flagging progression above 200 in 89 validation patients.](media/confusion_matrix.png)
 
@@ -475,9 +470,7 @@ Import these from `sklearn.metrics`. Pass the true labels first.
 - `accuracy_score(y_true, y_pred)`: **Accuracy**, (TP + TN) / all.
 - `precision_score(y_true, y_pred, zero_division=0)`: TP / (TP + FP); 0 when nothing is flagged.
 - `recall_score(y_true, y_pred)`: TP / (TP + FN).
-- `classification_report(y_true, y_pred)`: Precision, recall, and **F1** (their harmonic mean) for each class.
 - `roc_auc_score(y_true, y_score)`: 0.5 is random, 1 is perfect; pass probabilities from `predict_proba`.
-- `average_precision_score(y_true, y_score)`: 0 to 1; random scores equal the positive rate.
 
 ### Code Snippet: Accuracy Hides Missed Readmissions
 
@@ -526,12 +519,7 @@ The most influential feature is `worst concave points` (importance 0.140).
 
 ## Other Estimators
 
-### Reference Card: Other scikit-learn Estimators
-
-- `SVC(probability=True)`: Support vector machine; finds the widest boundary between classes (`sklearn.svm`).
-- `KNeighborsClassifier(n_neighbors=5)`: Predicts from the five most similar training rows (`sklearn.neighbors`).
-- `KMeans(n_clusters=3)`: Groups rows into three clusters with no target `y` (**unsupervised**) (`sklearn.cluster`).
-- `PCA(n_components=2)`: Compresses many correlated columns into two summary columns (`sklearn.decomposition`).
+scikit-learn also offers support vector machines (`SVC`), nearest neighbors (`KNeighborsClassifier`), clustering without a target (`KMeans`), and column compression (`PCA`). Each one uses the same `fit` pattern.
 
 ![xkcd 1885: Ensemble Model. Many slightly different runs, some stranger than others.](media/xkcd_1885.png)
 
