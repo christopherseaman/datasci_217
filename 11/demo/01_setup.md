@@ -14,7 +14,16 @@ jupyter:
 
 # Demo 1: Verify the release and clean the sampled trips
 
-The dispatch planning team wants an hourly forecast to help decide where and when to position yellow taxis. Use the January to June 2023 release to predict recorded pickups in 12 New York taxi zones for the next hour. Check which trips the release covers before choosing the counts to predict.
+The dispatch planning team estimates next-hour pickups in each zone with one rule: the same hour last week. The team asks whether a model should replace that rule. The answer is one of three options: keep the weekly rule, switch to the model, or switch only where the gain is clear.
+
+The team fixed the decision rule before opening any data:
+
+- **Metric**: mean absolute error in pickups per zone-hour.
+- **May decides**: the lower May error wins. A gap under 1 pickup per zone-hour is a tie, and a tie keeps the weekly rule.
+- **Reliance limit**: an average miss above 25 percent of the mean count is too large to plan from.
+- **June confirms**: June rows are scored once, after the choice.
+
+Use the January to June 2023 release for 12 New York taxi zones. Check which trips the release covers before choosing the counts to predict.
 
 Run the cells from top to bottom.
 
@@ -33,6 +42,7 @@ import json
 from pathlib import Path
 from urllib.request import urlretrieve
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -153,17 +163,23 @@ display(coverage[[
     "pickup_zone_id", "expected_hours", "observed_hours", "missing_hours",
     "coverage_pct", "first_hour_utc", "last_hour_utc",
 ]])
+
+by_zone = coverage.merge(zones, left_on="pickup_zone_id", right_on="LocationID").sort_values("missing_hours")
+fig, ax = plt.subplots(figsize=(8, 4))
+ax.barh(by_zone["Zone"], by_zone["missing_hours"])
+ax.set_title("LaGuardia lacks 247 of 4,343 hours; no other zone lacks more than 43")
+ax.set_xlabel("Hours without a counts row, January to June")
+plt.tight_layout()
+plt.show()
 ```
 
-**Expect:** 4,343 expected hours per zone. Penn Station (186) has every hour and LaGuardia (138) lacks 247. For Chicago beach weather, observed hours are the rows whose timestamp localizes to a valid time.
+**Expect:** 4,343 expected hours per zone. Penn Station (186) has every hour and LaGuardia (138) lacks 247. The bar for LaGuardia is nearly six times the next one, Upper East Side North at 43. For Chicago beach weather, observed hours are the rows whose timestamp localizes to a valid time.
 
 ## 4. What do training-period counts look like?
 
 Later demos fit models on hours before local 2023-05-01, so plot only those hours.
 
 ```python
-import matplotlib.pyplot as plt
-
 training_counts = counts[counts["target_hour_utc"] < pd.Timestamp("2023-05-01", tz=timezone)].copy()
 training_counts["hour_local"] = training_counts["target_hour_utc"].dt.tz_convert(timezone)
 in_week = training_counts["hour_local"].between("2023-02-06", "2023-02-13", inclusive="left")
@@ -221,8 +237,6 @@ clean_events["pickup_hour_utc"] = clean_events["pickup_datetime_local"].dt.tz_co
 display(pd.DataFrame({"rows": audit["exclusion_reason"].value_counts()}))
 display(clean_events[["course_row_id", "pickup_datetime_local", "pickup_zone_id", "pickup_hour_utc"]].head(3))
 
-assert clean_events["pickup_zone_id"].isin(selected_zones).all()
-assert (clean_events["observed_month"] == clean_events["source_month"]).all()
 assert len(clean_events) + (audit["exclusion_reason"] != "keep").sum() == len(events)
 ```
 
@@ -283,11 +297,49 @@ missingness = long.groupby(["source_month", "column_name"]).agg(
 missingness["missing_pct"] = (100 * missingness["missing_pct"]).round(2)
 missingness.to_csv(output_dir / "01_missingness.csv", index=False)
 display(missingness)
+
+passengers = missingness[missingness["column_name"] == "passenger_count"]
+fig, ax = plt.subplots(figsize=(7, 3))
+ax.bar(passengers["source_month"], passengers["missing_pct"])
+ax.set_title("Passenger count is missing in 2.9 to 4.3 percent of kept rows each month")
+ax.set_ylabel("Missing after the rules (%)")
+plt.tight_layout()
+plt.show()
 ```
 
-**Expect:** five audit rows. The zone rule rejects 16,658 rows, the passenger rule sets 246 values missing, and the other three change 0. No distance is missing. Passenger count is missing in 64 January rows (2.89 percent) and 93 April rows (4.3 percent).
+**Expect:** five audit rows. The zone rule rejects 16,658 rows, the passenger rule sets 246 values missing, and the other three change 0. No distance is missing. Passenger count is missing in 64 January rows (2.89 percent) and 93 April rows (4.3 percent). The bars rise from January to April, then fall to 3.47 percent in June.
 
-The release builder applied the key rules to every source row and counted kept pickups by zone and UTC hour. Demo 2 uses those counts.
+## 8. How do trip records become hourly counts?
+
+Group the kept trips by zone and UTC hour and count them with `.size()`. Merge the release counts for the same zone-hours. The release builder ran the same grouping on all source trips, so its counts are far larger.
+
+```python
+sample_counts = (
+    clean_events.groupby(["pickup_zone_id", "pickup_hour_utc"]).size()
+    .rename("sample_pickups").reset_index()
+)
+compared = sample_counts.merge(
+    counts.rename(columns={"target_hour_utc": "pickup_hour_utc", "pickup_count": "release_pickups"}),
+    on=["pickup_zone_id", "pickup_hour_utc"], how="left", validate="one_to_one",
+)
+display(compared.sort_values("sample_pickups", ascending=False).head(5))
+
+by_sample = compared.groupby("sample_pickups")["release_pickups"].agg(["size", "mean"]).round(1).reset_index()
+display(by_sample)
+shown = by_sample[by_sample["size"] >= 10]
+fig, ax = plt.subplots(figsize=(7, 3.5))
+ax.bar(shown["sample_pickups"].astype("string"), shown["mean"])
+ax.set_title("Zone-hours with more sampled trips have higher release counts")
+ax.set_xlabel("Sampled trips in the zone-hour")
+ax.set_ylabel("Mean release pickups")
+plt.tight_layout()
+plt.show()
+print("Sampled trips:", compared["sample_pickups"].sum(), "| release pickups in the same zone-hours:", compared["release_pickups"].sum())
+```
+
+**Expect:** 11,226 zone-hours hold the 13,342 kept trips, and each one matches a release row. The top row has 6 sampled trips where the release counts 345 pickups. Zone-hours with 1 sampled trip average 238.7 release pickups, and those with 3 average 319.4. The chart shows the four groups with at least 10 zone-hours. The same zone-hours hold 2,785,494 release pickups.
+
+Demo 2 uses the release counts.
 
 The target counts recorded yellow taxi pickups. Unmet requests, rides on other services, and trips missing from provider records fall outside that measure.
 

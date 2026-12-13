@@ -4,6 +4,20 @@ This file defines the forecasting question, the rules every question follows, an
 
 ## Forecasting Question
 
+Persistence, the simple rule, predicts that a station's next-hour air temperature equals its current reading. The project asks whether a model should replace that rule. The report recommends one of three options:
+
+- Keep persistence.
+- Switch to the model.
+- Switch only at the station where the gain is clear.
+
+The decision rule is fixed before any data is opened:
+
+- **Metric**: MAE in degrees Celsius, on rows both forecasts can score.
+- **Validation chooses**: the validation rows select one regressor, and Q7 freezes it.
+- **Test confirms**: the test rows are scored once, after the regressor is frozen. At each station the lower test MAE wins, and a tie keeps persistence.
+
+The recommendation covers two stations, hours with a current and a next-hour reading, and one July to December test period.
+
 For each weather station and cutoff hour, predict the air temperature in degrees Celsius exactly one elapsed hour later:
 
 ```text
@@ -266,6 +280,8 @@ Complete the root `report.md` with exactly these level-two headings, in order:
 5. Model Results
 6. Limitations
 
+Open the **Executive Summary** with the recommendation: one of the three options from the Forecasting Question, with both test MAEs and their gap in °C. Under **Model Results**, apply the decision rule to each station in `q8_station_metrics.csv`. Under **Limitations**, say where the forecast should not be relied on and what one test period cannot show.
+
 Under **Model Results**, keep the six-column metrics table with columns `Evaluation set`, `Model`, `MAE`, `RMSE`, `R2`, and `n`, and fill its four rows: the two `q7_validation_metrics.csv` rows labeled Validation, then the two `q8_test_metrics.csv` rows labeled Test. Keep the three image embeds:
 
 ```markdown
@@ -274,4 +290,4 @@ Under **Model Results**, keep the six-column metrics table with columns `Evaluat
 ![Final model results](output/q8_final_visualizations.png)
 ```
 
-The report and the notebooks earn the 25 human-review points, 5 for each of five categories; [CHECKS.md](CHECKS.md#human-review) says what earns full credit in each category. The model does not need to beat persistence.
+The report and the notebooks earn the 25 human-review points, 5 for each of five categories; [CHECKS.md](CHECKS.md#human-review) says what earns full credit in each category. The model does not need to beat persistence: keeping persistence is one of the three options.

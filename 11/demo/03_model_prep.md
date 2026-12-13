@@ -14,7 +14,7 @@ jupyter:
 
 # Demo 3: Decide what the next-hour forecast can use
 
-The dispatch planning team needs a pickup forecast for each zone as each target hour begins. Explore earlier pickup counts to choose a benchmark, then set aside later hours and save matching model inputs.
+The dispatch planning team needs a pickup forecast for each zone as each target hour begins. Explore earlier pickup counts to check dispatch's weekly rule, then set aside later hours and save matching model inputs.
 
 Run the cells from top to bottom.
 
@@ -32,7 +32,9 @@ import hashlib
 from pathlib import Path
 from urllib.request import urlretrieve
 
+import matplotlib.pyplot as plt
 import pandas as pd
+import seaborn as sns
 
 base_url = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11/demo/data"
 output_dir = Path("output")
@@ -76,18 +78,27 @@ monthly_zone_summary = train.groupby(["pickup_zone_id", "month"], as_index=False
 monthly_zone_summary.to_csv(output_dir / "03_monthly_zone_summary.csv", index=False)
 print(len(monthly_zone_summary), "rows")
 display(monthly_zone_summary.loc[monthly_zone_summary["pickup_zone_id"].isin([132, 161])].round(1))
+
+monthly_means = monthly_zone_summary.pivot(index="month", columns="pickup_zone_id", values="mean_pickup_count")
+ax = monthly_means.plot(marker="o", figsize=(8, 4))
+ax.set_title("Zones differ more than months do")
+ax.set_xlabel("Training month")
+ax.set_ylabel("Mean pickups per hour")
+ax.set_xticks([1, 2, 3, 4])
+ax.legend(title="Zone ID", loc="upper left", bbox_to_anchor=(1, 1), frameon=False)
+plt.tight_layout()
+plt.show()
 ```
 
 **Expect:** `48 rows`, one per zone and training month. JFK Airport (132) averages 207.6 pickups per hour in January and 240.8 in April. January has 576 rows per zone because the first eligible hour is January 8. The final groups by station, local year and month, because its training period spans two years.
+
+Zone-month means span 119.2 to 240.8 pickups per hour. No zone moves more than 44.2 between months. The zone ID therefore stays a model input, and recent counts can carry the slower monthly drift.
 
 ### Check unusually busy hours
 
 Flag training counts above the upper fence, Q3 plus 1.5 times the interquartile range.
 
 ```python
-import matplotlib.pyplot as plt
-import seaborn as sns
-
 q1 = train["pickup_count"].quantile(0.25)
 q3 = train["pickup_count"].quantile(0.75)
 upper_fence = q3 + 1.5 * (q3 - q1)
@@ -124,7 +135,7 @@ sns.pairplot(sample, corner=True, plot_kws={"s": 8, "alpha": 0.4})
 plt.show()
 ```
 
-**Expect:** a 4-by-4 correlation table where `pickup_count` correlates 0.91 with `lag_1`, 0.88 with `lag_24`, and 0.94 with `lag_168`. The corner pairplot's scatter plots are straight diagonal bands. The week-old count tracks the target most closely. That gives dispatch a simple benchmark: predict the count from 168 elapsed hours earlier. Correlation suggests candidates. May errors will show whether using more features helps. The final correlates seven current weather readings, and its benchmark is the current temperature.
+**Expect:** a 4-by-4 correlation table where `pickup_count` correlates 0.91 with `lag_1`, 0.88 with `lag_24`, and 0.94 with `lag_168`. The corner pairplot's scatter plots are straight diagonal bands. The week-old count tracks the target most closely. That supports dispatch's weekly rule as the benchmark: predict the count from 168 elapsed hours earlier. Correlation suggests candidates. May errors will show whether using more features helps. The final correlates seven current weather readings, and its benchmark is the current temperature.
 
 ## 4. What weekly pattern should a forecast carry?
 
@@ -156,9 +167,18 @@ midnight_counts = midnight.groupby(["pickup_zone_id", "is_weekend"], as_index=Fa
     mean_pickup_count=("pickup_count", "mean"),
 )
 display(midnight_counts.round(1))
+
+midnight_means = midnight_counts.pivot(index="pickup_zone_id", columns="is_weekend", values="mean_pickup_count")
+ax = midnight_means.plot.bar(figsize=(6, 3.5))
+ax.tick_params(axis="x", rotation=0)
+ax.set_title("At midnight, weekends lower JFK's count and raise Midtown Center's")
+ax.set_xlabel("Zone ID")
+ax.set_ylabel("Mean pickups at 00:00")
+plt.tight_layout()
+plt.show()
 ```
 
-**Expect:** four rows over 80 weekday and 33 weekend midnights per zone. JFK averages 215.2 pickups on weekdays and 180.7 on weekends. Midtown Center averages 54.0 and 94.7.
+**Expect:** four rows over 80 weekday and 33 weekend midnights per zone. JFK averages 215.2 pickups on weekdays and 180.7 on weekends. Midtown Center averages 54.0 and 94.7. The paired bars move in opposite directions, so one fixed weekend shift cannot fit both zones. Demo 4 compares a linear model with a model that can shift each zone separately.
 
 ## 5. Which hours test the choice?
 

@@ -25,16 +25,17 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 	# This Lecture
 	## Covers
 	- **Project habits**: planning, reuse, automation and adaptable design.
-	- **Question, release, cleaning**: what the records can measure.
+	- **Question, release, cleaning**: the options to choose among and what the records can measure.
 	- **Grid and features**: what a forecast can read at its cutoff.
 	- **Training rows and splits**: which rows guide choices and which test them.
-	- **Validation, test, claim**: how a frozen comparison supports a report.
+	- **Validation, test, claim**: how a frozen comparison supports a recommendation.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 9.2 and Chapter 13.
 	## Enables
 	- Verify a release with SHA-256 hashes and count its coverage.
 	- Log cleaning rules and build a complete hourly panel with a validated merge.
 	- Explore training rows, then split by target time.
-	- Compare a pipeline with a baseline on validation, then test once.
+	- Fix a decision rule, compare candidates with a baseline on validation, then test once.
+	- Report error by group in the stakeholder's units and as a share of the typical value.
 </callout>
 
 # Plan your data project
@@ -43,6 +44,8 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 - Regular evaluation of progress.
 - Clear documentation of decisions.
 - Defined outcomes and deliverables.
+- **Setup and reproducibility**: Lecture 01, commit and sync. Lecture 02, `.gitignore`. Lecture 03, uv environments. Lecture 04, Restart and Run All.
+- Source: [The Turing Way, Guide for Project Design](https://book.the-turing-way.org/project-design/project-design)
 
 ## Components of a data project plan
 
@@ -67,9 +70,11 @@ flowchart LR
 
 # Don't reinvent the wheel
 
-- Check if a solution already exists.
-- Follow industry standards.
+- **Check if a solution already exists**: one analyst built a custom Python package for REDCap exports and imports, then discovered PyCap existed all along.
+- **Follow industry standards**: an audio-video research archive was modeled after BIDS, the neuroimaging data standard, with its naming conventions and hierarchy adapted.
 - Build on community knowledge.
+- **DIY when**: no suitable solution exists, requirements are very specific, security constrains the choice, or the goal is learning.
+- Source: [Brain Imaging Data Structure specification](https://bids-specification.readthedocs.io/en/stable/)
 
 ![Too busy for wheels: check whether a solution already exists before hauling the load by hand.](media/reinvent_the_wheel.png)
 
@@ -81,6 +86,9 @@ Consider automation when:
 - The process is well-defined.
 - Errors in manual processing are costly.
 - The time investment will pay off.
+- **Data cleaning**: a team's Python package curates standard exports from LAVA, a clinical research database. Processing time fell from hours to minutes.
+- **PDF data extraction**: `tabula-py`, `PyMuPDF` and `PyPDF2` pull patient test scores from PDF tables, which ended manual entry errors.
+- Source: [R for Data Science, Functions](https://r4ds.hadley.nz/functions.html)
 
 # Design for adaptability
 
@@ -88,12 +96,22 @@ Consider automation when:
 - **Flexible**: takes longer to build, handles multiple cases.
 - Will this use case repeat in different forms?
 - Start simple, add flexibility gradually.
+- **Stick with single-use when**: a one-time data migration, a unique requirement, a time-sensitive deliverable, or no similar need ahead.
+- **Evolution of a system**: a script for one export had hard-coded field names. A similar need produced a modified copy and duplicated code. The flexible version has configurable field mappings and reusable components.
+- Source: [Cookiecutter Data Science, Opinions](https://cookiecutter-data-science.drivendata.org/opinions/)
 
 ![xkcd 974: The General Problem. Build the table the question needs before building a system for every question someone might ask.](media/pass_the_salt.png)
 
 # Start with a question and a candidate claim
 
-An **answerable forecast question** names what to predict, for whom, and when the prediction must be available. A **candidate claim** gives the data a comparison it could support or contradict.
+- **Ask**: dispatch estimates next-hour pickups per zone with the same hour last week. Should a model replace that rule?
+- **Options**: keep the weekly rule, switch to the model, or switch only where the gain is clear.
+- **Metric**: mean absolute error (MAE) in pickups per zone-hour.
+- **Decision rule**: May decides, a gap under 1 pickup keeps the weekly rule, and June confirms once.
+
+A project contract names the options, the metric, and the rule that will choose among them.
+
+An **answerable forecast question** names what to predict, for whom, and when the prediction must be available. A **candidate claim** gives the data a comparison it could support or contradict. The deliverable is a recommendation among named options. Fix the metric and the decision rule before opening the data, so no result can shape the rule.
 
 - Lecture 07, visualization contract. Demo 1 opening. Final contract.
 - Source: [Rules of Machine Learning, Rule 2](https://developers.google.com/machine-learning/guides/rules-of-ml)
@@ -101,6 +119,10 @@ An **answerable forecast question** names what to predict, for whom, and when th
 ![No yak shaving! A detour to perfect the tools can become the whole project.](media/no_yak_shaving.png)
 
 # Check what the records can measure
+
+![Bar chart of hours without a counts row for each of the 12 taxi zones](media/taxi_coverage.png)
+
+Counting observed hours against expected hours for each entity shows where a release is thin.
 
 **Coverage** describes which events, places, and times a release represents. Match each file's SHA-256 hash, byte size, rows and columns to the release manifest. Then count expected and observed hours for each entity.
 
@@ -113,6 +135,17 @@ An **answerable forecast question** names what to predict, for whom, and when th
 
 # Clean by rule and log every change
 
+```text
+rule                                  affected_values  result
+unusable local timestamp                            0  rows_rejected
+timestamp outside source month                      0  rows_rejected
+zone outside selected set                       16658  rows_rejected
+trip_distance_miles outside 0 to 100                0  set_missing
+passenger_count outside 1 to 6                    246  set_missing
+```
+
+An audit table holds one row per rule, with the count it changed and what happened to those values.
+
 Record key decisions. Reject a row only when its key fails. Set an impossible value to missing and keep the row. Save one audit row per rule, including a rule that changed nothing. After each stage, assert the row count and that the key is unique.
 
 - Lecture 05, validation rules. Demo 1, steps 5 to 7. Final Q2.
@@ -122,6 +155,18 @@ Record key decisions. Reject a row only when its key fails. Set an impossible va
 
 # Put each forecast target on one row
 
+```text
+LaGuardia Airport, January 6, 2023
+target_hour_utc  release count  source_observed  event feed  scheduled sensor
+05:00                      101  True                    101               101
+06:00                       22  True                     22                22
+07:00                           False                     0               NaN
+08:00                           False                     0               NaN
+09:00                        2  True                      2                 2
+```
+
+The grid adds a row for every expected hour, and the source decides what an unmatched row holds. The taxi table uses the event feed column. The last column shows the same rows under a scheduled sensor's rule.
+
 Group events at the forecast grain. Key the table in UTC, where each row is one elapsed hour. Local time describes patterns such as the evening rush. Cross the entities with the expected hours, then join the source rows onto that grid.
 
 ## Give an empty hour the meaning the source supports
@@ -130,10 +175,14 @@ The recording process determines what an unmatched row means. Count runs of abse
 
 - **Complete feed of events**: no reported events, so `0`.
 - **Scheduled sensor**: no reading, so `NaN`, with `source_observed=False`. Zero would invent a reading.
-- Lecture 06, cross joins. Lecture 09, time zones and gap runs. Demo 2, steps 2 and 3. Final Q3.
+- Lecture 06, cross joins. Lecture 09, time zones and gap runs. Demo 1, step 8. Demo 2, steps 2 and 3. Final Q3.
 - Source: [Wickham, Tidy Data](https://www.jstatsoft.org/article/view/v059i10)
 
 # Define the forecast clock before looking for patterns
+
+![Line chart of one week of JFK hourly pickups with the three lags, the 24-hour window, the cutoff and the target marked](media/taxi_cutoff.png)
+
+Each feature is a value recorded before the cutoff, and the target is the first value after it.
 
 A forecast is issued at the **cutoff**. A feature reads only values available by the cutoff. **Leakage** is using a value that is not available at the cutoff, such as the target hour's own count. Record the earliest and latest hour each feature reads, then check one row by hand.
 
@@ -141,6 +190,14 @@ A forecast is issued at the **cutoff**. A feature reads only values available by
 - Source: [scikit-learn, Data leakage](https://scikit-learn.org/stable/common_pitfalls.html)
 
 # Use training data to choose what to compare
+
+![Heatmap of mean training pickups by weekday and New York hour](media/taxi_weekly_pattern.png)
+
+A heatmap of training rows shows the cycle a benchmark has to carry.
+
+![Pairplot of training pickups against the counts 1, 24 and 168 hours earlier](media/taxi_pairplot.png)
+
+A pairplot of training rows shows which earlier value tracks the target most closely.
 
 Apply the training boundary before the first plot. Later rows test the choices this step makes.
 
@@ -154,6 +211,10 @@ _Your capstone is not Pokémon for obscure ML: you don't have to catch 'em all._
 
 # Split on the time being predicted
 
+![Timeline of daily pickups from January to June shaded as training, validation and test periods with row counts](media/taxi_split_timeline.png)
+
+The predicted time assigns every row to one period, and each period has one job.
+
 Compare UTC target times with local-midnight boundaries. Save predictors and outcomes from the same sorted rows.
 
 - **Training**: explore patterns and fit the pipeline.
@@ -164,12 +225,24 @@ Compare UTC target times with local-midnight boundaries. Save predictors and out
 
 # Compare forecasts on validation, then freeze
 
+![Bar chart of May MAE for the weekly rule, three Ridge fits and the random forest](media/taxi_validation_candidates.png)
+
+Every candidate and the baseline get one score on the same validation rows, in the stakeholder's units.
+
 Choose the scoring rule before comparing forecasts. Score both forecasts on identical rows so each faces the same busy and quiet periods. Record the model's settings before opening the test rows.
 
 - Lecture 10, baselines, pipelines and model inspection. Demo 4, steps 1 to 4. Final Q7.
 - Source: [Forecasting: Principles and Practice 5.2](https://otexts.com/fpp3/toolbox.html#sec-simple-methods)
 
 # Test once and find where the average hides larger misses
+
+![Two line charts of June error by New York hour, in pickups and as a percent of the mean count](media/taxi_hourly_error.png)
+
+Grouped test error, in units and as a share of the group's mean, shows where a small miss is too large to plan from.
+
+![Line chart of recorded JFK pickups and both forecasts for June 1 to 7](media/taxi_final_results.png)
+
+One entity's forecasts beside its recorded values show what a typical miss and an unusual day look like.
 
 Refit the frozen pipeline on training plus validation and score the test rows once. An **error slice** groups test errors to show where misses grow. Report each group’s row count alongside its MAE. One test period is one draw, so also score each week of it as its own period and report how much the error varies.
 
@@ -180,7 +253,14 @@ Refit the frozen pipeline on training plus validation and score the test rows on
 
 # Write the claim the comparison supports
 
-Give the answer first, with a number, its unit and the rows it covers. Limit the claim to the tested places and times. Report the result even if the baseline wins. Before reporting, restart and run every notebook in order from an empty `output/` folder. Commit after each checkpoint, so a broken step costs one question's work.
+- **Unsupported**: "The model predicts taxi demand accurately, so dispatch should use it across New York."
+- **Supported**: "Switch only where the gain is clear. In June 2023 the forest missed by 22.2 recorded pickups per zone-hour across 12 zones, and the weekly rule by 32.3."
+- **By group**: the weekly rule stays at 03:00 and 07:00, where May's gain was under 1 pickup per zone-hour.
+- **Limits**: plan from neither forecast from 00:00 to 05:59, when the forest's miss is 25 to 37 percent of the mean count. One test month cannot show other seasons or other holidays.
+
+A supported claim names the chosen option, the error with its unit and rows, the groups that differ, and the limits.
+
+Give the answer first, with a number, its unit and the rows it covers. Recommend one of the named options. Report error in the stakeholder's units and as a share of the typical value, by group. State where the forecast should not be relied on and what the test period cannot show. Limit the claim to the tested places and times. Report the result even if the baseline wins. Before reporting, restart and run every notebook in order from an empty `output/` folder. Commit after each checkpoint, so a broken step costs one question's work.
 
 - Lecture 07, claims and figures. Demo 4, step 8. Final Q9.
 - Source: [TRIPOD+AI checklist](https://www.tripod-statement.org/)

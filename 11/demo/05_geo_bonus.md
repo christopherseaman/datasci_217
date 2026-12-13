@@ -60,13 +60,13 @@ for path in (summary_path, archive):
     print(path, path.stat().st_size, "bytes")
 ```
 
-**Expect:** `output/04_zone_metrics.csv 1910 bytes` when Demo 4 ran in this folder, or `data/04_zone_metrics.csv 1910 bytes` for the downloaded copy, then `output/geo/taxi_zones.zip 1022574 bytes`.
+**Expect:** `output/04_zone_metrics.csv 1917 bytes` when Demo 4 ran in this folder, or `data/04_zone_metrics.csv 1917 bytes` for the downloaded copy, then `output/geo/taxi_zones.zip 1022574 bytes`.
 
 ## 1. Which zones had the largest average misses?
 
 ```python
 zone_errors = pd.read_csv(summary_path)
-zone_errors = zone_errors[zone_errors["model"] == "ridge_pipeline"]
+zone_errors = zone_errors[zone_errors["model"] == "selected_model"]
 zone_errors = zone_errors.rename(columns={"mae": "MAE", "n": "observations"})
 assert zone_errors["pickup_zone_id"].is_unique
 assert len(zone_errors) == 12
@@ -74,7 +74,7 @@ print("Read", summary_path)
 display(zone_errors.nlargest(3, "MAE")[["pickup_zone_id", "observations", "MAE"]].round(1))
 ```
 
-**Expect:** zones 132 and 138 lead the table at 36.2 and 33.7 pickups per hour. Both estimates cover 720 June hours.
+**Expect:** zones 132 and 138 lead the table at 34.2 and 32.1 pickups per hour. Both estimates cover 720 June hours.
 
 ## 2. Which places do those zone IDs represent?
 
@@ -99,7 +99,7 @@ assert mapped.geometry.notna().all()
 display(mapped[["LocationID", "zone", "borough", "MAE"]].sort_values("MAE", ascending=False).round(1))
 ```
 
-**Expect:** a 12-row table sorted by MAE, from `JFK Airport` (Queens, 36.2) and `LaGuardia Airport` (Queens, 33.7) down to `Upper West Side South` (Manhattan, 16.4).
+**Expect:** a 12-row table sorted by MAE, from `JFK Airport` (Queens, 34.2) and `LaGuardia Airport` (Queens, 32.1) down to `Upper West Side South` (Manhattan, 14.8).
 
 ## 3. Where does the forecast warrant closer review?
 
