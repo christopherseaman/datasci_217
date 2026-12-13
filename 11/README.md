@@ -25,16 +25,16 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 	# This Lecture
 	## Covers
 	- **Project habits**: planning, reuse, automation and adaptable design.
-	- **Question, release, cleaning**: the options to choose among and what the records can measure.
+	- **Question, release, cleaning**: the comparison to measure and what the records can measure.
 	- **Grid and features**: what a forecast can read at its cutoff.
 	- **Training rows and splits**: which rows guide choices and which test them.
-	- **Validation, test, claim**: how a frozen comparison supports a recommendation.
+	- **Validation, test, claim**: how a frozen comparison supports a report.
 	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 9.2 and Chapter 13.
 	## Enables
 	- Verify a release with SHA-256 hashes and count its coverage.
 	- Log cleaning rules and build a complete hourly panel with a validated merge.
 	- Explore training rows, then split by target time.
-	- Fix a decision rule, compare candidates with a baseline on validation, then test once.
+	- Name the metric first, compare candidates with a baseline on validation, then test once.
 	- Report error by group in the stakeholder's units and as a share of the typical value.
 </callout>
 
@@ -104,14 +104,14 @@ Consider automation when:
 
 # Start with a question and a candidate claim
 
-- **Ask**: dispatch estimates next-hour pickups per zone with the same hour last week. Should a model replace that rule?
-- **Options**: keep the weekly rule, switch to the model, or switch only where the gain is clear.
+- **Predicted**: recorded pickups in each zone for the next hour.
+- **Forecast to beat**: the count from the same hour last week.
 - **Metric**: mean absolute error (MAE) in pickups per zone-hour.
-- **Decision rule**: May decides, a gap under 1 pickup keeps the weekly rule, and June confirms once.
+- **Rows**: May chooses the model, and June is scored once.
 
-A project contract names the options, the metric, and the rule that will choose among them.
+Does a model forecast next-hour pickups more accurately than the weekly rule, by how many pickups, in which zones and hours?
 
-An **answerable forecast question** names what to predict, for whom, and when the prediction must be available. A **candidate claim** gives the data a comparison it could support or contradict. The deliverable is a recommendation among named options. Fix the metric and the decision rule before opening the data, so no result can shape the rule.
+An **answerable forecast question** names what to predict, for whom, and when the prediction must be available. A **candidate claim** gives the data a comparison it could support or contradict. Name what is predicted, the simple forecast to beat, the metric, and which rows choose and which rows test, before opening the data.
 
 - Lecture 07, visualization contract. Demo 1 opening. Final contract.
 - Source: [Rules of Machine Learning, Rule 2](https://developers.google.com/machine-learning/guides/rules-of-ml)
@@ -238,7 +238,7 @@ Choose the scoring rule before comparing forecasts. Score both forecasts on iden
 
 ![Two line charts of June error by New York hour, in pickups and as a percent of the mean count](media/taxi_hourly_error.png)
 
-Grouped test error, in units and as a share of the group's mean, shows where a small miss is too large to plan from.
+Grouped test error, in units and as a share of the group's mean, shows where a small miss is a large share of the count.
 
 ![Line chart of recorded JFK pickups and both forecasts for June 1 to 7](media/taxi_final_results.png)
 
@@ -254,13 +254,13 @@ Refit the frozen pipeline on training plus validation and score the test rows on
 # Write the claim the comparison supports
 
 - **Unsupported**: "The model predicts taxi demand accurately, so dispatch should use it across New York."
-- **Supported**: "Switch only where the gain is clear. In June 2023 the forest missed by 22.2 recorded pickups per zone-hour across 12 zones, and the weekly rule by 32.3."
-- **By group**: the weekly rule stays at 03:00 and 07:00, where May's gain was under 1 pickup per zone-hour.
-- **Limits**: plan from neither forecast from 00:00 to 05:59, when the forest's miss is 25 to 37 percent of the mean count. One test month cannot show other seasons or other holidays.
+- **Supported**: "In June 2023 the forest missed by 22.2 recorded pickups per zone-hour across 12 zones, and the weekly rule by 32.3."
+- **By group**: the forest had the lower MAE in all 12 zones and all 24 local hours.
+- **Limits**: from 00:00 to 05:59 the forest misses by 25 to 37 percent of the mean count and the weekly rule by 31 to 48 percent. One test month cannot show other seasons or other holidays.
 
-A supported claim names the chosen option, the error with its unit and rows, the groups that differ, and the limits.
+A supported claim names the gap with its unit and rows, the groups, and the limits.
 
-Give the answer first, with a number, its unit and the rows it covers. Recommend one of the named options. Report error in the stakeholder's units and as a share of the typical value, by group. State where the forecast should not be relied on and what the test period cannot show. Limit the claim to the tested places and times. Report the result even if the baseline wins. Before reporting, restart and run every notebook in order from an empty `output/` folder. Commit after each checkpoint, so a broken step costs one question's work.
+Give the answer first, with a number, its unit and the rows it covers. Report the gap in the stakeholder's units and as a share of the typical value, by group. State what the test period cannot show. Limit the claim to the tested places and times. Report the result even if the baseline wins. Before reporting, restart and run every notebook in order from an empty `output/` folder. Commit after each checkpoint, so a broken step costs one question's work.
 
 - Lecture 07, claims and figures. Demo 4, step 8. Final Q9.
 - Source: [TRIPOD+AI checklist](https://www.tripod-statement.org/)

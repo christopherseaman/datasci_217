@@ -14,7 +14,7 @@ jupyter:
 
 # Demo 4: Decide what dispatch can rely on
 
-The dispatch planning team asks whether a model should replace its weekly rule, the same hour last week. May chooses one of three options: keep the weekly rule, switch to the model, or switch only where the gain is clear. June measures that choice once and shows where neither forecast is close enough to plan from.
+The dispatch planning team asks whether a model forecasts next-hour pickups in each zone more accurately than its weekly rule, the same hour last week. May chooses the model. June measures both forecasts once and shows in which zones and hours the misses are largest.
 
 Run the cells from top to bottom.
 
@@ -82,10 +82,7 @@ print(f"train {X_train.shape}, validation {X_validation.shape}")
 
 ## 2. Does any candidate improve on the weekly rule in May?
 
-Demo 1 fixed the rule: May **mean absolute error (MAE)** decides, in pickups per zone-hour. Its two thresholds apply before any validation score is read.
-
-- **Tie:** A gap under 1 pickup per zone-hour keeps the weekly rule, because dispatch sends whole taxis.
-- **Reliance:** An average miss above 25 percent of the mean count is too large to plan from.
+Demo 1 named the metric: **mean absolute error (MAE)** in pickups per zone-hour. The lowest May MAE chooses the model.
 
 Compare five candidates on the same May rows, as Lecture 10's model selection steps do.
 
@@ -105,8 +102,6 @@ CATEGORICAL = ["pickup_zone_id"]
 NUMERIC = [name for name in FEATURES if name not in CATEGORICAL]
 BASELINE = "weekly_baseline"
 CANDIDATE = "selected_model"
-TIE = 1.0        # pickups per zone-hour
-RELY_SHARE = 25  # percent of the mean count
 
 def build_pipeline(model):
     numeric_pipeline = Pipeline([
@@ -154,12 +149,12 @@ display(comparison.round(3))
 - `ridge_alpha_1000` 24.282, with 58 clipped
 - `random_forest` 21.911, with 0 clipped
 
-Freeze the candidate with the lowest May MAE when it leads the weekly rule by at least the tie gap.
+Freeze the candidate with the lowest May MAE.
 
 ```python
 best = comparison.drop(index=BASELINE)["may_mae"].idxmin()
 gap = may_mae[BASELINE] - may_mae[best]
-selected = best if gap >= TIE else BASELINE
+selected = best
 
 fig, ax = plt.subplots(figsize=(7, 3))
 ax.barh(comparison.index, comparison["may_mae"],
@@ -168,10 +163,10 @@ ax.set_title(f"May: {selected} misses by {gap:.1f} fewer pickups than the weekly
 ax.set_xlabel("May MAE (pickups per zone-hour)")
 plt.tight_layout()
 plt.show()
-print(f"Frozen model: {selected}, {gap:.1f} pickups under the weekly rule (tie gap {TIE})")
+print(f"Frozen model: {selected}, {gap:.1f} pickups under the weekly rule")
 ```
 
-**Expect:** five bars with `random_forest` shortest, then `Frozen model: random_forest, 7.5 pickups under the weekly rule (tie gap 1.0)`. The three Ridge bars differ by 0.25 pickups, so `alpha` matters little here. The forest leads the best Ridge by 2.1.
+**Expect:** five bars with `random_forest` shortest, then `Frozen model: random_forest, 7.5 pickups under the weekly rule`. The three Ridge bars differ by 0.25 pickups, so `alpha` matters little here. The forest leads the best Ridge by 2.1.
 
 ## 3. How close is each May forecast? MAE, RMSE and R2
 
@@ -205,67 +200,6 @@ display(validation_metrics.round(3))
 ```
 
 **Expect:** two rows over 8,928 May zone-hours. The weekly rule scores MAE 29.437, RMSE 46.378 and R2 0.876. The forest, saved as `selected_model`, scores 21.911, 33.280 and 0.936.
-
-### Where is the May gain clear?
-
-Apply the tie gap within each zone and each New York hour. A **gain** is the weekly rule's MAE minus the model's MAE on the same rows. `slice_table` also reports the model's MAE as a share of the mean count.
-
-```python
-def add_errors(predictions):
-    rows = predictions.copy()
-    rows["local_time"] = rows["target_hour_utc"].dt.tz_convert("America/New_York")
-    rows["local_hour"] = rows["local_time"].dt.hour
-    rows["baseline_absolute_error"] = (rows["baseline_prediction"] - rows["actual"]).abs()
-    rows["model_absolute_error"] = (rows["model_prediction"] - rows["actual"]).abs()
-    return rows
-
-def slice_table(groups):
-    table = groups.agg(
-        n=("actual", "count"),
-        mean_count=("actual", "mean"),
-        weekly_rule_mae=("baseline_absolute_error", "mean"),
-        model_mae=("model_absolute_error", "mean"),
-    )
-    table["model_share_pct"] = 100 * table["model_mae"] / table["mean_count"]
-    table["gain"] = table["weekly_rule_mae"] - table["model_mae"]
-    return table
-
-may_rows = add_errors(validation_predictions)
-may_zones = slice_table(may_rows.groupby("pickup_zone_id"))
-may_hours = slice_table(may_rows.groupby("local_hour"))
-tied_zones = may_zones.index[may_zones["gain"] < TIE].tolist()
-tied_hours = may_hours.index[may_hours["gain"] < TIE].tolist()
-
-fig, ax = plt.subplots(figsize=(9, 3.5))
-ax.bar(may_hours.index, may_hours["gain"], color="#287271")
-ax.axhline(TIE, linestyle="--", color="black", label="tie gap, 1 pickup")
-ax.set_title("May: the gain clears the tie gap at 22 of 24 hours")
-ax.set_xlabel("Target hour (New York)")
-ax.set_ylabel("Weekly rule MAE minus model MAE")
-ax.set_xticks(range(0, 24, 3))
-ax.legend()
-plt.tight_layout()
-plt.show()
-
-display(may_zones.sort_values("gain").head(3).round(1))
-display(may_hours.sort_values("gain").head(3).round(1))
-if selected == BASELINE:
-    option = "Keep the weekly rule"
-elif tied_zones or tied_hours:
-    option = "Switch only where the gain is clear"
-else:
-    option = "Switch to the model"
-print(f"Tied zones: {tied_zones}. Tied hours: {tied_hours}.")
-print("Frozen recommendation:", option)
-```
-
-**Expect:** the bars stand above the dashed tie line at every hour except 03:00 and 07:00. Then two three-row tables and two printed lines.
-
-- **Zones:** The smallest gains are 4.8 pickups in zone 230, 5.1 in zone 142 and 5.2 in zone 170. All 12 zones clear the tie gap.
-- **Hours:** The gain is 0.6 at 03:00 and 0.9 at 07:00, over 372 zone-hours each. Both are ties. 04:00 clears the gap at 1.1.
-- **Printed:** `Tied zones: []. Tied hours: [3, 7].` and `Frozen recommendation: Switch only where the gain is clear`.
-
-The rule keeps the weekly rule at 03:00 and 07:00 and switches everywhere else. June cannot change this choice.
 
 ## 4. What is frozen, and which inputs did the forest rely on in May?
 
@@ -317,7 +251,7 @@ Related measurements can substitute for one another, so this ranking describes h
 
 Rebuild the forest from the saved row and refit the same pipeline on January through May. The last May target ends at the first June cutoff. This historical exercise allows zero delay for reporting and refitting at that boundary. Dispatch would need an earlier fitting cutoff to allow processing time.
 
-Open the June files and score both forecasts once on the same rows. With each successive forecast, completed June hours can supply past counts. The pipeline settings and recommendation use only January through May targets.
+Open the June files and score both forecasts once on the same rows. With each successive forecast, completed June hours can supply past counts. The pipeline settings use only January through May targets.
 
 ```python
 saved_spec = pd.read_csv(output_dir / "04_model_spec.csv").iloc[0]
@@ -351,10 +285,30 @@ display(test_metrics.round(3))
 
 ## 6. Where are June misses largest? Metrics by zone
 
-Compute both forecasts' metrics within each zone over the same test rows.
+Compute both forecasts' metrics within each zone over the same test rows. A **gain** is the weekly rule's MAE minus the model's MAE on the same rows. `slice_table` also reports each MAE as a share of the mean count.
 
 ```python
 ZONE_METRIC_COLUMNS = ["model", "pickup_zone_id", "n", "mae", "rmse", "r2"]
+
+def add_errors(predictions):
+    rows = predictions.copy()
+    rows["local_time"] = rows["target_hour_utc"].dt.tz_convert("America/New_York")
+    rows["local_hour"] = rows["local_time"].dt.hour
+    rows["baseline_absolute_error"] = (rows["baseline_prediction"] - rows["actual"]).abs()
+    rows["model_absolute_error"] = (rows["model_prediction"] - rows["actual"]).abs()
+    return rows
+
+def slice_table(groups):
+    table = groups.agg(
+        n=("actual", "count"),
+        mean_count=("actual", "mean"),
+        weekly_rule_mae=("baseline_absolute_error", "mean"),
+        model_mae=("model_absolute_error", "mean"),
+    )
+    for name in ("weekly_rule", "model"):
+        table[f"{name}_share_pct"] = 100 * table[f"{name}_mae"] / table["mean_count"]
+    table["gain"] = table["weekly_rule_mae"] - table["model_mae"]
+    return table
 
 zone_tables = []
 for zone in sorted(test_predictions["pickup_zone_id"].unique()):
@@ -383,16 +337,16 @@ plt.show()
 **Expect:** 12 rows of 720 zone-hours and 12 pairs of bars, with the forest's bar shorter in every pair.
 
 - **Largest misses:** JFK Airport at 34.2 pickups and LaGuardia Airport at 32.1. The weekly rule misses by 43.1 and 40.3 there.
-- **Share of the mean count:** LaGuardia is highest at 19.3 percent, and Murray Hill lowest at 10.9. No zone passes the 25 percent limit.
+- **Share of the mean count:** LaGuardia is highest at 19.3 percent, and Murray Hill lowest at 10.9.
 - **Gain:** From 7.3 pickups at Murray Hill and Upper West Side South to 15.7 at Upper East Side South.
 
 ### Find the local hours where June misses are large
 
-Dispatch asks at which New York hours it can plan from the forecast. Compare the miss in pickups with the miss as a share of the mean count.
+Dispatch asks at which New York hours the misses are largest. Compare the miss in pickups with the miss as a share of the mean count.
 
 ```python
 june_hours = slice_table(june_rows.groupby("local_hour"))
-low_trust = june_hours.index[june_hours["model_share_pct"] > RELY_SHARE].tolist()
+largest_share = june_hours["model_share_pct"].nlargest(6).index.sort_values().tolist()
 display(june_hours.round(1))
 
 fig, axes = plt.subplots(2, 1, figsize=(9, 6))
@@ -402,26 +356,24 @@ axes[0].set_title("June: both forecasts miss by the fewest pickups overnight")
 axes[0].set_ylabel("June MAE (pickups)")
 axes[0].legend()
 axes[1].plot(june_hours.index, june_hours["model_share_pct"], color="#287271", marker="o")
-axes[1].axhline(RELY_SHARE, linestyle="--", color="black", label="reliance limit, 25 percent")
 axes[1].set_title("Overnight, that small miss is a quarter to a third of the mean count")
 axes[1].set_ylabel("Forest MAE, percent of mean count")
 axes[1].set_xlabel("Target hour (New York)")
-axes[1].legend()
 for ax in axes:
     ax.set_xticks(range(0, 24, 3))
 plt.tight_layout()
 plt.savefig(output_dir / "04_hourly_error.png", dpi=150)
 plt.show()
-print("Hours above the reliance limit:", low_trust)
+print("Six hours with the largest share:", largest_share)
 ```
 
-**Expect:** 24 rows of 360 zone-hours each, two panels, then `Hours above the reliance limit: [0, 1, 2, 3, 4, 5]`.
+**Expect:** 24 rows of 360 zone-hours each, two panels, then `Six hours with the largest share: [0, 1, 2, 3, 4, 5]`.
 
 - **Pickups:** The forest's MAE is lowest at 04:00, 3.9 pickups, and highest at 22:00, 38.6. Its line sits below the weekly rule's at all 24 hours.
 - **Share:** At 04:00 the mean count is 12.4, so 3.9 pickups is 31.2 percent. The share peaks at 37.3 percent at 03:00 and stays at 18.0 percent or less from 06:00 on.
 - **Gain:** The largest gain is 23.0 pickups at 18:00. From 02:00 to 06:00 the gain is 2.0 pickups or less.
 
-A miss of 4 pickups sounds small until the zone expects 12. Dispatch should plan from neither forecast between 00:00 and 05:59.
+A miss of 4 pickups sounds small until the zone expects 12.
 
 ### Does the result hold in each June week?
 
@@ -536,20 +488,19 @@ Before reporting, restart the runtime and run all four notebooks in order from a
 Write the summary sentence the evidence supports.
 
 - **Unsupported:** "The model predicts taxi demand accurately, so dispatch should use it across New York." It gives no error, month or zone. The records count pickups, which leave out unmet requests.
-- **Supported:** "Switch only where the gain is clear. In June 2023 the forest missed by 22.2 recorded pickups per zone-hour across 12 zones, and the weekly rule by 32.3."
+- **Supported:** "In June 2023 the forest missed by 22.2 recorded pickups per zone-hour across 12 zones, and the weekly rule by 32.3."
 
 Pair each limitation with the step that produced it.
 
 - **12 zones, the busiest in the January file:** Demo 1, step 3.
 - **Recorded pickups only:** Demo 1, step 8.
 - **Absent hours counted as 0:** Demo 2, steps 2 and 3.
-- **Ties at 03:00 and 07:00 rest on 372 May rows each:** Step 3. June's gains there were 1.3 and 5.4 pickups.
 - **Importance shows what the forest read, not what causes pickups:** Step 4.
 - **Zero delay between a completed hour and the next forecast:** Step 5.
-- **Overnight misses above 25 percent of the mean count:** Step 6.
+- **Overnight misses of 25 to 37 percent of the mean count:** Step 6.
 - **One test month, with a holiday effect in four of five weeks:** Step 6.
 
-Write a report that can travel with its figures. Give the recommendation first, then show the data, training patterns, forecast design, results, and limitations.
+Write a report that can travel with its figures. Give the answer first, then show the data, training patterns, forecast design, results, and limitations.
 
 ```python
 from IPython.display import Markdown, display
@@ -562,9 +513,9 @@ model_names = {BASELINE: "Weekly rule", CANDIDATE: "Random forest"}
 june_mae = test_metrics.set_index("model")["mae"]
 top_input = importance.sort_values("mean_mae_increase", ascending=False).iloc[0]
 worst_zone = june_zones["model_mae"].idxmax()
-kept = " and ".join([zone_names[zone] for zone in tied_zones] + [f"{hour:02d}:00" for hour in tied_hours])
-assert low_trust == list(range(low_trust[0], low_trust[-1] + 1)), "List the hours above the limit one by one."
-low_trust_share = june_hours.loc[low_trust, "model_share_pct"]
+lower, higher = june_mae.idxmin(), june_mae.idxmax()
+assert largest_share == list(range(largest_share[0], largest_share[-1] + 1)), "List the hours one by one."
+night = june_hours.loc[largest_share]
 panel_rows = pd.read_parquet(find("02_model_table.parquet"), columns=["pickup_zone_id", "source_observed"])
 laguardia_pct = 100 * panel_rows.loc[panel_rows["pickup_zone_id"] == 138, "source_observed"].mean()
 
@@ -580,12 +531,15 @@ brief = f"""# June dispatch forecast
 
 ## Executive Summary
 
-{option}. May's rule picks the random forest in {len(may_zones) - len(tied_zones)} of 12 zones
-and {len(may_hours) - len(tied_hours)} of 24 local hours. The weekly rule stays at {kept}, where May's
-gain was under 1 pickup per zone-hour. In June the forest missed by {june_mae[CANDIDATE]:.1f} pickups
-per zone-hour and the weekly rule by {june_mae[BASELINE]:.1f}. Plan from neither forecast from
-{low_trust[0]:02d}:00 to {low_trust[-1]:02d}:59, when the forest's miss is {low_trust_share.min():.0f}
-to {low_trust_share.max():.0f} percent of the mean count.
+One forecast is the recorded pickup count in one zone for the next hour. May chose the random
+forest. In June 2023 the {model_names[lower].lower()} had the lower MAE, {june_mae[lower]:.1f} pickups per
+zone-hour against {june_mae[higher]:.1f} for the {model_names[higher].lower()}, a gap of
+{june_mae[higher] - june_mae[lower]:.1f}. The forest's MAE was lower in {(june_zones["gain"] > 0).sum()} of 12
+zones and {(june_hours["gain"] > 0).sum()} of 24 local hours. Both forecasts miss by the largest share of
+the mean count from {largest_share[0]:02d}:00 to {largest_share[-1]:02d}:59: the forest by
+{night["model_share_pct"].min():.0f} to {night["model_share_pct"].max():.0f} percent and the weekly rule by
+{night["weekly_rule_share_pct"].min():.0f} to {night["weekly_rule_share_pct"].max():.0f} percent. One test
+month cannot show other seasons or other holidays.
 
 ## Data and Cleaning
 
@@ -610,7 +564,7 @@ Juneteenth, June 19).
 ## Forecast Design
 
 Each forecast uses counts from completed hours and the target hour's calendar. January through April
-train five candidates. May MAE selects the recommendation, and a gap under 1 pickup is a tie. The
+train five candidates. May MAE selects the model. The
 final forest fit uses January through May. Both forecasts use the same June rows.
 
 ## Model Results
@@ -644,4 +598,4 @@ report_path.write_text(brief + "\n")
 display(Markdown(brief.replace("](0", "](output/0")))
 ```
 
-Open `output/04_dispatch_brief.md` beside its four figures. The recommendation applies to the places, times and pickup records named in the report.
+Open `output/04_dispatch_brief.md` beside its four figures. The answer applies to the places, times and pickup records named in the report.

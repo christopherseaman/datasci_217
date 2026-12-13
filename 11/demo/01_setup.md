@@ -14,14 +14,11 @@ jupyter:
 
 # Demo 1: Verify the release and clean the sampled trips
 
-The dispatch planning team estimates next-hour pickups in each zone with one rule: the same hour last week. The team asks whether a model should replace that rule. The answer is one of three options: keep the weekly rule, switch to the model, or switch only where the gain is clear.
+The dispatch planning team estimates next-hour pickups in each zone with one rule: the same hour last week. The team asks whether a model forecasts next-hour pickups in each zone more accurately than that rule. The answer says by how many pickups, and in which zones and hours.
 
-The team fixed the decision rule before opening any data:
-
-- **Metric**: mean absolute error in pickups per zone-hour.
-- **May decides**: the lower May error wins. A gap under 1 pickup per zone-hour is a tie, and a tie keeps the weekly rule.
-- **Reliance limit**: an average miss above 25 percent of the mean count is too large to plan from.
-- **June confirms**: June rows are scored once, after the choice.
+- **Metric**: mean absolute error (MAE) in pickups per zone-hour.
+- **May chooses**: validation rows choose the model.
+- **June tests**: test rows are scored once, after the choice.
 
 Use the January to June 2023 release for 12 New York taxi zones. Check which trips the release covers before choosing the counts to predict.
 

@@ -135,7 +135,7 @@ def split_timeline(table):
         ax.axvspan(start, end, color=color, alpha=0.45, linewidth=0)
         ax.text(start + (end - start) / 2, top * 0.97, label, ha="center", va="top", fontsize=10)
     ax.text(pd.Timestamp("2023-01-04 12:00"), top * 0.97, "history only", rotation=90, ha="center", va="top", fontsize=10)
-    ax.set(title="The target hour assigns each row: January to April fit, May decides, June tests",
+    ax.set(title="The target hour assigns each row: January to April fit, May chooses, June tests",
            xlabel="Target day (New York)", ylabel="Pickups per day, 12 zones (thousands)",
            ylim=(0, top), xlim=(pd.Timestamp("2023-01-01"), pd.Timestamp("2023-07-01")))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
@@ -206,7 +206,7 @@ def hourly_error(june):
         mean_count=("actual", "mean"), weekly_rule=("weekly_rule_miss", "mean"), forest=("forest_miss", "mean"))
     hours["share"] = 100 * hours["forest"] / hours["mean_count"]
     print(hours.round(1))
-    assert hours.index[hours["share"] > 25].tolist() == [0, 1, 2, 3, 4, 5]
+    assert hours["share"].nlargest(6).index.sort_values().tolist() == [0, 1, 2, 3, 4, 5]
     assert hours.loc[4].round(1).tolist() == [12.4, hours.loc[4, "weekly_rule"].round(1), 3.9, 31.2]
     fig, axes = plt.subplots(2, 1, figsize=(8, 5.6), sharex=True, layout="constrained")
     axes[0].plot(hours.index, hours["weekly_rule"], "--o", color="0.4", label="Weekly rule")
@@ -214,10 +214,8 @@ def hourly_error(june):
     axes[0].set(title="June: both forecasts miss by the fewest pickups overnight", ylabel="MAE (pickups)")
     axes[0].legend(frameon=False)
     axes[1].plot(hours.index, hours["share"], "-o", color=TEAL)
-    axes[1].axhline(25, linestyle="--", color="black", label="reliance limit, 25 percent")
     axes[1].set(title="Overnight, that small miss is a quarter to a third of the mean count",
                 ylabel="Forest MAE,\npercent of mean count", xlabel="Target hour (New York)", xticks=range(0, 24, 3))
-    axes[1].legend(frameon=False)
     save(fig, "taxi_hourly_error.png")
 
 
