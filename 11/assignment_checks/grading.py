@@ -2193,7 +2193,7 @@ def check_report(sub: Submission, points: int) -> tuple[int, str]:
             position = headings.index(heading.lower(), position) + 1
         else:
             problems.append(f"the heading '## {heading}' is missing or out of order")
-    if re.search(r"\[(?:value|state|summarize|report|describe|replace|compare|give)\b[^\]]*\]", text, flags=re.I):
+    if re.search(r"\[(?:value|which|summarize|report|describe|replace|compare|give)\b[^\]]*\]", text, flags=re.I):
         problems.append("a bracketed scaffold placeholder remains")
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in text.splitlines()
             if line.strip().startswith("|") and not re.fullmatch(r"[\s:|-]+", line.strip())]
@@ -2213,7 +2213,7 @@ def check_report(sub: Submission, points: int) -> tuple[int, str]:
             if key not in found:
                 problems.append(f"no metrics row for {key[0]} {key[1]}")
             elif key in saved:
-                values = numbers(text_series(found[key][2:6]))[0]
+                values = numbers(text_series([*found[key][2:5], found[key][5].replace(",", "")]))[0]
                 if not (same(values[:3], saved[key][:3], tolerance=0.0051).all() and values[3] == saved[key][3]):
                     problems.append(f"the {key[0]} {key[1]} row differs from the saved metrics file")
     for image in REPORT_IMAGES:

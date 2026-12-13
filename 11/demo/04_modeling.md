@@ -23,311 +23,324 @@ Run the cells from top to bottom.
 %pip install -q --no-warn-conflicts pandas==3.0.5 pyarrow==25.0.0 numpy==2.3.3 matplotlib==3.11.1 scikit-learn==1.9.0
 ```
 
-## 1. Open the table and the recorded evaluation policy
+## 1. Open the training and validation files
 
-Use the table and split manifest from Demos 2 and 3. A fresh runtime can download the course copies.
+Use the matching X and y files from Demo 3. A fresh runtime can download the course copies. The June test files stay unopened until step 5.
 
 ```python
-import hashlib
 import json
 from pathlib import Path
 from urllib.request import urlretrieve
 
-import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import Ridge
-from sklearn.metrics import mean_absolute_error, mean_squared_error
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 base_url = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11/demo/data"
-paths = {}
-for filename in ("02_model_table.parquet", "03_split_manifest.json"):
-    path = Path("output") / filename
+output_dir = Path("output")
+output_dir.mkdir(exist_ok=True)
+
+TARGET = "pickup_count"
+FEATURES = [
+    "pickup_zone_id", "lag_1", "lag_24", "lag_168", "rolling_mean_24",
+    "rolling_mean_168", "target_hour_sin", "target_hour_cos", "is_weekend",
+]
+ID_COLUMNS = ["row_id", "pickup_zone_id", "target_hour_utc"]
+
+def find(filename):
+    path = output_dir / filename
     if not path.exists():
         path = Path("data") / filename
         path.parent.mkdir(exist_ok=True)
         if not path.exists():
             urlretrieve(f"{base_url}/{filename}", path)
-    paths[filename] = path
     print("Read", path)
+    return path
 
-policy = json.loads(paths["03_split_manifest.json"].read_text())
-table_hash = hashlib.sha256(paths["02_model_table.parquet"].read_bytes()).hexdigest()
-assert table_hash == policy["model_table_sha256"], "Rerun Demo 3 using this model table to regenerate its split manifest."
-table = pd.read_parquet(paths["02_model_table.parquet"])
-FEATURES = policy["features"]
-TARGET = policy["target"]
-assert policy["grain"] == ["pickup_zone_id", "target_hour_utc"]
-assert TARGET == "pickup_count" and TARGET not in FEATURES
-assert not table.duplicated(policy["grain"]).any()
-assert str(table["target_hour_utc"].dt.tz) == "UTC"
+def load_split(name):
+    X = pd.read_parquet(find(f"03_X_{name}.parquet"))
+    y = pd.read_parquet(find(f"03_y_{name}.parquet"))
+    assert X["row_id"].tolist() == y["row_id"].tolist(), "Rerun Demo 3 to save matching X and y files."
+    assert X["target_hour_utc"].dt.tz is not None
+    return X, y[TARGET]
 
-validation_start = pd.Timestamp(policy["boundaries"]["validation_start"], tz=policy["timezone"])
-test_start = pd.Timestamp(policy["boundaries"]["test_start"], tz=policy["timezone"])
-target_time = table["target_hour_utc"]
-train_mask = target_time < validation_start
-validation_mask = (target_time >= validation_start) & (target_time < test_start)
-test_mask = target_time >= test_start
-counts = {"train": int(train_mask.sum()), "validation": int(validation_mask.sum()),
-          "test": int(test_mask.sum())}
-assert counts == policy["rows"] and sum(counts.values()) == len(table)
-assert policy["cutoff"] == "start of target hour"
-label_delay = pd.Timedelta(hours=policy["label_available_after_hours"])
-assert target_time[train_mask].max() + label_delay <= validation_start
-assert target_time[train_mask | validation_mask].max() + label_delay <= test_start
-display(pd.Series(counts, name="rows").to_frame())
-
-train = table.loc[train_mask]
-validation = table.loc[validation_mask]
+X_train, y_train = load_split("train")
+X_validation, y_validation = load_split("validation")
+print(f"train {X_train.shape}, validation {X_validation.shape}")
 ```
 
-**Expect:** 32,532 training rows, 8,928 validation rows, and 8,640 test rows. The June count checks coverage; its pickup counts and predictions stay outside the comparison.
+**Expect:** `train (32532, 11), validation (8928, 11)`. Each X file holds three identifiers and nine features, with `pickup_zone_id` counted in both.
 
-## 2. Does the pipeline improve on the weekly rule in May?
+## 2. Does a pipeline improve on the weekly rule in May?
 
-Freeze the comparison before reading validation scores. The weekly rule predicts the count from 168 elapsed hours earlier. The Ridge candidate combines the zone, local calendar, lags, and rolling means. May MAE decides the recommendation. RMSE describes larger misses, and an MAE tie favors the weekly rule.
+Freeze the comparison before reading validation scores. May **mean absolute error (MAE)**, the average size of a miss in pickups per zone-hour, decides the recommendation. A tie keeps the weekly rule. Report **root mean squared error (RMSE)** alongside MAE because it gives large misses more weight.
+
+The weekly rule predicts the count from 168 elapsed hours earlier. The Ridge candidate combines the zone, local calendar, lags, and rolling means. Ridge shrinks the fitted coefficients, which is useful when lags and rolling means carry related information. Use the preset `alpha=10.0` for both fits.
 
 - **Zone:** One-hot encode each zone ID as its own 0/1 column.
-- **Calendar and counts:** Past counts carry daily and weekly patterns. Numeric hour, weekday, and month each add a linear adjustment. The weekend flag adds a separate shift. Scale the numeric inputs so Ridge's penalty applies on a common scale.
+- **Calendar and counts:** Past counts carry daily and weekly patterns. The hour's sine and cosine place 23:00 next to midnight. The weekend flag adds a separate shift. Scale the numeric inputs so Ridge's penalty applies on a common scale.
 - **Missing values:** Fit the imputers inside the pipeline, along with the encoder and scaler. This release's eligible features are complete.
 - **Predictions:** Clip negative pipeline values to zero because pickup counts cannot be negative.
 
 ```python
 CATEGORICAL = ["pickup_zone_id"]
 NUMERIC = [name for name in FEATURES if name not in CATEGORICAL]
-BASELINE = "lag_168_baseline"
+BASELINE = "weekly_baseline"
 CANDIDATE = "ridge_pipeline"
-assert policy["baseline"] == policy["tie_break"] == BASELINE
-assert policy["candidate"] == CANDIDATE
-assert policy["primary_metric"] == "MAE" and policy["secondary_metric"] == "RMSE"
 
-numeric_pipeline = Pipeline([
-    ("impute", SimpleImputer(strategy="median")),
-    ("scale", StandardScaler()),
-])
-categorical_pipeline = Pipeline([
-    ("impute", SimpleImputer(strategy="most_frequent")),
-    ("one_hot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
-])
-preprocessor = ColumnTransformer([
-    ("zone", categorical_pipeline, CATEGORICAL),
-    ("numeric", numeric_pipeline, NUMERIC),
-])
-model = Ridge(alpha=policy["ridge_alpha"])
-ridge_pipeline = Pipeline([
-    ("preprocess", preprocessor),
-    ("model", model),
-])
-print(type(model).__name__, model.get_params(deep=False))
-print("Features:", ", ".join(FEATURES))
-```
-
-**Expect:** Ridge with `alpha=10.0` and the ten features from Demo 3. Reuse this specification for the final fit.
-
-```python
-def compare(split, rows):
-    actual = rows[TARGET]
-    predictions = {
-        BASELINE: rows["lag_168"],
-        CANDIDATE: np.maximum(ridge_pipeline.predict(rows[FEATURES]), 0),
-    }
-    scores = pd.DataFrame([
-        {
-            "split": split,
-            "candidate": name,
-            "MAE": mean_absolute_error(actual, forecast),
-            "RMSE": np.sqrt(mean_squared_error(actual, forecast)),
-            "n": len(actual),
-        }
-        for name, forecast in predictions.items()
+def build_pipeline(model):
+    numeric_pipeline = Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("scale", StandardScaler()),
     ])
-    return predictions, scores
+    categorical_pipeline = Pipeline([
+        ("impute", SimpleImputer(strategy="most_frequent")),
+        ("one_hot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+    ])
+    preprocessor = ColumnTransformer([
+        ("zone", categorical_pipeline, CATEGORICAL),
+        ("numeric", numeric_pipeline, NUMERIC),
+    ])
+    return Pipeline([("preprocess", preprocessor), ("model", model)])
 
-ridge_pipeline.fit(train[FEATURES], train[TARGET])
-_, validation_scores = compare("validation", validation)
-validation_scores = validation_scores.sort_values("MAE", kind="stable").reset_index(drop=True)
-selected_candidate = validation_scores.loc[0, "candidate"]
-display(validation_scores.round(1))
-print("Frozen recommendation:", selected_candidate)
+model = Ridge(alpha=10.0, random_state=217)
+ridge_pipeline = build_pipeline(model)
+ridge_pipeline.fit(X_train[FEATURES], y_train)
+
+raw_validation = ridge_pipeline.predict(X_validation[FEATURES])
+baseline_validation = X_validation["lag_168"]
+model_validation = np.maximum(raw_validation, 0)
+baseline_mae = mean_absolute_error(y_validation, baseline_validation)
+model_mae = mean_absolute_error(y_validation, model_validation)
+selected = CANDIDATE if model_mae < baseline_mae else BASELINE
+print(f"Negative pipeline forecasts clipped to zero: {(raw_validation < 0).sum()}")
+print(f"May MAE: {BASELINE} {baseline_mae:.1f}, {CANDIDATE} {model_mae:.1f}")
+print("Frozen recommendation:", selected)
 ```
 
-**Expect:** each forecast covers 8,928 May zone-hours. Ridge scores MAE 25.0 and RMSE 36.5, versus 29.4 and 46.4 for the weekly rule. The frozen recommendation is `ridge_pipeline` because it has the lower May MAE.
+**Expect:** `Negative pipeline forecasts clipped to zero: 226`, then `May MAE: weekly_baseline 29.4, ridge_pipeline 24.0` and `Frozen recommendation: ridge_pipeline`.
 
-### Which inputs did Ridge rely on in May?
+## 3. How close is each May forecast? MAE, RMSE and R2
 
-Dispatch asks which inputs drove the May result. Shuffle one validation feature at a time and score the pipeline fitted on January through April. A larger increase in MAE means the forecast relied more on that input. Use the same nonnegative predictions as the dispatch comparison.
+Save both forecasts beside the recorded count for every May row. Score both with `mean_absolute_error`, the square root of `mean_squared_error`, and `r2_score`.
 
 ```python
-from sklearn.inspection import permutation_importance
+PREDICTION_COLUMNS = ID_COLUMNS + ["actual", "baseline_prediction", "model_prediction"]
+METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
-def dispatch_score(model, X, y):
-    return -mean_absolute_error(y, model.predict(X).clip(min=0))
+def metrics_for(predictions):
+    rows = []
+    for name, column in [(BASELINE, "baseline_prediction"), (CANDIDATE, "model_prediction")]:
+        rows.append({
+            "model": name,
+            "mae": mean_absolute_error(predictions["actual"], predictions[column]),
+            "rmse": np.sqrt(mean_squared_error(predictions["actual"], predictions[column])),
+            "r2": r2_score(predictions["actual"], predictions[column]),
+            "n": len(predictions),
+        })
+    return pd.DataFrame(rows)[METRIC_COLUMNS]
 
-importance = permutation_importance(ridge_pipeline, validation[FEATURES], validation[TARGET],
-                                    scoring=dispatch_score, n_repeats=5, random_state=217)
-display(pd.Series(importance.importances_mean, index=FEATURES, name="Increase in May MAE")
-        .nlargest(3).round(1))
+validation_predictions = X_validation[ID_COLUMNS].copy()
+validation_predictions["actual"] = y_validation
+validation_predictions["baseline_prediction"] = baseline_validation
+validation_predictions["model_prediction"] = model_validation
+validation_metrics = metrics_for(validation_predictions)
+
+validation_predictions[PREDICTION_COLUMNS].to_parquet(output_dir / "04_validation_predictions.parquet", index=False)
+validation_metrics.to_csv(output_dir / "04_validation_metrics.csv", index=False)
+display(validation_metrics.round(3))
 ```
 
-Shuffling the week-old count increases May MAE by 51.6 pickups per zone-hour. The previous hour ranks second. Related measurements can substitute for one another, so this ranking describes how the fitted pipeline uses the available inputs.
+**Expect:** two rows over 8,928 May zone-hours. The weekly rule scores MAE 29.437, RMSE 46.378 and R2 0.876. Ridge scores 24.036, 35.667 and 0.927.
 
-Use the diagnostic to explain the May comparison. Keep the features and model settings frozen for June.
+## 4. What is frozen, and which inputs did Ridge rely on in May?
 
-## 3. How well does the frozen comparison work in June?
-
-Refit the same pipeline on January through May. The last May target ends at the first June cutoff. This historical exercise allows zero delay for reporting and refitting at that boundary. Dispatch would need an earlier fitting cutoff to allow processing time.
-
-Score both forecasts once on the same June rows. With each successive forecast, completed June hours can supply past counts. The pipeline settings and recommendation use only January through May targets.
+Record the model's module, class, settings and features in one row before opening June. `json.dumps` stores `get_params(deep=False)` in one CSV cell.
 
 ```python
-development = pd.concat([train, validation], ignore_index=True)
-ridge_pipeline.fit(development[FEATURES], development[TARGET])
-
-test = table.loc[test_mask]
-test_predictions, test_scores = compare("test", test)
-metrics_table = pd.concat([validation_scores, test_scores], ignore_index=True)
-metrics_table["selected"] = metrics_table["candidate"] == selected_candidate
-display(metrics_table.round(1))
+spec = pd.DataFrame([{
+    "estimator_module": "sklearn.linear_model",
+    "estimator_class": "Ridge",
+    "parameters_json": json.dumps(model.get_params(deep=False)),
+    "feature_columns": "|".join(FEATURES),
+    "random_state": 217,
+}])
+spec.to_csv(output_dir / "04_model_spec.csv", index=False)
+print(spec.loc[0, "parameters_json"])
 ```
 
-**Expect:** 8,640 June zone-hours for each forecast. Test MAE is 25.6 for Ridge and 32.3 for the weekly rule. Test RMSE is 37.8 for Ridge and 50.2 for the weekly rule. The `selected` column records the decision made in May.
+**Expect:** one JSON string that starts `{"alpha": 10.0` and includes `"random_state": 217`.
 
-## 4. Where should dispatch expect bigger misses?
-
-Compare test errors across zones and local hours. Save the paired baseline and pipeline forecasts for each row, plus summaries of the forecast recommended on May's results.
+Dispatch asks which inputs drove the May result. Shuffle one validation feature at a time and score the pipeline fitted on January through April. A larger increase in MAE means the forecast relied more on that input.
 
 ```python
-predictions = test[["pickup_zone_id", "target_hour_utc", "target_hour_local", "hour_of_day", TARGET]]
-predictions = predictions.rename(columns={TARGET: "actual"})
-for name, values in test_predictions.items():
-    predictions[name] = values
-predictions["prediction"] = predictions[selected_candidate]
-predictions["absolute_error"] = (predictions["actual"] - predictions["prediction"]).abs()
-predictions["squared_error"] = (predictions["actual"] - predictions["prediction"]) ** 2
-
-def error_slice(frame, group_column):
-    result = frame.groupby(group_column, as_index=False).agg(
-        observations=("actual", "size"),
-        actual_mean=("actual", "mean"),
-        prediction_mean=("prediction", "mean"),
-        MAE=("absolute_error", "mean"),
-        mean_squared_error=("squared_error", "mean"),
-    )
-    result["RMSE"] = np.sqrt(result["mean_squared_error"])
-    return result.drop(columns="mean_squared_error")
-
-zone_errors = error_slice(predictions, "pickup_zone_id")
-hour_errors = error_slice(predictions, "hour_of_day")
-display(zone_errors.sort_values("MAE", ascending=False).round(1))
-paired_errors = predictions[[BASELINE, CANDIDATE]].sub(predictions["actual"], axis="index")
-zone_comparison = paired_errors.abs().groupby(predictions["pickup_zone_id"]).mean()
-display(zone_comparison.round(1))
-
-output_dir = Path("output")
-output_dir.mkdir(exist_ok=True)
-predictions.to_parquet(output_dir / "04_test_predictions.parquet", index=False)
-metrics_table.to_csv(output_dir / "04_metrics.csv", index=False)
-zone_errors.to_csv(output_dir / "04_zone_error_summary.csv", index=False)
-hour_errors.to_csv(output_dir / "04_hour_error_summary.csv", index=False)
+result = permutation_importance(ridge_pipeline, X_validation[FEATURES], y_validation,
+                                scoring="neg_mean_absolute_error", n_repeats=10, random_state=217)
+importance = pd.DataFrame({
+    "feature": FEATURES,
+    "mean_mae_increase": result.importances_mean,
+    "std_mae_increase": result.importances_std,
+})
+importance.to_csv(output_dir / "04_permutation_importance.csv", index=False)
+display(importance.sort_values("mean_mae_increase", ascending=False).round(2))
 ```
 
-**Expect:** JFK and LaGuardia have the largest Ridge MAEs at 36.5 and 35.5 across 720 hours each. The weekly rule misses by 43.1 at JFK and 40.3 at LaGuardia.
+**Expect:** nine rows. Shuffling `lag_168` increases May MAE by 45.26 pickups per zone-hour (standard deviation 0.42). `lag_1` follows at 35.69 and `lag_24` at 14.58.
 
-Ridge improves on the weekly rule in every selected zone, including the two airports where errors remain largest.
+Related measurements can substitute for one another, so this ranking describes how the fitted pipeline uses the available inputs. Use the diagnostic to explain the May comparison. Keep the features and model settings frozen for June.
 
-## 5. What should the report show?
+## 5. How well does the frozen forecast work in June? Refit once
 
-Use both figures to judge the forecast at different scales.
+Rebuild Ridge from the saved row and refit the same pipeline on January through May. The last May target ends at the first June cutoff. This historical exercise allows zero delay for reporting and refitting at that boundary. Dispatch would need an earlier fitting cutoff to allow processing time.
 
-- Where do the two forecasts track the recorded counts at JFK?
-- At which hours are the misses largest?
+Open the June files and score both forecasts once on the same rows. With each successive forecast, completed June hours can supply past counts. The pipeline settings and recommendation use only January through May targets.
 
 ```python
-jfk_week = predictions.loc[predictions["pickup_zone_id"].eq(132)].iloc[:168]
-figure, axis = plt.subplots(figsize=(11, 4))
-axis.plot(jfk_week["target_hour_local"], jfk_week["actual"], label="Recorded", color="black")
-axis.plot(jfk_week["target_hour_local"], jfk_week[BASELINE], "--", label="Weekly rule")
-axis.plot(jfk_week["target_hour_local"], jfk_week[CANDIDATE], ":", label="Ridge")
-axis.set(title="JFK pickup forecasts, June 1 to 7", xlabel="Target hour (New York)", ylabel="Pickups")
-axis.xaxis.set_major_locator(mdates.DayLocator(tz=jfk_week["target_hour_local"].dt.tz))
-axis.xaxis.set_major_formatter(mdates.DateFormatter("%b %d", tz=jfk_week["target_hour_local"].dt.tz))
-axis.set_xlim(jfk_week["target_hour_local"].min(), jfk_week["target_hour_local"].max())
-axis.legend()
+saved_spec = pd.read_csv(output_dir / "04_model_spec.csv").iloc[0]
+assert saved_spec["feature_columns"].split("|") == FEATURES
+params = json.loads(saved_spec["parameters_json"])
+final_model = Ridge(alpha=params["alpha"], random_state=params["random_state"])
+final_pipeline = build_pipeline(final_model)
+final_pipeline.fit(pd.concat([X_train, X_validation], ignore_index=True)[FEATURES],
+                   pd.concat([y_train, y_validation], ignore_index=True))
+
+X_test, y_test = load_split("test")
+raw_test = final_pipeline.predict(X_test[FEATURES])
+test_predictions = X_test[ID_COLUMNS].copy()
+test_predictions["actual"] = y_test
+test_predictions["baseline_prediction"] = X_test["lag_168"]
+test_predictions["model_prediction"] = np.maximum(raw_test, 0)
+test_predictions["model_error"] = test_predictions["model_prediction"] - test_predictions["actual"]
+test_predictions["model_absolute_error"] = test_predictions["model_error"].abs()
+test_metrics = metrics_for(test_predictions)
+
+test_predictions.to_parquet(output_dir / "04_test_predictions.parquet", index=False)
+test_metrics.to_csv(output_dir / "04_test_metrics.csv", index=False)
+print(f"Negative pipeline forecasts clipped to zero: {(raw_test < 0).sum()}")
+print(f"Mean June model_error: {test_predictions['model_error'].mean():.2f}")
+display(test_metrics.round(3))
+```
+
+**Expect:** `Negative pipeline forecasts clipped to zero: 131` and `Mean June model_error: 0.09`. Across 8,640 June zone-hours, Ridge scores MAE 24.504, RMSE 36.601 and R2 0.915. The weekly rule scores 32.285, 50.224 and 0.839.
+
+## 6. Where are June misses largest? Metrics by zone
+
+Compute both forecasts' metrics within each zone over the same test rows.
+
+```python
+ZONE_METRIC_COLUMNS = ["model", "pickup_zone_id", "n", "mae", "rmse", "r2"]
+
+zone_tables = []
+for zone in sorted(test_predictions["pickup_zone_id"].unique()):
+    zone_table = metrics_for(test_predictions[test_predictions["pickup_zone_id"] == zone])
+    zone_table["pickup_zone_id"] = zone
+    zone_tables.append(zone_table)
+zone_metrics = pd.concat(zone_tables, ignore_index=True)[ZONE_METRIC_COLUMNS]
+zone_metrics = zone_metrics.sort_values(["model", "pickup_zone_id"]).reset_index(drop=True)
+zone_metrics.to_csv(output_dir / "04_zone_metrics.csv", index=False)
+
+zone_mae = zone_metrics.pivot(index="pickup_zone_id", columns="model", values="mae")
+display(zone_mae.sort_values(CANDIDATE, ascending=False).round(1))
+print("Zones where Ridge has the lower MAE:", (zone_mae[CANDIDATE] < zone_mae[BASELINE]).sum(), "of", len(zone_mae))
+```
+
+**Expect:** JFK (132) and LaGuardia (138) have the largest Ridge MAEs at 36.2 and 33.7 across 720 hours each. The weekly rule misses by 43.1 at JFK and 40.3 at LaGuardia. Then `Zones where Ridge has the lower MAE: 12 of 12`.
+
+### Independent practice
+
+Dispatch asks at which local hours June misses are largest. Convert `target_hour_utc` with `dt.tz_convert("America/New_York")`, then average `model_absolute_error` by hour.
+
+## 7. What should the report show? One three-panel figure
+
+Show the May comparison, one June week at JFK, and the June error distribution.
+
+```python
+jfk_week = test_predictions[test_predictions["pickup_zone_id"] == 132].iloc[:168]
+jfk_hour = jfk_week["target_hour_utc"].dt.tz_convert("America/New_York")
+
+figure, axes = plt.subplots(1, 3, figsize=(17, 4.5))
+axes[0].bar(["Weekly rule", "Ridge"], validation_metrics["mae"], color=["0.6", "#287271"])
+axes[0].set(title="May validation: average miss", xlabel="Forecast", ylabel="MAE (pickups per zone-hour)")
+
+axes[1].plot(jfk_hour, jfk_week["actual"], label="Recorded", color="black")
+axes[1].plot(jfk_hour, jfk_week["baseline_prediction"], "--", label="Weekly rule")
+axes[1].plot(jfk_hour, jfk_week["model_prediction"], ":", label="Ridge")
+axes[1].set(title="June test: JFK pickups, June 1 to 7", xlabel="Target hour (New York)", ylabel="Pickups")
+axes[1].tick_params(axis="x", rotation=30)
+axes[1].legend()
+
+axes[2].hist(test_predictions["model_error"], bins=60, color="#326493")
+axes[2].set(title="June test: Ridge errors", xlabel="Forecast minus recorded pickups", ylabel="Zone-hours")
 figure.tight_layout()
-figure.savefig(output_dir / "04_actual_vs_predicted.png", dpi=150)
-plt.show()
-
-figure, (size_ax, bias_ax) = plt.subplots(2, 1, figsize=(9, 5), sharex=True)
-size_ax.bar(hour_errors["hour_of_day"], hour_errors["MAE"], color="#287271")
-size_ax.set(title="How large are June misses, and in which direction?", ylabel="Mean absolute error\n(pickups per zone-hour)")
-signed_error = hour_errors["prediction_mean"] - hour_errors["actual_mean"]
-bias_ax.bar(hour_errors["hour_of_day"], signed_error, color="#326493")
-bias_ax.axhline(0, color="black", linewidth=0.8)
-bias_ax.set(xlabel="Local target hour", ylabel="Mean forecast\nminus observed", xticks=range(24))
-figure.tight_layout()
-figure.savefig(output_dir / "04_mae_by_hour.png", dpi=150)
+figure.savefig(output_dir / "04_final_results.png", dpi=150)
 plt.show()
 ```
 
-**Expect:**
+**Expect:** three panels in one row.
 
-- Both forecasts follow JFK's overnight lows. Both miss the June 4 evening peak of nearly 700 pickups. The full-month metrics score all 12 zones.
-- At 18:00 the average absolute miss reaches 40.8 pickups per zone-hour. The signed error averages −5.3, meaning forecasts tend to be low at that hour.
+- The May bars stand at 29.4 for the weekly rule and 24.0 for Ridge.
+- Both forecasts follow JFK's overnight lows. Both miss the June 4 evening peak of nearly 700 pickups.
+- The error histogram peaks near zero. Its tails reach 252 pickups below the recorded count and 190 above.
 
 ### Check that each reported error has supporting rows
 
 ```python
-assert len(predictions) == len(test)
-assert not predictions.duplicated(policy["grain"]).any()
-assert np.isfinite(predictions[["actual", *test_predictions, "absolute_error"]]).all().all()
-assert metrics_table.groupby("split")["n"].nunique().eq(1).all()
-assert len(zone_errors) == 12 and len(hour_errors) == 24
-selected_test = test_scores[test_scores["candidate"] == selected_candidate].iloc[0]
-assert round(selected_test["MAE"], 6) == round(predictions["absolute_error"].mean(), 6)
-for filename in [
-    "04_test_predictions.parquet", "04_metrics.csv", "04_zone_error_summary.csv",
-    "04_hour_error_summary.csv", "04_actual_vs_predicted.png", "04_mae_by_hour.png",
-]:
+assert test_predictions["row_id"].is_unique and len(test_predictions) == len(X_test)
+assert test_predictions.isna().sum().sum() == 0
+assert validation_metrics["n"].nunique() == 1 and test_metrics["n"].nunique() == 1
+assert len(zone_metrics) == 24 and (zone_metrics.groupby("model")["n"].sum() == len(X_test)).all()
+ridge_test = test_metrics.set_index("model").loc[CANDIDATE]
+assert round(ridge_test["mae"], 6) == round(test_predictions["model_absolute_error"].mean(), 6)
+saved_files = [
+    "04_validation_predictions.parquet", "04_validation_metrics.csv", "04_model_spec.csv",
+    "04_permutation_importance.csv", "04_test_predictions.parquet", "04_test_metrics.csv",
+    "04_zone_metrics.csv", "04_final_results.png",
+]
+for filename in saved_files:
     assert (output_dir / filename).stat().st_size > 0
 
-print(f"Final checks passed: {selected_candidate} test MAE={selected_test['MAE']:.3f}, "
-      f"RMSE={selected_test['RMSE']:.3f}; six evidence files saved.")
+print(f"Final checks passed: {CANDIDATE} test MAE={ridge_test['mae']:.3f}, "
+      f"RMSE={ridge_test['rmse']:.3f}; {len(saved_files)} evidence files saved.")
 ```
 
-**Expect:** `Final checks passed: ridge_pipeline test MAE=25.588, RMSE=37.801; six evidence files saved.` The zone summary can feed the optional map.
+**Expect:** `Final checks passed: ridge_pipeline test MAE=24.504, RMSE=36.601; 8 evidence files saved.` The zone metrics can feed the optional map.
 
-
-## 6. What can dispatch conclude?
+## 8. What can dispatch conclude?
 
 Write a report that can travel with its figures. Give the answer first, then show the data, training patterns, forecast design, results, and limitations.
 
 ```python
 from IPython.display import Markdown, display
 
-june_mae = test_scores.set_index("candidate")["MAE"]
-model_names = {BASELINE: "Weekly rule", CANDIDATE: "Ridge"}
-recommended = model_names[selected_candidate]
-evening_mae = hour_errors.set_index("hour_of_day").loc[18, "MAE"]
+for filename in ("01_release_exploration.png", "03_patterns.png"):
+    if not (output_dir / filename).exists():
+        urlretrieve(f"{base_url}/{filename}", output_dir / filename)
 
-metrics_rows = ["| Evaluation set | Model | MAE | RMSE | Zone-hours |",
-                "| --- | --- | --- | --- | --- |"]
-for result in metrics_table.itertuples(index=False):
-    metrics_rows.append(
-        f"| {result.split.title()} | {model_names[result.candidate]} | "
-        f"{result.MAE:.1f} | {result.RMSE:.1f} | {result.n:,} |"
-    )
+model_names = {BASELINE: "Weekly rule", CANDIDATE: "Ridge"}
+june_mae = test_metrics.set_index("model")["mae"]
+top_input = importance.sort_values("mean_mae_increase", ascending=False).iloc[0]
+
+metrics_rows = ["| Evaluation set | Model | MAE | RMSE | R2 | n |",
+                "| --- | --- | --- | --- | --- | --- |"]
+for label, metrics in [("Validation", validation_metrics), ("Test", test_metrics)]:
+    for i in range(len(metrics)):
+        row = metrics.iloc[i]
+        metrics_rows.append(f"| {label} | {model_names[row['model']]} | {row['mae']:.1f} | "
+                            f"{row['rmse']:.1f} | {row['r2']:.3f} | {row['n']} |")
 metrics_markdown = "\n".join(metrics_rows)
 
 brief = f"""# June dispatch forecast
 
 ## Executive Summary
 
-May's validation selected {recommended}. In June, Ridge missed by {june_mae[CANDIDATE]:.1f}
+May's validation selected {model_names[selected]}. In June, Ridge missed by {june_mae[CANDIDATE]:.1f}
 pickups per zone-hour on average, versus {june_mae[BASELINE]:.1f} for the weekly rule.
 
 ## Data and Cleaning
@@ -336,12 +349,16 @@ The course release aggregates NYC Yellow Taxi trip records from six TLC files in
 It excludes unusable local timestamps and keeps the 12 zones ranked busiest in the January file.
 An empty zone-hour counts as zero reported pickups.
 
+![Release exploration](01_release_exploration.png)
+
 ## Patterns
 
-Training counts averaged about 293 pickups per zone-hour at 18:00 and 10 at 04:00. Weekend counts
-were higher than weekday counts after midnight. The count from 168 hours earlier preserves that
-weekly schedule except across a clock change. Shuffling the week-old count raised May MAE by about
-52 pickups per zone-hour, the largest increase of any input.
+Training counts were highest on Thursday at 18:00, at 344.1 mean pickups per zone-hour. Weekend
+counts were higher than weekday counts after midnight. The count from 168 hours earlier preserves
+that weekly schedule except across a clock change. Shuffling `{top_input['feature']}` raised May MAE
+by {top_input['mean_mae_increase']:.1f} pickups per zone-hour, the largest increase of any input.
+
+![Training patterns](03_patterns.png)
 
 ## Forecast Design
 
@@ -355,14 +372,11 @@ MAE and RMSE are measured in pickups per zone-hour.
 
 {metrics_markdown}
 
-At JFK, Ridge missed by {zone_comparison.loc[132, CANDIDATE]:.1f} pickups per zone-hour on average,
-versus {zone_comparison.loc[132, BASELINE]:.1f} for the weekly rule. The recommended forecast
-missed by {evening_mae:.1f} on average at 18:00. Dispatch can start its review with the airports
-and the evening forecasts.
+At JFK, Ridge missed by {zone_mae.loc[132, CANDIDATE]:.1f} pickups per zone-hour on average,
+versus {zone_mae.loc[132, BASELINE]:.1f} for the weekly rule. Dispatch can start its review with
+the airports, where Ridge's average misses are largest.
 
-![Recorded counts and both forecasts at JFK, June 1 to 7](04_actual_vs_predicted.png)
-
-![Average error size and direction by local hour](04_mae_by_hour.png)
+![Final model results](04_final_results.png)
 
 ## Limitations
 
@@ -371,7 +385,7 @@ arrive in time for each forecast. Trip records omit unmet ride requests and may 
 during feed outages."""
 report_path = output_dir / "04_dispatch_brief.md"
 report_path.write_text(brief + "\n")
-display(Markdown(brief.replace("](04_", "](output/04_")))
+display(Markdown(brief.replace("](0", "](output/0")))
 ```
 
-Open `output/04_dispatch_brief.md` beside its two figures. The recommendation applies to the places, times and pickup records named in the report.
+Open `output/04_dispatch_brief.md` beside its three figures. The recommendation applies to the places, times and pickup records named in the report.

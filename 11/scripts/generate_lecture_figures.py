@@ -1,8 +1,8 @@
 """Render the training figures for Lecture 11 into ../media/.
 
-Both figures use Demo 2's hourly history and Demo 3's training cutoff.
-The error-by-hour figure comes from running Demo 4. Copy its
-output/04_mae_by_hour.png to media/taxi_hourly_errors.png.
+Both figures use Demo 2's model table and Demo 3's training cutoff.
+Demo 4 writes the results figure: copy its output/04_final_results.png
+to media/taxi_final_results.png.
 
 Run from the repository root:
     uv run --project 11/demo python 11/scripts/generate_lecture_figures.py
@@ -18,19 +18,13 @@ import pandas as pd  # noqa: E402
 import seaborn as sns  # noqa: E402
 
 LECTURE_DIR = Path(__file__).resolve().parents[1]
-PANEL = LECTURE_DIR / "demo" / "data" / "yellow_taxi_2023_h1_zone_hour_counts.parquet"
+MODEL_TABLE = LECTURE_DIR / "demo" / "data" / "02_model_table.parquet"
 
 
 def training_rows():
-    """Demo 3's training rows: past-only lags, sorted by target hour then zone."""
-    table = pd.read_parquet(PANEL).sort_values(["pickup_zone_id", "target_hour_utc"]).copy()
-    local = table["target_hour_utc"].dt.tz_convert("America/New_York")
-    table["hour_of_day"] = local.dt.hour
-    table["day_of_week"] = local.dt.dayofweek
-    grouped = table.groupby("pickup_zone_id", sort=False)["pickup_count"]
-    for lag in (1, 24, 168):
-        table[f"lag_{lag}"] = grouped.shift(lag)
-    table = table.dropna(subset=["lag_168"]).sort_values(["target_hour_utc", "pickup_zone_id"])
+    """Demo 3's training rows: eligible rows with targets before local May 1."""
+    table = pd.read_parquet(MODEL_TABLE)
+    table = table[table["model_eligible"]].rename(columns={"hour": "hour_of_day"})
     train = table[table["target_hour_utc"] < pd.Timestamp("2023-05-01", tz="America/New_York")]
     return train.reset_index(drop=True)
 

@@ -1,6 +1,6 @@
 {
-  "schema": "datasci217/lecture11-demo-release/v1",
-  "release_id": "yellow-taxi-2023-h1-demo-v1",
+  "schema": "datasci217/lecture11-demo-release/v2",
+  "release_id": "yellow-taxi-2023-h1-demo-v2",
   "published_at_utc": "2026-07-22T20:00:00Z",
   "source_timezone": "America/New_York",
   "source_page": "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page",
@@ -78,13 +78,13 @@
   "artifacts": {
     "sample": {
       "filename": "yellow_taxi_2023_h1_event_sample.parquet",
-      "sha256": "0a2fdc27ce787c5d042dc73b71eecd7d7dca326c97cebd3a78f9e68d2fe4c16f",
-      "byte_size": 545541
+      "sha256": "caa7a112963b2a9ffcc5ec7296e87d98378306592b205970fa7a5a6124ee3ee2",
+      "byte_size": 599075
     },
     "panel": {
       "filename": "yellow_taxi_2023_h1_zone_hour_counts.parquet",
-      "sha256": "f1f55ea809119757ee26995ae1eae4ff6be21b70273194c35aa388cfbfe13ad3",
-      "byte_size": 138733
+      "sha256": "c1eb90dc3fbc7639ac30f6a6634d5e9398a9ecf4da4b62956a5135255c8130a6",
+      "byte_size": 171902
     },
     "lookup": {
       "filename": "taxi_zone_lookup.csv",
@@ -93,7 +93,31 @@
     }
   },
   "sample_rows": 30000,
-  "panel_rows": 52116,
+  "sample_columns": [
+    "source_month",
+    "source_row_number",
+    "course_row_id",
+    "pickup_datetime_local",
+    "pickup_zone_id",
+    "trip_distance_miles",
+    "passenger_count"
+  ],
+  "counts_rows": 51741,
+  "counts_columns": [
+    "pickup_zone_id",
+    "target_hour_utc",
+    "pickup_count"
+  ],
+  "value_rules": {
+    "trip_distance_miles": {
+      "valid_min": 0,
+      "valid_max": 100
+    },
+    "passenger_count": {
+      "valid_min": 1,
+      "valid_max": 6
+    }
+  },
   "builder": {
     "script": "scripts/build_lecture11_demo_data.py",
     "python": "3.13",

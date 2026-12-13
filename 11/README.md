@@ -11,7 +11,7 @@ notion:
 
 See [BONUS.md](BONUS.md) for the optional extensions.
 
-**Live notebooks in Colab:** [1. Audit the trips](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/01_setup.ipynb) · [2. Build the hourly table](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/02_wrangling.ipynb) · [3. Choose the benchmark](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/03_model_prep.ipynb) · [4. Judge the forecast](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/04_modeling.ipynb) · [Optional zone map](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/05_geo_bonus.ipynb)
+**Live notebooks in Colab:** [1. Audit the trips](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/01_setup.ipynb) · [2. Build the hourly table](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/02_wrangling.ipynb) · [3. Explore and split](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/03_model_prep.ipynb) · [4. Judge the forecast](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/04_modeling.ipynb) · [Optional zone map](https://colab.research.google.com/github/christopherseaman/datasci_217/blob/main/11/demo/05_geo_bonus.ipynb)
 
 **Run locally:**
 
@@ -24,185 +24,125 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 <callout icon="🧭" color="blue_bg">
 	# This Lecture
 	## Covers
-	- **Question and coverage**: how the records limit the population and outcome a claim can describe.
-	- **Row key and hourly grid**: why an empty event hour differs from a missing sensor reading.
-	- **Forecast cutoff and training EDA**: what is available for a prediction and which patterns justify a weekly baseline.
-	- **Validation and test**: how a frozen comparison and error breakdown support a report.
-	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 9.2 (pair plots) and Chapter 13.
+	- **Question, release, cleaning**: what the records can measure.
+	- **Hourly grid and features**: what a forecast can read at its cutoff.
+	- **Training rows and splits**: which rows guide choices and which test them.
+	- **Validation, test, claim**: how one frozen comparison supports a report.
+	- **Readings**: McKinney, _Python for Data Analysis_ (3rd ed.) 9.2 and Chapter 13.
 	## Enables
-	- Verify release files with SHA-256 hashes and check their coverage against the question.
-	- Use a validated merge to check a complete hourly panel.
-	- Split by target time and use a pairplot and weekday-by-hour heatmap to explore training rows.
-	- Compare forecasts on validation, then report held-out errors for the frozen comparison.
+	- Verify a release with SHA-256 hashes and count its coverage.
+	- Log cleaning rules and build a complete hourly panel with a validated merge.
+	- Explore training rows, then split by target time.
+	- Compare a pipeline with a baseline on validation, then test once.
 </callout>
 
 # Start with a question and a candidate claim
 
-An **answerable forecast question** names what to predict, for whom, and when the prediction must be available. A **candidate claim** gives the data a comparison it could support or contradict.
+Define clear objectives before opening the data: the unit, the outcome, and when the prediction is due. A **candidate claim** gives the data a comparison it could contradict.
 
 > How accurately can dispatch forecast next hour’s Yellow Taxi pickups in each of its 12 study zones? Where should dispatch expect the largest misses?
 
-The dispatch planning team uses January through June 2023 records. Its candidate claim is that recent counts and calendar patterns improve on repeating last week’s count.
+Candidate claim: recent counts and calendar patterns beat repeating one earlier count.
 
-# Check what the records can measure
+- Lecture 07, visualization contract. Demo 1 opening. Final contract.
 
-**Coverage** describes which events, places, and times a release represents. Measuring unmet demand would also require records of unserved requests.
+![No yak shaving! A detour to perfect the tools can become the whole project.](media/no_yak_shaving.png)
 
-| Coverage question | What the release can support |
-| --- | --- |
-| **Which trips?** | The NYC Taxi and Limousine Commission's Yellow Taxi records count reported pickups. Other taxi services and requests that never led to a pickup fall outside the count. |
-| **Which places?** | The January source file identified 12 busy zones, including JFK and LaGuardia airports. Treating those zones as representative of quieter neighborhoods introduces **selection bias**. |
-| **Which times?** | The panel counts valid pickups within January through June 2023. The teaching sample also checks whether each trip’s timestamp agrees with its source month. |
-| **How trustworthy is the count?** | TLC receives provider-supplied trip records. **Measurement bias** is a systematic difference between the recorded and intended value, such as undercounting pickups if a provider consistently omits trips. |
+# Verify the release and what it covers
 
-The **release manifest** records **provenance**, including the source files. Matching a file’s SHA-256 **hash** (its fingerprint) verifies the copy used for analysis.
+Match each file's hash, byte size, rows and columns to the release manifest. Count expected and observed hours per entity. **Coverage** is the events, places and times a release represents.
+
+- **Trips**: reported Yellow Taxi pickups. Unmet requests fall outside the count.
+- **Places**: the 12 zones busiest in January. Treating them as typical of quieter zones introduces **selection bias**.
+- **Times**: January through June 2023.
+- **Trust**: a provider that omits trips causes **measurement bias**, a systematic gap between recorded and intended values.
+- Lecture 05, source to cleaned table. Demo 1, steps 2 to 4. Final Q1.
 
 ![xkcd 1999: Selection Effect. Who enters a sample determines whom it can describe.](media/xkcd_1999.png)
 
-# Put each forecast target on one row
+# Clean by rule and log every change
 
-The **grain** is what one row represents. The **key** identifies that row. Forecasting pickups per zone-hour requires grouping events at the forecast grain.
+Record key decisions. Reject a row only when its key fails. Set an impossible value to missing and keep the row. Save one audit row per rule.
 
-| Table | Grain | Key | Rows |
-| --- | --- | --- | --- |
-| Cleaned teaching sample | One sampled pickup event | `course_row_id` | 13,342 |
-| Derived hourly panel | One zone at one UTC hour | `pickup_zone_id`, `target_hour_utc` | 52,116 |
+- **Key rule**: 16,658 of 30,000 sampled trips fall outside the 12 zones. 13,342 stay.
+- **Value rule**: 246 passenger counts of 0 become missing. Each trip still counts as a pickup.
+- Lecture 05, validation rules. Demo 1, steps 5 to 7. Final Q2.
 
-The panel counts 8,607,337 pickups from the full files. At JFK on January 1, the sample contains zero midnight pickups. The full records contain 258.
+# Put one entity-hour on each row of a complete grid
 
-## Use UTC for the key and local time for the pattern
+Key the table in UTC. Cross the entities with the expected hours, then left join the source rows. The recording process decides what an absent row means.
 
-At JFK on March 12, the clock jumped from 01:59 to 03:00. The 01:00 and 03:00 pickups occupy consecutive elapsed hours.
+- **Grid**: 12 zones times 4,343 hours gives 52,116 rows. 375 have no source row, in runs of at most 4 hours.
+- **Complete pickup feed**: an absent hour means zero reported pickups.
+- **Weather sensor**: an absent hour stays missing, since 0 °C is a real reading.
+- Lecture 06, cross joins. Lecture 09, time zones and gap runs. Demo 2, steps 2 and 3. Final Q3.
 
-| UTC key | New York hour beginning | JFK pickups during that hour |
-| --- | --- | --- |
-| March 12, 05:00 | 00:00 EST | 223 |
-| March 12, 06:00 | 01:00 EST | 166 |
-| March 12, 07:00 | 03:00 EDT | 58 |
+# Build features from what is known at the cutoff
 
-In spring, 02:00 is **nonexistent** on this local date. In fall, a repeated hour is **ambiguous** without its UTC offset. On a complete grid sorted by UTC, shifting by one row within a zone moves one elapsed hour. Local time describes patterns such as the evening rush.
+Fix the cutoff and target hour for every row. A feature reads only values available by the cutoff. Record the earliest and latest hour each feature reads, then check one row by hand. JFK's forecast for March 12 at 03:00 local, after the clock skipped 02:00:
 
-## Give an empty hour the meaning the source supports
+- **Known ahead**: zone and local hour.
+- **Last completed hour**: 166 pickups, from 01:00 local.
+- **168 hours earlier**: 12 pickups.
+- **Outcome**: 58 pickups, available at 04:00. Using it earlier is **leakage**.
+- Lecture 09, past-only windows. Lecture 10, cyclic features. Demo 2, steps 4 to 6. Final Q4.
 
-A **complete panel** has one row per entity per expected hour. Cross the zones with the UTC hours, then join the counts onto that grid. The recording process determines what an unmatched row means.
+# Explore training rows only
 
-| Source at 15:00 | Meaning of the absent row | Value on the grid |
-| --- | --- | --- |
-| Complete feed of taxi pickups | No reported pickups | `0` |
-| Scheduled temperature sensor | No reading | `NaN`, with `source_observed=False` |
+Apply the training boundary before the first plot. Later rows test the choices this step makes.
 
-The taxi panel assigns zero reported pickups to 375 zone-hours with no source rows. A known feed outage would make those counts unknown. At a weather station, 0 °C is a possible reading, so filling an absent hour with zero invents a reading.
-
-### Reference Card: Coverage and Keys
-
-- `df.duplicated(subset=key).any()`: Check whether a key repeats.
-- `pd.date_range(start_utc, end_utc, freq="h", inclusive="left")`: List elapsed UTC hours before the end boundary.
-- `pd.merge(entities, hours, how="cross")`: Make one expected row for each entity and hour.
-- `expected.merge(obs, on=key, how="left", validate="one_to_one", indicator=True)`: Keep the expected rows and mark whether each matched a source row.
-- `panel["_merge"].eq("both")`: Record a Boolean `source_observed` flag for matched rows.
-
-# Define the forecast clock before looking for patterns
-
-Dispatch issues its forecast at the **cutoff**, when the **target hour** begins. A **lag** is an earlier value. It becomes usable when the count arrives, here at the end of its hour.
-
-| JFK forecast issued March 12 at 03:00 local | What dispatch can use |
-| --- | --- |
-| Zone and local hour | JFK and 03:00 are known ahead of time. |
-| Last completed hour | 166 pickups. The hour beginning at 01:00 ended when the clock reached 03:00. |
-| Count from 168 elapsed hours earlier | The weekly rule uses 12 pickups from March 5 at 02:00 local. |
-| Outcome for this forecast | 58 pickups, available at 04:00. Using this count at 03:00 would be **leakage**. |
-
-## Split on the time being predicted
-
-A **chronological split** assigns outcomes to periods by target time. Training outcomes can guide feature choices and model fitting. **Validation** outcomes guide the choice between forecasts. The **test** period measures how the fixed choice performs on later hours.
-
-| Split | NYC local target hours | Rows | Decision |
-| --- | --- | --- | --- |
-| Training | January 8 through April 30 | 32,532 | Explore patterns and fit the pipeline. The first week lacks week-old history. |
-| Validation | May 2023 | 8,928 | Apply the agreed scoring rule and freeze the choice. |
-| Test | June 2023 | 8,640 | Measure final errors after decisions are fixed. |
-
-### Code Snippet: Split on a Local-Midnight Boundary
-
-| Target hour (UTC) | NYC local hour | In June test? |
-| --- | --- | --- |
-| June 1, 02:00 | May 31, 22:00 | False |
-| June 1, 03:00 | May 31, 23:00 | False |
-| June 1, 04:00 | June 1, 00:00 | True |
-| June 1, 05:00 | June 1, 01:00 | True |
-
-```python
-test_start = pd.Timestamp("2023-06-01", tz="America/New_York")
-frame["target_hour_utc"] >= test_start  # False, False, True, True for the rows above
-```
-
-# Use training data to choose what to compare
-
-**Exploratory data analysis (EDA)** uses summaries and plots to choose what to model. The 32,532 training rows each have a full week of history.
-
-## Which busy hours belong in the forecast?
-
-The interquartile range rule flags 123 training counts above 527.5 pickups. Midtown Center accounts for 96 of them. Dispatch needs forecasts during rush hour, so retain those rows unless the records show a counting error.
-
-## Which earlier count makes a useful benchmark?
+- **Busy hours**: 123 of 32,532 training counts exceed the interquartile fence. Dispatch needs rush-hour forecasts, so they stay.
 
 ![Across 2,000 training zone-hours, narrow diagonal bands connect pickups with their counts one hour and one week earlier. The wider 24-hour band shows more variation between adjacent days.](media/taxi_pairplot.png)
 
-The target’s correlation with earlier counts is 0.94 at 168 hours, 0.91 at one hour and 0.88 at 24 hours. The weekly count makes a plausible **baseline**, a simple forecast to beat. Its errors on later hours will show how closely it predicts pickups.
-
-## What could a model add to the weekly count?
+- **Benchmark**: the target correlates 0.94 with the count 168 hours earlier and 0.91 at one hour. The weekly count makes a plausible baseline.
 
 ![The training heatmap shows quieter weekend mornings and busier weekend nights. Thursday at 18:00 has the highest mean, 344.1 pickups per zone-hour.](media/taxi_weekly_pattern.png)
 
-At 08:00, Thursday averages 185 pickups and Sunday averages 64. Repeating last Thursday captures the usual rush, but it cannot respond to a quieter morning today. **Ridge regression** can adjust for recent counts while limiting coefficient sizes. Each zone gets its own indicator, weekends get a separate shift, and numeric hour contributes a linear adjustment. May’s errors will show whether those adjustments help.
+- **Model**: repeating last Thursday carries the usual rush but cannot respond to a quiet morning today.
+- Lecture 08, EDA steps. Demo 3, steps 1 to 4. Final Q5.
 
 _Your capstone is not Pokémon for obscure ML: you don't have to catch 'em all._
 
-# Compare forecasts on validation and test
+# Split by the time being predicted
 
-Choose the scoring rule before comparing forecasts. **Mean absolute error (MAE)** averages the size of each miss, in pickups per zone-hour. **Root mean squared error (RMSE)** gives large misses more weight. Score both forecasts on identical zone-hours so each faces the same busy and quiet periods.
+Assign each row by its target time, comparing UTC targets with local-midnight boundaries. Save predictors and outcomes from the same sorted rows.
 
-| Forecast | May MAE | Decision before June | June MAE | June RMSE |
-| --- | ---: | --- | ---: | ---: |
-| Weekly rule | 29.4 | Keep using the count from 168 hours earlier as the benchmark. | 32.3 | 50.2 |
-| Ridge pipeline | 25.0 | Select Ridge, freeze its settings, and refit on January through May. | 25.6 | 37.8 |
+- **Training**: January 8 through April 30, 32,532 rows.
+- **Validation**: May, 8,928 rows.
+- **Test**: June, 8,640 rows.
+- Lecture 10, splitting on target time. Demo 3, steps 5 to 7. Final Q6.
 
-Refit Ridge using labels available by the first June cutoff. Each later forecast can use newly completed June counts as history.
+# Beat a simple baseline on validation, then freeze
 
-## Find where the average hides larger misses
+Start simple and add flexibility gradually. Establish the success metric first. Score both forecasts on identical rows. Record the model's settings before opening the test rows.
 
-The overall MAE answers which forecast misses by less on average. An **error slice** groups test errors by zone or hour to show where those misses grow. Report each group’s row count alongside its MAE.
+- **May MAE**: 29.4 pickups per zone-hour for the weekly rule and 24.0 for Ridge. Freeze Ridge.
+- **Reliance**: shuffling the week-old count raises May MAE by 45.3, the most of any input.
+- Lecture 10, baselines to model inspection. Demo 4, steps 1 to 4. Final Q7.
 
-| Slice of June Ridge errors | MAE | Zone-hours |
-| --- | --- | --- |
-| All 12 zones | 25.6 | 8,640 |
-| JFK Airport | 36.5 | 720 |
-| LaGuardia Airport | 35.5 | 720 |
-| 04:00 local | 5.2 | 360 |
-| 18:00 local | 40.8 | 360 |
+![xkcd 974: The General Problem. Build the table the question needs before building a system for every question someone might ask.](media/pass_the_salt.png)
 
-![At 18:00 the average absolute miss is 40.8 pickups per zone-hour. The signed error (forecast minus observed) averages −5.3, so forecasts tend to run low at that hour.](media/taxi_hourly_errors.png)
+# Test once, then find where errors grow
+
+Refit the frozen pipeline on training plus validation. Score the test rows once. Report each group's row count alongside its MAE.
+
+- **All 12 zones**: June MAE 24.5 for Ridge and 32.3 for the weekly rule, across 8,640 zone-hours.
+- **JFK Airport**: 36.2 versus 43.1 across 720, the largest zone miss.
+
+![Both forecasts miss JFK's June 4 peak of 693 pickups. June errors (forecast minus observed) center near zero.](media/taxi_final_results.png)
+
+- Lecture 10, model selection. Lecture 08, grouped aggregation. Demo 4, steps 5 to 7. Final Q8.
 
 ![xkcd 2582: Data Trap. Collecting outputs can distract from answering the original question.](media/xkcd_2582.png)
 
-## Write the claim the comparison supports
+# Write the claim the evidence supports
 
-> Dispatch should use Ridge for these 12 zones if hourly counts arrive on time. Across 8,640 June zone-hours, Ridge missed by 25.6 pickups on average, compared with 32.3 for the weekly rule. At JFK, Ridge improved on the weekly rule (36.5 versus 43.1), yet JFK still had the largest average miss.
+Update stakeholders with the answer first: a number, its unit and the rows it covers.
 
-Using the June forecast operationally also requires enough time to refit before the first prediction.
+> Dispatch should use Ridge for these 12 zones if hourly counts arrive on time. Across 8,640 June zone-hours, Ridge missed by 24.5 reported pickups on average, compared with 32.3 for the weekly rule.
 
-# Transfer to the final project
-
-The Chicago final asks whether a forecast can beat repeating the current temperature at two beach stations. Use the same project decisions as the taxi notebooks. The meaning of a weather reading changes the hourly table and the baseline.
-
-| Taxi demo | Decision to make on Chicago weather | Earlier methods to reuse |
-| --- | --- | --- |
-| **1. Audit the release.** Separate the sampled trips from the full counts. | **Q1–Q2.** Verify the sensor file, check both stations’ coverage across the release, and document which readings survive cleaning. | Lecture 04, reading tables. Lecture 05, file hashes, byte counts, keys and missing values. |
-| **2. Check the grid.** An empty event hour counts as zero recorded pickups. | **Q3.** Localize Chicago times before building the station and UTC hour grid. Keep an absent reading missing, mark it with `source_observed`, and measure consecutive gaps. | Lecture 06, cross and coverage joins. Lecture 09, time zones and gap runs. |
-| **2. Trace a forecast row.** Taxi history ends before the row’s target hour. | **Q4.** A weather row marks the cutoff. Its current reading can enter the 24-hour mean. The target is one elapsed hour later. Use the target’s local clock for cyclic features. | Lecture 09, timestamp formatting, grouped shifts and windows. Lecture 10, cyclic time features. |
-| **3. Examine training patterns.** Compare recent counts with last week’s count. | **Q5–Q6.** Explore eligible training rows, then save aligned predictors and outcomes by target time. Keep eligible rows with missing predictors for the fitted imputer. | Lecture 08, distributions, pairplots and grouped summaries. Lecture 10, chronological splits and pipelines. |
-| **4. Freeze the comparison.** May MAE chooses between Ridge and the weekly rule. | **Q7.** Compare the pipeline with persistence on validation. Check which features it relies on and record settings before testing. | Lecture 10, baselines, permutation importance and `get_params()`. Lecture 07, saving settings as JSON. |
-| **4. Write the dispatch brief.** Use the same June hours for both forecasts. | **Q8–Q9.** Score both forecasts on identical test rows using MAE, RMSE and R². Show station errors and write the recommendation those results support, even if persistence wins. | Lecture 10, refitting and scoring. Lectures 07 and 08, claims, figures and grouped comparisons. |
+- Lecture 07, claims and figures. Demo 4, step 8. Final Q9.
 
 # LIVE DEMO!
 

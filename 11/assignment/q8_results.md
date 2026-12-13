@@ -80,7 +80,7 @@ STATION_METRIC_COLUMNS = ["model", "station_name", "n", "mae", "rmse", "r2"]
 
 ## 8.4 Final Visualizations
 
-Create one readable multi-panel figure: a validation comparison of the baseline and the model, a test actual-versus-predicted view, and residual panels.
+Create one readable multi-panel figure: a validation comparison of the baseline and the model, a test actual-versus-predicted view, and residual diagnostics.
 
 ```python
 # TODO: Save the figure with plt.savefig("output/q8_final_visualizations.png").

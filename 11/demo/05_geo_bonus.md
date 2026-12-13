@@ -27,7 +27,7 @@ Run the cells from top to bottom.
 
 This supplied cell keeps any file already present and downloads the rest:
 
-- Demo 4's zone error summary: from `output/` when Demo 4 ran in this folder, otherwise the course's committed copy, downloaded into `data/`.
+- Demo 4's zone metrics: from `output/` when Demo 4 ran in this folder, otherwise the course's committed copy, downloaded into `data/`.
 - The Taxi and Limousine Commission's (TLC) official **shapefile**: a zipped set of map files holding each taxi zone's boundary as a polygon.
 
 ```python
@@ -43,12 +43,12 @@ import pandas as pd
 REPO_RAW = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11/demo/data"
 GEO_URL = "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zones.zip"
 
-summary_path = Path("output/04_zone_error_summary.csv")
+summary_path = Path("output/04_zone_metrics.csv")
 if not summary_path.exists():
-    summary_path = Path("data/04_zone_error_summary.csv")
+    summary_path = Path("data/04_zone_metrics.csv")
     if not summary_path.exists():
         summary_path.parent.mkdir(exist_ok=True)
-        urlretrieve(f"{REPO_RAW}/04_zone_error_summary.csv", summary_path)
+        urlretrieve(f"{REPO_RAW}/04_zone_metrics.csv", summary_path)
 
 geo_dir = Path("output/geo")
 archive = geo_dir / "taxi_zones.zip"
@@ -60,19 +60,21 @@ for path in (summary_path, archive):
     print(path, path.stat().st_size, "bytes")
 ```
 
-**Expect:** `output/04_zone_error_summary.csv 1037 bytes` when Demo 4 ran in this folder, or `data/04_zone_error_summary.csv 1037 bytes` for the downloaded copy, then `output/geo/taxi_zones.zip 1022574 bytes`.
+**Expect:** `output/04_zone_metrics.csv 1910 bytes` when Demo 4 ran in this folder, or `data/04_zone_metrics.csv 1910 bytes` for the downloaded copy, then `output/geo/taxi_zones.zip 1022574 bytes`.
 
 ## 1. Which zones had the largest average misses?
 
 ```python
 zone_errors = pd.read_csv(summary_path)
+zone_errors = zone_errors[zone_errors["model"] == "ridge_pipeline"]
+zone_errors = zone_errors.rename(columns={"mae": "MAE", "n": "observations"})
 assert zone_errors["pickup_zone_id"].is_unique
 assert len(zone_errors) == 12
 print("Read", summary_path)
 display(zone_errors.nlargest(3, "MAE")[["pickup_zone_id", "observations", "MAE"]].round(1))
 ```
 
-Zones 132 and 138 lead the table at 36.5 and 35.5 pickups per hour. Both estimates cover 720 June hours.
+Zones 132 and 138 lead the table at 36.2 and 33.7 pickups per hour. Both estimates cover 720 June hours.
 
 ## 2. Which places do those zone IDs represent?
 
@@ -97,7 +99,7 @@ assert mapped.geometry.notna().all()
 display(mapped[["LocationID", "zone", "borough", "MAE"]].sort_values("MAE", ascending=False).round(1))
 ```
 
-**Expect:** a 12-row table sorted by MAE, from `JFK Airport` (Queens, 36.5) and `LaGuardia Airport` (Queens, 35.5) down to `Upper West Side South` (Manhattan, 17.4).
+**Expect:** a 12-row table sorted by MAE, from `JFK Airport` (Queens, 36.2) and `LaGuardia Airport` (Queens, 33.7) down to `Upper West Side South` (Manhattan, 16.4).
 
 ## 3. Where does the forecast warrant closer review?
 

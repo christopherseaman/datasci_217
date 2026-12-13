@@ -70,15 +70,15 @@ assignment/
 
 | Question | Notebook | Decision and evidence | Lecture 11 taxi example | Points |
 | --- | --- | --- | --- | ---: |
-| Q1 | [`q1_setup_exploration.ipynb`](q1_setup_exploration.ipynb) | Which stations and hours does the release cover? Verify the source and plot training-period readings. | [1. Audit the release][taxi1] | 5 |
-| Q2 | [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb) | Which readings survive the timestamp and sensor rules? Record the changes. | [1. Audit the records][taxi1] | 10 |
-| Q3 | [`q3_data_wrangling.ipynb`](q3_data_wrangling.ipynb) | Where are the gaps in the hourly grid? Preserve absent sensor readings as missing. | [2. Check the grid][taxi2] | 10 |
-| Q4 | [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb) | At each cutoff, which predictors are available and which temperature is the target? | [2. Trace one forecast row][taxi2] | 12 |
-| Q5 | [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb) | What monthly and hourly patterns appear before the fixed training cutoff? | [3. Explore training patterns][taxi3] | 5 |
-| Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Which eligible targets belong to each period? Save aligned predictor and outcome tables. | [3. Apply the split][taxi3] | 10 |
-| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | How does the pipeline compare with persistence on validation? Record the model and settings. | [4. Compare and freeze][taxi4] | 12 |
-| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station? | [4. Judge held-out errors][taxi4] | 11 |
-| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [4. Report the finding][taxi4] | 25, human review |
+| Q1 | [`q1_setup_exploration.ipynb`](q1_setup_exploration.ipynb) | Which stations and hours does the release cover? Verify the source and plot training-period readings. | [Demo 1, steps 2 to 4][taxi1] | 5 |
+| Q2 | [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb) | Which readings survive the timestamp and sensor rules? Record the changes. | [Demo 1, steps 5 to 7][taxi1] | 10 |
+| Q3 | [`q3_data_wrangling.ipynb`](q3_data_wrangling.ipynb) | Where are the gaps in the hourly grid? Preserve absent sensor readings as missing. | [Demo 2, steps 2 and 3][taxi2] | 10 |
+| Q4 | [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb) | At each cutoff, which predictors are available and which temperature is the target? | [Demo 2, steps 4 to 6][taxi2] | 12 |
+| Q5 | [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb) | What monthly and hourly patterns appear before the fixed training cutoff? | [Demo 3, steps 1 to 4][taxi3] | 5 |
+| Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Which eligible targets belong to each period? Save aligned predictor and outcome tables. | [Demo 3, steps 5 to 7][taxi3] | 10 |
+| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | How does the pipeline compare with persistence on validation? Record the model and settings. | [Demo 4, steps 1 to 4][taxi4] | 12 |
+| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station? | [Demo 4, steps 5 to 7][taxi4] | 11 |
+| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [Demo 4, step 8][taxi4] | 25, human review |
 
 [taxi1]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/01_setup.md
 [taxi2]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/02_wrangling.md

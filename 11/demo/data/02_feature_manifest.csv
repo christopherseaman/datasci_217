@@ -1,0 +1,10 @@
+feature_name,source,earliest_offset_hours,latest_offset_hours,role
+pickup_zone_id,zone of the forecast,0,0,categorical
+lag_1,pickup count 1 hour before the target hour,-1,-1,numeric
+lag_24,pickup count 24 hours before the target hour,-24,-24,numeric
+lag_168,pickup count 168 hours before the target hour,-168,-168,numeric
+rolling_mean_24,mean pickup count over the 24 completed hours,-24,-1,numeric
+rolling_mean_168,mean pickup count over the 168 completed hours,-168,-1,numeric
+target_hour_sin,target hour in New York time,0,0,numeric
+target_hour_cos,target hour in New York time,0,0,numeric
+is_weekend,target weekday in New York time,0,0,numeric

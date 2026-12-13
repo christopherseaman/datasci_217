@@ -22,7 +22,7 @@ The course concepts remain familiar: read a small results table, validate a join
 
 The notebook supplies the unfamiliar mechanics: installing separately pinned geo packages, downloading official TLC taxi-zone polygons, reading a shapefile, joining on zone ID, and drawing polygon geometry.
 
-`05_geo_bonus.ipynb` maps Demo 4's `output/04_zone_error_summary.csv`, and downloads a copy of it when Demo 4 has not run in the same folder or Colab runtime. Locally, add the geo packages first with `uv add geopandas==1.1.1 shapely==2.1.1 pyogrio==0.11.1`. The required four demos do not import geo packages and do not depend on this notebook.
+`05_geo_bonus.ipynb` maps Demo 4's `output/04_zone_metrics.csv`, and downloads a copy of it when Demo 4 has not run in the same folder or Colab runtime. Locally, add the geo packages first with `uv add geopandas==1.1.1 shapely==2.1.1 pyogrio==0.11.1`. The required four demos do not import geo packages and do not depend on this notebook.
 
 ## Practice after the course
 

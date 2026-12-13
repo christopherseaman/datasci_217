@@ -14,12 +14,12 @@ Use these nudges after trying the question yourself. Each names the lecture that
 - Read the expected values from `data/release_manifest.json` with `json.load()` (Lecture 07), and measure the observed ones from the file with `path.name`, `hashlib.sha256(path.read_bytes()).hexdigest()`, and `path.stat().st_size` (Lecture 05's "Fingerprint the source file" snippet).
 - `"|".join(weather.columns)` joins the column names in file order (Lecture 02's string methods).
 - Parse the source timestamps with `pd.to_datetime()` first. They are naive Chicago wall times, so `.dt.tz_localize("America/Chicago", ambiguous="NaT", nonexistent="NaT")` (Lecture 09's clock-change snippet) marks the times that cannot name one instant.
-- Build the expected hours from the two local endpoints converted to UTC, with `pd.date_range(start, end, freq="h", inclusive="left")` (Lecture 09). Its length is the expected hour count.
-- For both plots, compare localized observation times with `pd.Timestamp("2024-01-01", tz="America/Chicago")` (Lecture 09). A histogram and a daily mean line for each station (`resample("D")`) make a readable pair of panels (Lecture 07).
+- Build the expected hours from the two local endpoints converted to UTC, with `pd.date_range(start, end, freq="h", inclusive="left")` (Lecture 11 Demo 1, step 3). Its length is the expected hour count.
+- For both plots, compare localized observation times with `pd.Timestamp("2024-01-01", tz="America/Chicago")` (Lecture 09). A histogram and a daily mean line for each station (`resample("D")`) make a readable pair of panels (Lectures 07 and 09).
 
 ## Q2: Cleaning Without Inventing Data
 
-- Count affected values before changing them: build the rule's Boolean mask, save `int(mask.sum())`, then set `frame.loc[mask, column] = np.nan` (Lecture 05). `.between()` is False for a missing value, so `~values.between(low, high)` also selects values that were already missing; add `& values.notna()` so the count holds only values the rule changed.
+- Count affected values before changing them: build the rule's Boolean mask, save `int(mask.sum())`, then set `frame[column] = values.where(values.between(low, high))` (Lecture 05). `.between()` is False for a missing value, so `~values.between(low, high)` also selects values that were already missing; add `& values.notna()` so the count holds only values the rule changed.
 - `pd.to_numeric(frame[column], errors="coerce")` turns unreadable values into `NaN` (Lecture 05).
 - `.between(low, high)` includes both bounds (Lecture 05). Precipitation type is a membership rule: `.isin([0, 40, 60, 70])`.
 - Solar needs two masks: values outside -20 to 1500 become missing, and values from -20 up to but not including 0 become 0 (`(values >= -20) & (values < 0)`, Lecture 05).
@@ -28,7 +28,7 @@ Use these nudges after trying the question yourself. Each names the lecture that
 
 ## Q3: Complete Elapsed-Hour Panel
 
-- Convert the local start and end to UTC, then build the hours with `pd.date_range(..., freq="h", inclusive="left")`; this handles the 23-hour and 25-hour local days for you (Lecture 09).
+- Convert the local start and end to UTC, then build the hours with `pd.date_range(..., freq="h", inclusive="left")`; this handles the 23-hour and 25-hour local days for you (Lecture 11 Demo 2, step 2).
 - `pd.merge(stations, hours, how="cross")` builds every station at every hour (Lecture 06's cross-join snippet).
 - Left-join the cleaned rows with `validate="one_to_one"` and `indicator=True`, and set `source_observed` from `_merge == "both"` (Lecture 06). A source row can have a missing temperature, so do not use temperature to decide.
 - Never fill the sensor columns after the join. A missing panel value is a real gap.
@@ -53,7 +53,7 @@ Use these nudges after trying the question yourself. Each names the lecture that
 
 ## Q6: Fixed Splits
 
-- Compare the UTC target times with local boundaries written as `pd.Timestamp("2024-01-01", tz="America/Chicago")`; pandas compares the instants (Lecture 10's "Splitting on Target Time" card).
+- Compare the UTC target times with local boundaries written as `pd.Timestamp("2024-01-01", tz="America/Chicago")`; pandas compares the instants (Lecture 09's "Time Zones" card).
 - Use only `model_eligible` rows and keep the rows with missing predictors.
 - Sort once, then take X and y from the same sorted rows so their `row_id` values line up.
 - `n_features` is 19: the station plus 18 numeric predictors. The IDs and timestamps are not model features.
@@ -65,7 +65,7 @@ Use these nudges after trying the question yourself. Each names the lecture that
 - `LinearRegression`, `Ridge`, and `RandomForestRegressor` are all in the pinned scikit-learn. Check `model.get_params(deep=False)` for `random_state` and `n_jobs` before setting them.
 - RMSE is `np.sqrt(mean_squared_error(actual, prediction))` (Lecture 10).
 - R2 can be negative for a weak model. That is a valid result and does not cost points.
-- With `scoring="neg_mean_absolute_error"`, `result.importances_mean` is positive when shuffling a feature makes MAE worse (Lecture 10).
+- With `scoring="neg_mean_absolute_error"`, `result.importances_mean` is positive when shuffling a feature makes MAE worse (Lecture 11 Demo 4, step 4).
 - `json.dumps(model.get_params(deep=False))` writes the settings as text, and Q8's `json.loads()` reads them back (Lecture 07's "Saving Charts and Records" card).
 - `estimator_module` and `estimator_class` come from your import line: `from sklearn.linear_model import Ridge` gives `sklearn.linear_model` and `Ridge` (Lecture 02's imports).
 

@@ -12,7 +12,7 @@ jupyter:
     name: python3
 ---
 
-# Demo 1: Decide which pickups the forecast can cover
+# Demo 1: Verify the release and clean the sampled trips
 
 The dispatch planning team wants an hourly forecast to help decide where and when to position yellow taxis. Use the January to June 2023 release to predict recorded pickups in 12 New York taxi zones for the next hour. Check which trips the release covers before choosing the counts to predict.
 
@@ -46,6 +46,8 @@ FILENAMES = [
 
 data_dir = Path("data")
 data_dir.mkdir(exist_ok=True)
+output_dir = Path("output")
+output_dir.mkdir(exist_ok=True)
 for filename in FILENAMES:
     path = data_dir / filename
     if not path.exists():
@@ -59,43 +61,53 @@ The **manifest** records the source, zone selection rule, and file fingerprints.
 
 ```python
 manifest_path = data_dir / "demo_release_manifest.json"
-published_manifest_sha256 = "558c28a8ab5a16769ac6ef9d170e7bd7f4ae4ef5d2a9e2b11fd2fb84d79b2c9d"
-manifest_matches = hashlib.sha256(manifest_path.read_bytes()).hexdigest() == published_manifest_sha256
-print("Manifest hash matches:", manifest_matches)
-assert manifest_matches, "The manifest changed: rename it in data/ and rerun from the top"
-
+published_manifest_sha256 = "c97af7dec1b6b99ecb6a4660b645c3e1af71033aa3a4009dddea642c55ea0fc9"
 with open(manifest_path) as file:
     manifest = json.load(file)
+events = pd.read_parquet(data_dir / manifest["artifacts"]["sample"]["filename"])
 
-checks = []
+checks = [{
+    "check_name": "manifest_sha256",
+    "expected": published_manifest_sha256,
+    "observed": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+}]
 for artifact_name, artifact in manifest["artifacts"].items():
     path = data_dir / artifact["filename"]
     checks.append({
-        "artifact": artifact_name,
-        "filename": artifact["filename"],
-        "sha256_matches": hashlib.sha256(path.read_bytes()).hexdigest() == artifact["sha256"],
-        "size_matches": path.stat().st_size == artifact["byte_size"],
+        "check_name": f"{artifact_name}_sha256",
+        "expected": artifact["sha256"],
+        "observed": hashlib.sha256(path.read_bytes()).hexdigest(),
     })
-release_check = pd.DataFrame(checks)
-display(release_check)
+    checks.append({
+        "check_name": f"{artifact_name}_byte_size",
+        "expected": artifact["byte_size"],
+        "observed": path.stat().st_size,
+    })
+checks.append({"check_name": "sample_row_count", "expected": manifest["sample_rows"], "observed": len(events)})
+checks.append({
+    "check_name": "sample_column_names",
+    "expected": "|".join(manifest["sample_columns"]),
+    "observed": "|".join(events.columns),
+})
+release_audit = pd.DataFrame(checks)
+release_audit["passed"] = release_audit["expected"] == release_audit["observed"]
+display(release_audit)
 
-assert release_check["sha256_matches"].all() and release_check["size_matches"].all(), "A release file changed"
+assert release_audit["passed"].all(), "A release file changed"
 print("Verified release:", manifest["release_id"])
 print("Source:", manifest["attribution"])
 print("Official source files documented:", len(manifest["source_files"]))
 ```
 
-**Expect:** all three data files match both checks. If a check fails, rename the affected file in `data/` and rerun from the top to download the published copy.
+**Expect:** nine checks, all passed. If a check fails, rename the affected file in `data/` and rerun from the top.
 
-## 3. Identify the trips and zones the files represent
+## 3. Which zones and hours do the files cover?
 
 The NYC Taxi and Limousine Commission lists six monthly yellow taxi files. The course release draws 5,000 trip rows from each for practicing the cleaning audit. Check the **grain**, what one row represents, before counting. Here each `course_row_id` identifies one sampled trip record. Join the zone lookup to see where the records come from.
 
 ```python
-events = pd.read_parquet(data_dir / manifest["artifacts"]["sample"]["filename"])
 zones = pd.read_csv(data_dir / manifest["artifacts"]["lookup"]["filename"])
 
-assert len(events) == manifest["sample_rows"] == 30_000
 assert events["course_row_id"].is_unique
 assert not events.duplicated(subset=["source_month", "source_row_number"]).any()
 
@@ -104,13 +116,13 @@ display(named)
 monthly_coverage = pd.DataFrame(manifest["source_files"])[["month", "row_count"]]
 monthly_coverage = monthly_coverage.rename(columns={"row_count": "source_trip_rows"})
 sample_per_month = events["source_month"].value_counts()
-monthly_coverage["sample_trip_rows"] = monthly_coverage["month"].map(sample_per_month)
+monthly_coverage["sample_trip_rows"] = monthly_coverage["month"].map(dict(sample_per_month))
 display(monthly_coverage)
 ```
 
 **Expect:** the first event names Midtown Center. Each month contributes 5,000 sampled trip rows even though the official file sizes vary. January has 3,066,766 source rows and May has 3,513,649. Raw source row counts include events that may fail the cleaning rules.
 
-The forecast covers the 12 zones with the most qualifying pickups in the January source file. Check which places that rule includes.
+The forecast covers the 12 zones with the most qualifying pickups in the January source file.
 
 ```python
 selected_zones = manifest["top_zone_selection"]["zone_ids"]
@@ -119,7 +131,66 @@ display(zones[zones["LocationID"].isin(selected_zones)])
 
 **Expect:** 10 Manhattan zones and two Queens airports, JFK and LaGuardia. **Selection bias** arises when the chosen group differs from the group you want to describe. Results from these busy zones support planning for these zones. A citywide forecast would need coverage beyond them.
 
-## 4. Audit which sampled records can contribute to a count
+The counts file has one row per zone and UTC hour with at least one kept pickup. Compare each zone's rows with the elapsed hours `pd.date_range()` lists for the release window.
+
+```python
+counts = pd.read_parquet(data_dir / manifest["artifacts"]["panel"]["filename"])
+timezone = manifest["source_timezone"]
+window_hours = pd.date_range(
+    pd.Timestamp("2023-01-01", tz=timezone), pd.Timestamp("2023-07-01", tz=timezone),
+    freq="h", inclusive="left",
+)
+
+coverage = counts.groupby("pickup_zone_id").agg(
+    observed_hours=("target_hour_utc", "count"),
+    first_hour_utc=("target_hour_utc", "min"),
+    last_hour_utc=("target_hour_utc", "max"),
+).reset_index()
+coverage["expected_hours"] = len(window_hours)
+coverage["missing_hours"] = coverage["expected_hours"] - coverage["observed_hours"]
+coverage["coverage_pct"] = (100 * coverage["observed_hours"] / coverage["expected_hours"]).round(2)
+display(coverage[[
+    "pickup_zone_id", "expected_hours", "observed_hours", "missing_hours",
+    "coverage_pct", "first_hour_utc", "last_hour_utc",
+]])
+```
+
+**Expect:** 4,343 expected hours per zone. Penn Station (186) has every hour and LaGuardia (138) lacks 247. For Chicago beach weather, observed hours are the rows whose timestamp localizes to a valid time.
+
+## 4. What do training-period counts look like?
+
+Later demos fit models on hours before local 2023-05-01, so plot only those hours.
+
+```python
+import matplotlib.pyplot as plt
+
+training_counts = counts[counts["target_hour_utc"] < pd.Timestamp("2023-05-01", tz=timezone)].copy()
+training_counts["hour_local"] = training_counts["target_hour_utc"].dt.tz_convert(timezone)
+in_week = training_counts["hour_local"].between("2023-02-06", "2023-02-13", inclusive="left")
+week = training_counts[in_week]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+axes[0].hist(training_counts["pickup_count"], bins=40)
+axes[0].set_title("Hourly pickup counts, 12 zones, before May 1")
+axes[0].set_xlabel("Recorded pickups in one zone-hour")
+axes[0].set_ylabel("Zone-hours")
+for zone_id, zone_name in [(132, "JFK Airport"), (161, "Midtown Center")]:
+    one_zone = week[week["pickup_zone_id"] == zone_id]
+    axes[1].plot(one_zone["hour_local"], one_zone["pickup_count"], label=zone_name)
+axes[1].set_title("One week of hourly pickups, February 6 to 12")
+axes[1].set_xlabel("New York time")
+axes[1].set_ylabel("Recorded pickups")
+axes[1].tick_params(axis="x", rotation=45)
+axes[1].legend()
+plt.tight_layout()
+plt.savefig(output_dir / "01_release_exploration.png", dpi=150)
+plt.show()
+print("Training zone-hours:", len(training_counts), "| median count:", training_counts["pickup_count"].median())
+```
+
+**Expect:** 34,294 training zone-hours with a median of 162 pickups. Midtown Center peaks at 599 on Thursday evening and JFK at 488 late Sunday.
+
+## 5. Which sampled records have a usable key?
 
 Providers supply the pickup times and zone IDs. **Measurement bias** is a systematic error in what gets recorded. A provider that routinely misses late-night trips could depress those counts even when every file passes its hash check.
 
@@ -130,7 +201,7 @@ audit = events.copy()
 audit["pickup_datetime_local"] = pd.to_datetime(
     audit["pickup_datetime_local"], errors="coerce"
 ).dt.tz_localize(
-    manifest["source_timezone"], ambiguous="NaT", nonexistent="NaT"
+    timezone, ambiguous="NaT", nonexistent="NaT"
 )
 audit["observed_month"] = audit["pickup_datetime_local"].dt.strftime("%Y-%m")
 
@@ -138,63 +209,86 @@ valid_timestamp = audit["pickup_datetime_local"].notna()
 month_matches_source = audit["observed_month"] == audit["source_month"]
 zone_is_selected = audit["pickup_zone_id"].isin(selected_zones)
 
+key_reasons = ["unusable local timestamp", "timestamp outside source month", "zone outside selected set"]
 audit["exclusion_reason"] = np.select(
     [~valid_timestamp, ~month_matches_source, ~zone_is_selected],
-    ["unusable local timestamp", "timestamp outside source month", "zone outside selected set"],
+    key_reasons,
     default="keep",
 )
 clean_events = audit[audit["exclusion_reason"] == "keep"].copy()
+clean_events["pickup_hour_utc"] = clean_events["pickup_datetime_local"].dt.tz_convert("UTC").dt.floor("h")
 
-display(audit["exclusion_reason"].value_counts().rename("rows").to_frame())
+display(pd.DataFrame({"rows": audit["exclusion_reason"].value_counts()}))
+display(clean_events[["course_row_id", "pickup_datetime_local", "pickup_zone_id", "pickup_hour_utc"]].head(3))
 
 assert clean_events["pickup_zone_id"].isin(selected_zones).all()
 assert (clean_events["observed_month"] == clean_events["source_month"]).all()
 assert len(clean_events) + (audit["exclusion_reason"] != "keep").sum() == len(events)
 ```
 
-**Expect:** 13,342 sample rows retained and 16,658 excluded by the zone rule. Every sampled timestamp parses as a New York time within its source month. A time can still pass both checks and be recorded incorrectly.
+**Expect:** 13,342 sample rows retained and 16,658 excluded by the zone rule. Every sampled timestamp parses as a New York time within its source month. Kept rows gain `pickup_hour_utc`.
 
-## 5. Use the full counts for the forecast
+## 6. Which recorded values are impossible?
 
-The **panel** has one row per zone and hour. The release builder processed all six monthly files, kept valid records in the January to June window and selected zones, then counted them by elapsed hour. The sample audit checks each file's own month. The full panel uses the six-month window. Sample counts depend on which trips the course drew.
+The manifest's `value_rules` give each column's valid range. Set a value outside its range to missing with `.where()` and keep the row. An impossible distance does not remove the pickup from a count. `.between()` is False for a missing value, so count only values that were present.
+
+```python
+value_columns = list(manifest["value_rules"])
+missing_before = clean_events[value_columns].isna().sum()
+
+value_changes = []
+for column in value_columns:
+    low = manifest["value_rules"][column]["valid_min"]
+    high = manifest["value_rules"][column]["valid_max"]
+    values = pd.to_numeric(clean_events[column], errors="coerce")
+    in_range = values.between(low, high)
+    broke_rule = values.notna() & ~in_range
+    clean_events[column] = values.where(in_range)
+    value_changes.append({
+        "rule": f"{column} outside {low} to {high}",
+        "affected_values": broke_rule.sum(),
+        "result": "set_missing",
+    })
+
+display(pd.DataFrame(value_changes))
+display(clean_events[value_columns].describe())
+display(pd.DataFrame({"missing_before_rules": missing_before}))
+assert len(clean_events) == 13_342
+```
+
+**Expect:** the passenger rule sets 246 recorded counts of 0 to missing and the distance rule changes 0 values. All 13,342 rows stay. Another 222 passenger counts were already missing, so no rule counts them.
+
+## 7. What did each rule change?
+
+The audit has one row per rule, including rules that changed nothing. Missingness is counted after the rules.
+
+```python
+key_changes = []
+for reason in key_reasons:
+    key_changes.append({
+        "rule": reason,
+        "affected_values": (audit["exclusion_reason"] == reason).sum(),
+        "result": "rows_rejected",
+    })
+cleaning_audit = pd.DataFrame(key_changes + value_changes)
+cleaning_audit.to_csv(output_dir / "01_cleaning_audit.csv", index=False)
+display(cleaning_audit)
+
+long = clean_events.melt(id_vars="source_month", value_vars=value_columns, var_name="column_name")
+long["is_missing"] = long["value"].isna()
+missingness = long.groupby(["source_month", "column_name"]).agg(
+    missing_count=("is_missing", "sum"),
+    missing_pct=("is_missing", "mean"),
+).reset_index()
+missingness["missing_pct"] = (100 * missingness["missing_pct"]).round(2)
+missingness.to_csv(output_dir / "01_missingness.csv", index=False)
+display(missingness)
+```
+
+**Expect:** five audit rows. The zone rule rejects 16,658 rows, the passenger rule sets 246 values missing, and the other three change 0. No distance is missing. Passenger count is missing in 64 January rows (2.89 percent) and 93 April rows (4.3 percent).
+
+The release builder applied the key rules to every source row and counted kept pickups by zone and UTC hour. Demo 2 uses those counts.
 
 The target counts recorded yellow taxi pickups. Unmet requests, rides on other services, and trips missing from provider records fall outside that measure.
 
-```python
-panel = pd.read_parquet(data_dir / manifest["artifacts"]["panel"]["filename"])
-full_panel_pickups = int(panel["pickup_count"].sum())
-
-comparison = pd.DataFrame({
-    "object": ["cleaned teaching sample", "derived full panel"],
-    "row_grain": ["one sampled event", "one zone-hour"],
-    "rows": [len(clean_events), len(panel)],
-    "pickup_total": [len(clean_events), full_panel_pickups],
-})
-display(comparison)
-
-assert len(panel) == manifest["panel_rows"] == 52_116
-assert full_panel_pickups == 8_607_337
-```
-
-**Expect:** the sample represents 13,342 pickups after the audit. The full panel represents 8,607,337 pickups across 52,116 zone-hours. Use the verified panel for the forecast.
-
-What would dispatch see at JFK on January 1 if it counted only the sampled trips?
-
-```python
-import matplotlib.pyplot as plt
-
-jfk_panel = panel.loc[panel["pickup_zone_id"] == 132].set_index("target_hour_utc").sort_index()
-first_day = jfk_panel["pickup_count"].iloc[:24]
-jfk_events = clean_events.loc[clean_events["pickup_zone_id"] == 132, "pickup_datetime_local"]
-sample_counts = jfk_events.dt.tz_convert("UTC").dt.floor("h").value_counts()
-comparison = first_day.rename("Full records").to_frame()
-comparison["Teaching sample"] = sample_counts.reindex(first_day.index, fill_value=0)
-comparison.index = comparison.index.tz_convert("America/New_York").hour
-ax = comparison.plot(marker=".", ylabel="Recorded pickups", xlabel="Local hour on January 1",
-                     title="JFK pickups in the full records and the audit sample")
-plt.show()
-```
-
-The sample contains zero JFK pickups in the midnight hour. The full records contain 258. An empty hour in a sample cannot establish a zero in the forecast table.
-
-For Chicago beach weather, use the manifest to establish the stations and dates covered. The weather file contains readings, so a station-hour grid will expose any hours for which no temperature was recorded.
+For Chicago beach weather, the key rule rejects ambiguous fall-back hours and 13 sensor columns each get a rule.

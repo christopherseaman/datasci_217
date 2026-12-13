@@ -43,6 +43,11 @@ SOURCE_SHA256 = {
 }
 LOOKUP_URL = "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
 LOOKUP_SHA256 = "1a99e105092230f8620f301edcca7f80d3080642ff404d28ed957d3fa222c8ed"
+# Course rules for the demo's cleaning audit; the sample keeps source values that break them.
+VALUE_RULES = {
+    "trip_distance_miles": {"valid_min": 0, "valid_max": 100},
+    "passenger_count": {"valid_min": 1, "valid_max": 6},
+}
 
 
 def sha256(path: Path) -> str:
@@ -119,7 +124,12 @@ def main() -> None:
 
             raw = pd.read_parquet(
                 source_path,
-                columns=["tpep_pickup_datetime", "PULocationID"],
+                columns=[
+                    "tpep_pickup_datetime",
+                    "PULocationID",
+                    "trip_distance",
+                    "passenger_count",
+                ],
             )
             sample_positions = np.linspace(
                 0,
@@ -139,6 +149,7 @@ def main() -> None:
                 columns={
                     "tpep_pickup_datetime": "pickup_datetime_local",
                     "PULocationID": "pickup_zone_id",
+                    "trip_distance": "trip_distance_miles",
                 }
             )
             sample["pickup_zone_id"] = sample["pickup_zone_id"].astype("Int64")
@@ -170,36 +181,18 @@ def main() -> None:
         observed = pd.concat(valid_by_month.values(), ignore_index=True)
         observed = observed.loc[observed["pickup_zone_id"].isin(top_zones)].copy()
         observed["target_hour_utc"] = observed["pickup_datetime_utc"].dt.floor("h")
-        observed_counts = (
-            observed.groupby(["target_hour_utc", "pickup_zone_id"], observed=True, sort=True)
+        # Only zone-hours with a qualifying pickup; the demo builds the complete grid.
+        panel = (
+            observed.groupby(["pickup_zone_id", "target_hour_utc"], observed=True, sort=True)
             .size()
             .rename("pickup_count")
             .reset_index()
         )
-        hours = pd.date_range(
-            pd.Timestamp("2023-01-01", tz=LOCAL_TZ).tz_convert("UTC"),
-            pd.Timestamp("2023-07-01", tz=LOCAL_TZ).tz_convert("UTC"),
-            freq="h",
-            inclusive="left",
-        )
-        panel = pd.MultiIndex.from_product(
-            [hours, sorted(top_zones)],
-            names=["target_hour_utc", "pickup_zone_id"],
-        ).to_frame(index=False)
-        panel = panel.merge(
-            observed_counts,
-            on=["target_hour_utc", "pickup_zone_id"],
-            how="left",
-            validate="one_to_one",
-            sort=False,
-        )
-        panel["target_hour_local"] = panel["target_hour_utc"].dt.tz_convert(LOCAL_TZ)
-        panel["pickup_count"] = panel["pickup_count"].fillna(0).astype("int64")
-        panel = panel[
-            ["pickup_zone_id", "target_hour_utc", "target_hour_local", "pickup_count"]
-        ]
+        assert panel["pickup_count"].ge(1).all()
+        assert not panel.duplicated(["pickup_zone_id", "target_hour_utc"]).any()
 
-        pd.concat(samples, ignore_index=True).to_parquet(
+        sample_table = pd.concat(samples, ignore_index=True)
+        sample_table.to_parquet(
             output_paths["sample"],
             compression="zstd",
             index=False,
@@ -211,8 +204,8 @@ def main() -> None:
             raise RuntimeError(f"taxi zone lookup hash changed: {lookup_hash}")
 
     manifest = {
-        "schema": "datasci217/lecture11-demo-release/v1",
-        "release_id": "yellow-taxi-2023-h1-demo-v1",
+        "schema": "datasci217/lecture11-demo-release/v2",
+        "release_id": "yellow-taxi-2023-h1-demo-v2",
         "published_at_utc": PUBLISHED_AT_UTC,
         "source_timezone": LOCAL_TZ,
         "source_page": "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page",
@@ -237,8 +230,11 @@ def main() -> None:
             for name, path in output_paths.items()
             if name != "manifest"
         },
-        "sample_rows": SAMPLE_ROWS_PER_MONTH * len(MONTHS),
-        "panel_rows": len(panel),
+        "sample_rows": len(sample_table),
+        "sample_columns": sample_table.columns.tolist(),
+        "counts_rows": len(panel),
+        "counts_columns": panel.columns.tolist(),
+        "value_rules": VALUE_RULES,
         "builder": {
             "script": "scripts/build_lecture11_demo_data.py",
             "python": "3.13",

@@ -14,7 +14,7 @@ jupyter:
 
 # Demo 3: Decide what the next-hour forecast can use
 
-The dispatch planning team needs a pickup forecast for each zone as each target hour begins. Decide what the forecast can know, set aside later hours, and use earlier pickup counts to choose a benchmark.
+The dispatch planning team needs a pickup forecast for each zone as each target hour begins. Explore earlier pickup counts to choose a benchmark, then set aside later hours and save matching model inputs.
 
 Run the cells from top to bottom.
 
@@ -23,103 +23,62 @@ Run the cells from top to bottom.
 %pip install -q --no-warn-conflicts pandas==3.0.5 pyarrow==25.0.0 matplotlib==3.11.1 seaborn==0.13.2
 ```
 
-## 1. Open the model table
+## 1. Which rows can guide our choices?
 
-Use the checked table from Demo 2 when it is available. In a fresh runtime, download the course copy made from the verified panel.
+Use the checked table from Demo 2 when it is available. In a fresh runtime, download the course copy. Keep the `model_eligible` rows, which have a full week of history. January through April are for exploration and fitting, so `train` holds targets before local May 1. Write the boundary as local midnight and compare it with the UTC target times.
 
 ```python
 import hashlib
-import json
 from pathlib import Path
 from urllib.request import urlretrieve
 
 import pandas as pd
 
-model_path = Path("output/02_model_table.parquet")
+base_url = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11/demo/data"
+output_dir = Path("output")
+output_dir.mkdir(exist_ok=True)
+model_path = output_dir / "02_model_table.parquet"
 if not model_path.exists():
     model_path = Path("data") / model_path.name
     model_path.parent.mkdir(exist_ok=True)
     if not model_path.exists():
-        base_url = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11/demo/data"
         urlretrieve(f"{base_url}/{model_path.name}", model_path)
 
 model_table_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
 if model_path.parent == Path("data"):
-    assert model_table_hash == "c547e6c1c609abb84d348f29917f5d6264c65572e91c959127e2f5c9addb8b18", "Course checkpoint differs from the release. Rename the cached file and rerun, or run Demo 2."
+    assert model_table_hash == "20339db0d49dc3ce14cd8bd85a3facf46597b2b64c0b993acfe8acb114e08eb2", "Course checkpoint differs from the release. Rename the cached file and rerun, or run Demo 2."
 model_table = pd.read_parquet(model_path)
-grain = ["pickup_zone_id", "target_hour_utc"]
-assert len(model_table) == 50100 and not model_table.duplicated(grain).any()
 assert str(model_table["target_hour_utc"].dt.tz) == "UTC"
-print("Read", model_path)
-print(f"{len(model_table):,} model rows")
-```
+eligible = model_table.loc[model_table["model_eligible"]].copy()
+assert not eligible.duplicated(["pickup_zone_id", "target_hour_utc"]).any()
 
-**Expect:** 50,100 rows at one row per zone and target hour.
-
-## 2. Which hours can guide our choices?
-
-January through April are for exploration and fitting. May is for comparing forecasts. June is for one final evaluation. Assign rows by the hour being predicted, using local midnight boundaries and comparing them with the UTC timestamps.
-
-```python
 timezone = "America/New_York"
-boundaries = {"validation_start": "2023-05-01", "test_start": "2023-06-01"}
-validation_start = pd.Timestamp(boundaries["validation_start"], tz=timezone)
-test_start = pd.Timestamp(boundaries["test_start"], tz=timezone)
-target_time = model_table["target_hour_utc"]
-masks = {
-    "train": target_time < validation_start,
-    "validation": (target_time >= validation_start) & (target_time < test_start),
-    "test": target_time >= test_start,
-}
-train = model_table.loc[masks["train"]].copy()
-split_summary = pd.DataFrame({
-    "rows": {name: int(mask.sum()) for name, mask in masks.items()},
-    "first_local": {
-        name: model_table.loc[mask, "target_hour_local"].min() for name, mask in masks.items()
-    },
-    "last_local": {
-        name: model_table.loc[mask, "target_hour_local"].max() for name, mask in masks.items()
-    },
-})
-display(split_summary)
-
-assert split_summary["rows"].sum() == len(model_table)
-assert split_summary.loc["train", "last_local"] < split_summary.loc["validation", "first_local"]
-assert split_summary.loc["validation", "last_local"] < split_summary.loc["test", "first_local"]
+validation_start = pd.Timestamp("2023-05-01", tz=timezone)
+train = eligible.loc[eligible["target_hour_utc"] < validation_start].copy()
+print("Read", model_path)
+print(f"{len(model_table):,} table rows, {len(eligible):,} eligible, {len(train):,} training")
 ```
 
-**Expect:** 32,532 training rows from January 8 through April 30, 8,928 validation rows in May, and 8,640 test rows in June. Only timestamp coverage and row counts appear for May and June.
+**Expect:** `52,116 table rows, 50,100 eligible, 32,532 training`. Every summary and figure in steps 2 to 4 uses `train` only. May and June rows stay unopened until step 5.
 
-## 3. What is known when dispatch needs the forecast?
+## 2. How do counts vary by zone and month?
 
-Issue each forecast at the start of target hour _t_. The zone and local calendar fields are known then. The latest completed count covers _t−1_, and the count for _t_ becomes the label when _t_ ends. This exercise assumes each count becomes available immediately at the end of its hour.
-
-| Columns | Available at the cutoff |
-| --- | --- |
-| Zone, hour, weekday, month, weekend flag | Known from the target's location and calendar |
-| Lags 1, 24, and 168 | Counts from completed hours |
-| Rolling means over 24 and 168 hours | Windows ending at the previous completed hour |
-| Current `pickup_count` | Label available one hour after issuance |
-
-With delayed reporting, move history back far enough for the counts to be available. The same delay applies to training labels: the last April target ends at the first May forecast cutoff, so a delay would exclude it from that fit.
+Group the training rows by zone and local month. Summarize `pickup_count` with its count, mean, standard deviation, minimum and maximum, then save the table.
 
 ```python
-TARGET = "pickup_count"
-FEATURES = [
-    "pickup_zone_id", "hour_of_day", "day_of_week", "month", "is_weekend",
-    "lag_1", "lag_24", "lag_168", "rolling_mean_24", "rolling_mean_168",
-]
-assert TARGET not in FEATURES
-assert "target_hour_utc" not in FEATURES and "target_hour_local" not in FEATURES
-assert train[TARGET].notna().all()
-display(train[FEATURES].isna().sum().rename("missing_train").to_frame())
+monthly_zone_summary = train.groupby(["pickup_zone_id", "month"], as_index=False).agg(
+    n_observed=("pickup_count", "count"),
+    mean_pickup_count=("pickup_count", "mean"),
+    std_pickup_count=("pickup_count", "std"),
+    min_pickup_count=("pickup_count", "min"),
+    max_pickup_count=("pickup_count", "max"),
+)
+monthly_zone_summary.to_csv(output_dir / "03_monthly_zone_summary.csv", index=False)
+print(len(monthly_zone_summary), "rows")
+display(monthly_zone_summary.loc[monthly_zone_summary["pickup_zone_id"].isin([132, 161])].round(1))
 ```
 
-**Expect:** zero missing values for all ten eligible training features.
-
-## 4. An EDA pass on training rows
-
-The table checks established the grain and completeness. Use only `train` to examine the count distribution, identify repeatable patterns, and choose what to carry into validation.
+**Expect:** `48 rows`, one per zone and training month. JFK Airport (132) averages 207.6 pickups per hour in January and 240.8 in April. January has 576 rows per zone because the first eligible hour is January 8. The final groups by station, local year and month, because its training period spans two years.
 
 ### Check unusually busy hours
 
@@ -127,14 +86,15 @@ The table checks established the grain and completeness. Use only `train` to exa
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-q1, q3 = train["pickup_count"].quantile([0.25, 0.75])
+q1 = train["pickup_count"].quantile(0.25)
+q3 = train["pickup_count"].quantile(0.75)
 upper_fence = q3 + 1.5 * (q3 - q1)
 high = train["pickup_count"] > upper_fence
 print(f"Q1 {q1:.0f}, Q3 {q3:.0f}, upper fence {upper_fence:.1f}")
 print(f"Rows above the fence: {high.sum()} ({high.mean():.1%})")
 display(train.loc[high, "pickup_zone_id"].value_counts().head(3))
 
-ax = train["pickup_count"].hist(bins=50)
+ax = train["pickup_count"].plot.hist(bins=50)
 ax.axvline(upper_fence, color="black", linestyle="--")
 ax.set(title="Pickups per zone-hour, training rows", xlabel="pickup_count", ylabel="rows")
 plt.show()
@@ -148,85 +108,112 @@ plt.show()
 
 Zone 161 accounts for 96 of the 123 flagged rows. Check the source or operating context before changing high counts. This pass keeps the busy hours because a large count alone gives no evidence of a recording error.
 
-### Compare the target with earlier counts
+## 3. Which earlier count tracks the target?
+
+Draw 2,000 training rows so the pairplot stays readable. Compute their correlation matrix with `.corr()` and save it with its row labels as the first column.
 
 ```python
 cols = ["pickup_count", "lag_1", "lag_24", "lag_168"]
 sample = train[cols].sample(2000, random_state=217)
-display(sample.corr().round(2))
+correlations = sample.corr()
+correlations.to_csv(output_dir / "03_correlations.csv", index=True, index_label="feature")
+display(correlations.round(2))
 sns.pairplot(sample, corner=True, plot_kws={"s": 8, "alpha": 0.4})
 plt.show()
 ```
 
-**Expect:** a 4-by-4 correlation table where `pickup_count` correlates 0.91 with `lag_1`, 0.88 with `lag_24`, and 0.94 with `lag_168`, then a corner pairplot whose scatter plots are straight diagonal bands. The week-old count tracks the target most closely in this sample. That gives dispatch a simple benchmark: predict the count from 168 elapsed hours earlier. Correlation suggests candidates. May errors will show whether using more features helps.
+**Expect:** a 4-by-4 correlation table where `pickup_count` correlates 0.91 with `lag_1`, 0.88 with `lag_24`, and 0.94 with `lag_168`. The corner pairplot's scatter plots are straight diagonal bands. The week-old count tracks the target most closely. That gives dispatch a simple benchmark: predict the count from 168 elapsed hours earlier. Correlation suggests candidates. May errors will show whether using more features helps. The final correlates seven current weather readings, and its benchmark is the current temperature.
 
-### Compare weekdays and weekends
+## 4. What weekly pattern should a forecast carry?
 
-`cbar_kws` labels the color bar.
+Average the training counts by weekday and local hour with `pivot_table`, then save the heatmap.
 
 ```python
 weekly_cycle = train.pivot_table(
-    index="day_of_week", columns="hour_of_day", values="pickup_count", aggfunc="mean"
+    index="day_of_week", columns="hour", values="pickup_count", aggfunc="mean"
 )
 weekly_cycle.index = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-ax = sns.heatmap(weekly_cycle, cmap="viridis", cbar_kws={"label": "mean pickups"})
+ax = sns.heatmap(weekly_cycle, cmap="viridis")
 ax.set(title="Mean pickups per zone-hour, training rows", xlabel="local hour", ylabel="")
+plt.savefig(output_dir / "03_patterns.png", dpi=150, bbox_inches="tight")
 plt.show()
 day, hour = weekly_cycle.stack().idxmax()
 print(f"Busiest cell: {day} {hour:02d}:00, {weekly_cycle.max().max():.1f} mean pickups")
 ```
 
-**Expect:** a 7-by-24 heatmap, dark before 06:00 every day and brightest on weekday evenings; Saturday and Sunday are brighter than weekdays from 00:00 to 03:00 and darker from 07:00 to 09:00. Then `Busiest cell: Thu 18:00, 344.1 mean pickups`. The `is_weekend` flag lets Ridge shift the forecast up or down by a fixed amount on weekends. The week-old count carries hour-by-hour differences between weekdays and weekends.
+**Expect:** a 7-by-24 heatmap, dark before 06:00 every day and brightest on weekday evenings. Saturday and Sunday are brighter than weekdays from 00:00 to 03:00 and darker from 07:00 to 09:00. Then `Busiest cell: Thu 18:00, 344.1 mean pickups`. The `is_weekend` flag lets a model shift the forecast up or down by a fixed amount on weekends. The week-old count carries hour-by-hour differences between weekdays and weekends. The final draws monthly and local-hour temperature lines with matplotlib.
 
-### Check hourly and zone differences
+## 5. Which hours test the choice?
 
-```python
-train_hour_pattern = train.groupby("hour_of_day", as_index=False).agg(
-    mean_pickups=("pickup_count", "mean"),
-    median_pickups=("pickup_count", "median"),
-)
-train_zone_pattern = train.groupby("pickup_zone_id", as_index=False).agg(
-    mean_pickups=("pickup_count", "mean"),
-    total_pickups=("pickup_count", "sum"),
-)
-
-display(train_hour_pattern.round(1))
-display(train_zone_pattern.sort_values("mean_pickups", ascending=False).round(1))
-```
-
-**Expect:** training counts average about 10.0 pickups per zone-hour at 04:00 and 293.2 at 18:00. JFK Airport averages 219.4 across hours, compared with 124.6 in zone 239. The zone category lets Ridge fit a different level for each zone. Numeric hour, weekday, and month each add a linear adjustment. The hour adjustment alone cannot rise during the day and fall at night. Past counts carry those daily rises and falls.
-
-## 5. Record the comparison before fitting
-
-Carry the calendar and past-count features into one Ridge pipeline. Ridge shrinks the fitted coefficients, which is useful when lags and rolling means carry related information. Use the preset `alpha=10.0` for both fits. Compare it with the weekly baseline using **mean absolute error (MAE)**, the average size of a miss in pickups per zone-hour. Lower May MAE determines the recommendation, with the weekly baseline preferred on a tie. Report **root mean squared error (RMSE)** alongside MAE because it gives large misses more weight.
+May is for comparing forecasts. June is for one final evaluation. Assign rows by the hour being predicted, using local midnight boundaries and comparing them with the UTC timestamps.
 
 ```python
-split_manifest = {
-    "model_table_sha256": model_table_hash,
-    "grain": grain,
-    "target": TARGET,
-    "timezone": timezone,
-    "boundaries": boundaries,
-    "cutoff": "start of target hour",
-    "label_available_after_hours": 1,
-    "features": FEATURES,
-    "baseline": "lag_168_baseline",
-    "candidate": "ridge_pipeline",
-    "ridge_alpha": 10.0,
-    "primary_metric": "MAE",
-    "secondary_metric": "RMSE",
-    "tie_break": "lag_168_baseline",
-    "rows": split_summary["rows"].to_dict(),
+test_start = pd.Timestamp("2023-06-01", tz=timezone)
+target_time = eligible["target_hour_utc"]
+masks = {
+    "train": target_time < validation_start,
+    "validation": (target_time >= validation_start) & (target_time < test_start),
+    "test": target_time >= test_start,
 }
-output_dir = Path("output")
-output_dir.mkdir(exist_ok=True)
-manifest_path = output_dir / "03_split_manifest.json"
-manifest_path.write_text(json.dumps(split_manifest, indent=2))
-print("Saved", manifest_path)
-print(json.dumps(split_manifest["rows"]))
+for name, mask in masks.items():
+    eligible.loc[mask, "split"] = name
+assert eligible["split"].notna().all()
+display(eligible["split"].value_counts())
 ```
 
-**Expect:** `output/03_split_manifest.json` records the evaluation policy and counts: 32,532 training, 8,928 validation, and 8,640 test rows.
+**Expect:** 32,532 training rows, 8,928 validation rows in May, and 8,640 test rows in June. Only row counts appear for May and June.
+
+## 6. Save matching X and y
+
+Sort each split by target hour, then zone. Save X and y from the same sorted rows so their `row_id` values line up. X holds three identifiers and the nine features from Demo 2's manifest; y holds `row_id` and the target.
+
+```python
+TARGET = "pickup_count"
+FEATURES = [
+    "pickup_zone_id", "lag_1", "lag_24", "lag_168", "rolling_mean_24",
+    "rolling_mean_168", "target_hour_sin", "target_hour_cos", "is_weekend",
+]
+ID_COLUMNS = ["row_id", "pickup_zone_id", "target_hour_utc"]
+X_COLUMNS = ID_COLUMNS + FEATURES[1:]
+Y_COLUMNS = ["row_id", TARGET]
+
+splits = {}
+for name in masks:
+    rows = eligible.loc[eligible["split"] == name].sort_values(["target_hour_utc", "pickup_zone_id"])
+    rows[X_COLUMNS].to_parquet(output_dir / f"03_X_{name}.parquet", index=False)
+    rows[Y_COLUMNS].to_parquet(output_dir / f"03_y_{name}.parquet", index=False)
+    X = pd.read_parquet(output_dir / f"03_X_{name}.parquet")
+    y = pd.read_parquet(output_dir / f"03_y_{name}.parquet")
+    assert X["row_id"].tolist() == y["row_id"].tolist()
+    assert X[FEATURES].notna().all().all()
+    splits[name] = rows
+    print(name, X.shape, y.shape)
+display(X.head(3))
+```
+
+**Expect:** `train (32532, 11) (32532, 2)`, `validation (8928, 11) (8928, 2)` and `test (8640, 11) (8640, 2)`. The first three test rows are zones 132, 138 and 142 at `2023-06-01 04:00` UTC, local midnight on June 1. The final keeps rows with missing weather predictors, and its pipeline's imputer fills them.
+
+## 7. What does each split cover?
+
+Record each split's row count, first and last target hour, and feature count.
+
+```python
+summary_rows = []
+for name, rows in splits.items():
+    summary_rows.append({
+        "split": name,
+        "n_rows": len(rows),
+        "target_start": rows["target_hour_utc"].min(),
+        "target_end": rows["target_hour_utc"].max(),
+        "n_features": len(FEATURES),
+    })
+split_summary = pd.DataFrame(summary_rows)
+split_summary.to_csv(output_dir / "03_split_summary.csv", index=False)
+display(split_summary)
+assert split_summary["n_rows"].sum() == len(eligible)
+```
+
+**Expect:** three rows with 9 features each. Training targets run from `2023-01-08 05:00` to `2023-05-01 03:00` UTC, validation to `2023-06-01 03:00`, and test to `2023-07-01 03:00`. Demo 4 reads these files.
 
 ### Independent practice
 

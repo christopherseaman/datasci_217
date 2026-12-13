@@ -63,7 +63,7 @@ target_day_of_year_cos
 
 ## Split Boundaries
 
-Apply the boundaries to the **target time** (cutoff plus one hour). Each boundary is local midnight in `America/Chicago`; compare it with the UTC target times as `pd.Timestamp("2024-01-01", tz="America/Chicago")` (Lecture 10's "Splitting on Target Time" card).
+Apply the boundaries to the **target time** (cutoff plus one hour). Each boundary is local midnight in `America/Chicago`; compare it with the UTC target times as `pd.Timestamp("2024-01-01", tz="America/Chicago")` (Lecture 09's "Time Zones" card).
 
 | Split | Target local time |
 | --- | --- |
@@ -138,7 +138,7 @@ One row per station and sensor column (2 stations times the 13 sensor columns fr
 > **Checkpoint: `output/q3_hourly_panel.csv`**
 > First line `station_name,measurement_timestamp_utc,air_temperature_c,wet_bulb_temperature_c,relative_humidity_pct,rain_intensity_mm_per_hour,interval_rain_mm,total_rain_mm,precipitation_type_code,wind_direction_deg,wind_speed_mps,maximum_wind_speed_mps,barometric_pressure_hpa,solar_radiation_w_m2,battery_voltage_v,source_observed,hour,day_of_week,month`; 2 times the `expected_hours` in your `q1_station_coverage.csv`, plus the header. Sort by `measurement_timestamp_utc`, then `station_name`.
 
-Build every station crossed with every elapsed UTC hour from local 2022-01-01 00:00 up to local 2025-01-01 00:00 (`pd.date_range(..., freq="h", inclusive="left")` and `pd.merge(..., how="cross")`, Lectures 09 and 06), then left-join the cleaned observations onto that grid by station and UTC hour. An hour with no source row keeps every sensor column missing; do not fill it. `source_observed` is True exactly where a cleaned source row exists (`indicator=True`, Lecture 06). `hour`, `day_of_week` (Monday is 0), and `month` come from the row's time converted to `America/Chicago`.
+Build every station crossed with every elapsed UTC hour from local 2022-01-01 00:00 up to local 2025-01-01 00:00 (`pd.date_range(..., freq="h", inclusive="left")` and `pd.merge(..., how="cross")`, Lecture 11 Demo 2, step 2, and Lecture 06), then left-join the cleaned observations onto that grid by station and UTC hour. An hour with no source row keeps every sensor column missing; do not fill it. `source_observed` is True exactly where a cleaned source row exists (`indicator=True`, Lecture 06). `hour`, `day_of_week` (Monday is 0), and `month` come from the row's time converted to `America/Chicago`.
 
 > **Checkpoint: `output/q3_panel_summary.csv`**
 > First line `station_name,expected_hours,observed_hours,missing_hours,gap_runs,longest_gap_hours`; 3 lines.
@@ -230,7 +230,7 @@ One row: the module you imported the regressor from and its class name (`sklearn
 > **Checkpoint: `output/q7_permutation_importance.csv`**
 > First line `feature,mean_mae_increase,std_mae_increase`; 20 lines, one per fixed predictor.
 
-Run `permutation_importance(pipeline, X_validation, y_validation, scoring="neg_mean_absolute_error", n_repeats=10, random_state=217)` on the fitted pipeline (Lecture 10). Save `importances_mean` as `mean_mae_increase` and `importances_std` as `std_mae_increase`. With this scorer, a positive value means shuffling that feature increased MAE.
+Run `permutation_importance(pipeline, X_validation[FEATURE_COLUMNS], y_validation["target_air_temperature_c"], scoring="neg_mean_absolute_error", n_repeats=10, random_state=217)` on the fitted pipeline (Lecture 11 Demo 4, step 4). Save `importances_mean` as `mean_mae_increase` and `importances_std` as `std_mae_increase`. With this scorer, a positive value means shuffling that feature increased MAE.
 
 ## Q8: Results
 
