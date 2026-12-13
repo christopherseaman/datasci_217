@@ -458,7 +458,7 @@ dtype: float64
 
 **Model inspection** asks which features a fitted model relies on.
 
-- **Permutation importance** (`sklearn.inspection.permutation_importance`): shuffle one feature on validation rows and measure how much error rises.
+- **Permutation importance**: `sklearn.inspection.permutation_importance(pipe, X_valid, y_valid, scoring='neg_mean_absolute_error', n_repeats=10, random_state=0)` shuffles one feature on validation rows; `.importances_mean` and `.importances_std` report how much error rises.
 - **SHAP** (`shap` package): splits one prediction among its features.
 - `eli5` and LIME: other per-prediction explanations.
 - None says what changing a patient's lab value would do.

@@ -202,7 +202,7 @@ A frequency **alias** names a repeating rule. For an hourly monitor, `pd.date_ra
 | `'W'` / `'W-MON'` | Every Sunday / every Monday (weeks end on that day) | Weekly check-in | |
 | `'MS'` / `'ME'` | Month start / month end | Monthly lab draw / monthly report | `'M'` |
 
-- `pd.date_range(start, end, freq='h')`: Every hour from `start` to `end` as a DatetimeIndex; `periods=3` in place of `end` sets the number of rows.
+- `pd.date_range(start, end, freq='h')`: Every hour from `start` to `end` as a DatetimeIndex; `periods=3` in place of `end` sets the number of rows. `inclusive='left'` leaves out `end`.
 - `ts.index.diff().value_counts()`: Each spacing between consecutive rows and how many times it occurs.
 
 ### Code Snippet: An Hourly Grid
