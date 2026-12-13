@@ -143,6 +143,21 @@ print(f"Busiest cell: {day} {hour:02d}:00, {weekly_cycle.max().max():.1f} mean p
 
 **Expect:** a 7-by-24 heatmap, dark before 06:00 every day and brightest on weekday evenings. Saturday and Sunday are brighter than weekdays from 00:00 to 03:00 and darker from 07:00 to 09:00. Then `Busiest cell: Thu 18:00, 344.1 mean pickups`. The `is_weekend` flag lets a model shift the forecast up or down by a fixed amount on weekends. The week-old count carries hour-by-hour differences between weekdays and weekends. The final draws monthly and local-hour temperature lines with matplotlib.
 
+### Compare midnight counts at JFK and Midtown
+
+Dispatch wants to know whether midnight pickup counts look similar at JFK Airport (132) and Midtown Center (161) on weekdays and weekends.
+
+```python
+midnight = train.loc[(train["hour"] == 0) & train["pickup_zone_id"].isin([132, 161])]
+midnight_counts = midnight.groupby(["pickup_zone_id", "is_weekend"], as_index=False).agg(
+    n_hours=("pickup_count", "count"),
+    mean_pickup_count=("pickup_count", "mean"),
+)
+display(midnight_counts.round(1))
+```
+
+**Expect:** four rows over 80 weekday and 33 weekend midnights per zone. JFK averages 215.2 pickups on weekdays and 180.7 on weekends. Midtown Center averages 54.0 and 94.7.
+
 ## 5. Which hours test the choice?
 
 May is for comparing forecasts. June is for one final evaluation. Assign rows by the hour being predicted, using local midnight boundaries and comparing them with the UTC timestamps.
@@ -214,7 +229,3 @@ assert split_summary["n_rows"].sum() == len(eligible)
 ```
 
 **Expect:** three rows with 9 features each. Training targets run from `2023-01-08 05:00` to `2023-05-01 03:00` UTC, validation to `2023-06-01 03:00`, and test to `2023-07-01 03:00`. Demo 4 reads these files.
-
-### Independent practice
-
-Dispatch wants to know whether midnight pickup counts look similar at JFK Airport and Midtown Center. Use only training rows to compare their weekday and weekend counts at that hour.

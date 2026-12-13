@@ -253,9 +253,21 @@ print("Zones where Ridge has the lower MAE:", (zone_mae[CANDIDATE] < zone_mae[BA
 
 **Expect:** JFK (132) and LaGuardia (138) have the largest Ridge MAEs at 36.2 and 33.7 across 720 hours each. The weekly rule misses by 43.1 at JFK and 40.3 at LaGuardia. Then `Zones where Ridge has the lower MAE: 12 of 12`.
 
-### Independent practice
+### Find the local hours with the largest June misses
 
-Dispatch asks at which local hours June misses are largest. Convert `target_hour_utc` with `dt.tz_convert("America/New_York")`, then average `model_absolute_error` by hour.
+Dispatch asks at which New York hours June misses are largest.
+
+```python
+hourly = test_predictions[["target_hour_utc", "model_absolute_error"]].copy()
+hourly["local_hour"] = hourly["target_hour_utc"].dt.tz_convert("America/New_York").dt.hour
+hourly_error = hourly.groupby("local_hour", as_index=False).agg(
+    n_rows=("model_absolute_error", "count"),
+    mean_absolute_error=("model_absolute_error", "mean"),
+)
+display(hourly_error.sort_values("mean_absolute_error", ascending=False).head(5).round(1))
+```
+
+**Expect:** five rows of 360 zone-hours each. Ridge misses by 40.0 pickups on average at 18:00 and 21:00, then 39.0 at 22:00, 35.0 at 20:00 and 34.5 at 19:00.
 
 ## 7. What should the report show? One three-panel figure
 
