@@ -113,7 +113,7 @@ An **answerable forecast question** names what to predict, for whom, and when th
 
 # Clean by rule and log every change
 
-Record key decisions. Reject a row only when its key fails. Set an impossible value to missing and keep the row. Save one audit row per rule, including a rule that changed nothing.
+Record key decisions. Reject a row only when its key fails. Set an impossible value to missing and keep the row. Save one audit row per rule, including a rule that changed nothing. After each stage, assert the row count and that the key is unique.
 
 - Lecture 05, validation rules. Demo 1, steps 5 to 7. Final Q2.
 - Source: [pandas, Working with missing data](https://pandas.pydata.org/docs/user_guide/missing_data.html)
@@ -171,7 +171,7 @@ Choose the scoring rule before comparing forecasts. Score both forecasts on iden
 
 # Test once and find where the average hides larger misses
 
-Refit the frozen pipeline on training plus validation and score the test rows once. An **error slice** groups test errors to show where misses grow. Report each group’s row count alongside its MAE.
+Refit the frozen pipeline on training plus validation and score the test rows once. An **error slice** groups test errors to show where misses grow. Report each group’s row count alongside its MAE. One test period is one draw, so also score each week of it as its own period and report how much the error varies.
 
 - Lecture 10, model selection. Lecture 08, grouped comparisons. Demo 4, steps 5 to 7. Final Q8.
 - Source: [Forecasting: Principles and Practice 5.8](https://otexts.com/fpp3/toolbox.html#sec-accuracy)
@@ -180,12 +180,25 @@ Refit the frozen pipeline on training plus validation and score the test rows on
 
 # Write the claim the comparison supports
 
-Give the answer first, with a number, its unit and the rows it covers. Limit the claim to the tested places and times. Report the result even if the baseline wins.
+Give the answer first, with a number, its unit and the rows it covers. Limit the claim to the tested places and times. Report the result even if the baseline wins. Before reporting, restart and run every notebook in order from an empty `output/` folder. Commit after each checkpoint, so a broken step costs one question's work.
 
 - Lecture 07, claims and figures. Demo 4, step 8. Final Q9.
 - Source: [TRIPOD+AI checklist](https://www.tripod-statement.org/)
 
 ![xkcd 1513: Code Quality. Working code is the start; code another person can read is the goal.](media/xkcd_1513.png)
+
+# Transfer to the final project
+
+The Chicago final asks whether a forecast can beat repeating the current temperature at two beach stations. The decisions transfer, but several answers flip.
+
+- **Source timestamps**: the taxi counts are stored in UTC. The weather file has Chicago clock times: localize, then convert to UTC.
+- **Hour with no source row**: a true 0 for taxi pickups. Missing for a weather reading, flagged by `source_observed`.
+- **Row timestamp**: a taxi row is the target hour, and its features end one hour earlier. A weather row is the cutoff hour, and the target is one elapsed hour later.
+- **24-hour rolling mean**: `shift(1)` before rolling for taxi, because the row is the target hour. No shift for weather, with `min_periods=1`.
+- **Baseline**: the same hour last week for taxi. Persistence, the current temperature, for weather.
+- **Calendar features**: sine and cosine of the target hour for taxi. Weather adds sine and cosine of the day of year.
+
+Do not copy taxi-specific values, features, or outputs. Adapt each decision to the sensor data.
 
 # LIVE DEMO!
 

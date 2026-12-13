@@ -269,6 +269,28 @@ display(hourly_error.sort_values("mean_absolute_error", ascending=False).head(5)
 
 **Expect:** five rows of 360 zone-hours each. Ridge misses by 40.0 pickups on average at 18:00 and 21:00, then 39.0 at 22:00, 35.0 at 20:00 and 34.5 at 19:00.
 
+### Does the result hold in each June week?
+
+One test month is one draw, so score each Monday-start New York week as its own test period without refitting.
+
+```python
+weekly = test_predictions[["target_hour_utc", "model_absolute_error"]].copy()
+weekly["baseline_absolute_error"] = (test_predictions["baseline_prediction"] - test_predictions["actual"]).abs()
+weekly["local_hour"] = weekly["target_hour_utc"].dt.tz_convert("America/New_York")
+weekly["local_date"] = weekly["local_hour"].dt.strftime("%Y-%m-%d")
+weekly_error = weekly.set_index("local_hour").resample("W").agg(
+    first_local_date=("local_date", "min"),
+    n_rows=("model_absolute_error", "count"),
+    weekly_rule_mae=("baseline_absolute_error", "mean"),
+    ridge_mae=("model_absolute_error", "mean"),
+).reset_index(drop=True)
+display(weekly_error.round(1))
+print("Weeks where Ridge has the lower MAE:",
+      (weekly_error["ridge_mae"] < weekly_error["weekly_rule_mae"]).sum(), "of", len(weekly_error))
+```
+
+**Expect:** five rows, starting June 1, 5, 12, 19 and 26. The first week holds 1,152 zone-hours (4 days) and the last 1,440 (5 days). Ridge MAE ranges from 22.6 to 26.9 across weeks, and the weekly rule's from 26.6 to 36.1. Then `Weeks where Ridge has the lower MAE: 5 of 5`.
+
 ## 7. What should the report show? One three-panel figure
 
 Show the May comparison, one June week at JFK, and the June error distribution.
@@ -323,6 +345,8 @@ print(f"Final checks passed: {CANDIDATE} test MAE={ridge_test['mae']:.3f}, "
 ```
 
 **Expect:** `Final checks passed: ridge_pipeline test MAE=24.504, RMSE=36.601; 8 evidence files saved.` The zone metrics can feed the optional map.
+
+Before reporting, restart the runtime and run all four notebooks in order from an empty `output/` folder. The same line should print.
 
 ## 8. What can dispatch conclude?
 
@@ -392,7 +416,7 @@ the airports, where Ridge's average misses are largest.
 
 ## Limitations
 
-June 2023 supplies one test month for the 12 selected zones. The exercise assumes completed counts
+June 2023 supplies one test month for the 12 selected zones. Ridge had the lower MAE in each of its five weeks. The exercise assumes completed counts
 arrive in time for each forecast. Trip records omit unmet ride requests and may miss pickups
 during feed outages."""
 report_path = output_dir / "04_dispatch_brief.md"
