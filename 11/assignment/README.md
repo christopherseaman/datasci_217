@@ -2,7 +2,7 @@
 
 ## Overview
 
-The simple rule for a beach station's next-hour air temperature repeats its current reading (persistence). Should a model replace that rule? `report.md` recommends one of three options: keep persistence, switch to the model, or switch only at the station where the gain is clear. The decision rule is fixed before you open the data: MAE in degrees Celsius on the test hours, scored once, and a tie keeps persistence. Both forecasts are scored on the hours where a station recorded a current temperature and a next-hour outcome.
+Does a model forecast each beach station’s temperature one hour ahead more accurately than repeating its current reading? Check where each station recorded both a current temperature and a next-hour outcome. Compare forecasts on those hours, then use the saved evidence to answer the question in `report.md`.
 
 `data/chicago_beach_sensors_2022_2024.csv` is a frozen extract of the City of Chicago's beach weather sensors: 50,895 hourly readings from Foster Weather Station and Oak Street Weather Station, for local 2022-01-01 through 2024-12-31.
 
@@ -78,7 +78,7 @@ assignment/
 | Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Which eligible targets belong to each period? Save aligned predictor and outcome tables. | [Demo 3, steps 5 to 7][taxi3] | 10 |
 | Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | How does the pipeline compare with persistence on validation? Record the model and settings. | [Demo 4, steps 1 to 4][taxi4] | 12 |
 | Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station? | [Demo 4, steps 5 to 7][taxi4] | 11 |
-| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which of the three options does the evidence support, at which stations, and where does it not hold? Complete `report.md`. | [Demo 4, step 8][taxi4] | 25, human review |
+| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [Demo 4, step 8][taxi4] | 25, human review |
 
 [taxi1]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/01_setup.md
 [taxi2]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/02_wrangling.md

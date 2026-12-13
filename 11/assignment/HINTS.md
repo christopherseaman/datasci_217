@@ -83,4 +83,4 @@ Use these nudges after trying the question yourself. Each names the lecture that
 - Keep the six headings from the scaffold exactly, and replace every bracketed placeholder.
 - Copy the metrics from the Q9 notebook's results cell into the table; rounding to three decimals is fine.
 - Keep the three image paths unchanged, and preview `report.md` in VS Code to see the images.
-- Length and style are not scored. Keeping persistence is a valid recommendation when its test MAE is lower or tied.
+- Length and style are not scored, and the model does not need to beat persistence.
