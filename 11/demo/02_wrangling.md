@@ -88,7 +88,7 @@ display(panel.head())
 
 ## 3. How long do empty stretches last?
 
-A **gap run** is one or more consecutive hours without a source row in one zone. `cumsum()` of `source_observed` stays flat through a gap, so it numbers the runs. A gap-free zone gets 0 from the left merge.
+A **gap run** is one or more consecutive hours without a source row in one zone. `cumsum()` of `source_observed` stays flat through a gap, so it numbers the runs. A gap-free zone gets 0 from `fillna` after the left merge.
 
 ```python
 panel = panel.sort_values(["pickup_zone_id", "target_hour_utc"])
@@ -223,4 +223,4 @@ assert round(example["rolling_mean_24"], 6) == round(past_24.mean(), 6)
 
 **Expect:** the 22:00, 23:00, and 00:00 New York rows have 414, 297, and 194 pickups. The model uses 297 as `lag_1` and scores its prediction against 194. The prior 24 hours average 214.917. The `.loc` slice includes both endpoints, so the last included count is 297. The manifest gives `rolling_mean_24` offsets -24 and -1.
 
-The Chicago weather table starts from the cutoff reading. If the cutoff is 23:00, the 23:00 temperature can be a predictor and `shift(-1)` supplies the midnight target. A weather row marks an instant when the reading is available. A taxi row marks the start of an interval whose count takes an hour to accumulate.
+The Chicago weather table starts from the cutoff reading. If the cutoff is 23:00, the 23:00 temperature can be a predictor and `shift(-1)` supplies the midnight target. Weather eligibility depends on the cutoff and target readings only, and the unshifted 24-hour mean reads offsets -23 to 0. A weather row marks an instant when the reading is available. A taxi row marks the start of an interval whose count takes an hour to accumulate.

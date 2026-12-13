@@ -291,4 +291,4 @@ The release builder applied the key rules to every source row and counted kept p
 
 The target counts recorded yellow taxi pickups. Unmet requests, rides on other services, and trips missing from provider records fall outside that measure.
 
-For Chicago beach weather, the key rule rejects ambiguous fall-back hours and 13 sensor columns each get a rule.
+For Chicago beach weather, a single key-rule row counts rows from other stations and ambiguous fall-back hours. Each of 13 sensor columns gets a rule, and solar readings from -20 up to 0 become 0.

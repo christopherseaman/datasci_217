@@ -82,6 +82,8 @@ display(monthly_zone_summary.loc[monthly_zone_summary["pickup_zone_id"].isin([13
 
 ### Check unusually busy hours
 
+Flag training counts above the upper fence, Q3 plus 1.5 times the interquartile range.
+
 ```python
 import matplotlib.pyplot as plt
 import seaborn as sns

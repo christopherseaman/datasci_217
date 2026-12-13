@@ -87,7 +87,7 @@ The weekly rule predicts the count from 168 elapsed hours earlier. The Ridge can
 - **Zone:** One-hot encode each zone ID as its own 0/1 column.
 - **Calendar and counts:** Past counts carry daily and weekly patterns. The hour's sine and cosine place 23:00 next to midnight. The weekend flag adds a separate shift. Scale the numeric inputs so Ridge's penalty applies on a common scale.
 - **Missing values:** Fit the imputers inside the pipeline, along with the encoder and scaler. This release's eligible features are complete.
-- **Predictions:** Clip negative pipeline values to zero because pickup counts cannot be negative.
+- **Predictions:** Clip negative pipeline values to zero because pickup counts cannot be negative. A forecast of degrees Celsius gets no floor.
 
 ```python
 CATEGORICAL = ["pickup_zone_id"]
@@ -289,7 +289,7 @@ print("Weeks where Ridge has the lower MAE:",
       (weekly_error["ridge_mae"] < weekly_error["weekly_rule_mae"]).sum(), "of", len(weekly_error))
 ```
 
-**Expect:** five rows, starting June 1, 5, 12, 19 and 26. The first week holds 1,152 zone-hours (4 days) and the last 1,440 (5 days). Ridge MAE ranges from 22.6 to 26.9 across weeks, and the weekly rule's from 26.6 to 36.1. Then `Weeks where Ridge has the lower MAE: 5 of 5`.
+**Expect:** five rows, starting June 1, 5, 12, 19 and 26. The first week holds 1,152 zone-hours (4 days) and the last 1,440 (5 days). Ridge MAE ranges from 22.6 to 26.9 across weeks, and the weekly rule's from 26.6 to 36.1. The weekly rule's MAE is largest in the weeks starting June 1 and June 5, because its 168-hour lag reads Memorial Day weekend (May 26 to 29). Then `Weeks where Ridge has the lower MAE: 5 of 5`.
 
 ## 7. What should the report show? One three-panel figure
 
@@ -324,6 +324,8 @@ plt.show()
 - The error histogram peaks near zero. Its tails reach 252 pickups below the recorded count and 190 above.
 
 ### Check that each reported error has supporting rows
+
+Assert that the saved predictions, metrics and files agree before writing the report.
 
 ```python
 assert test_predictions["row_id"].is_unique and len(test_predictions) == len(X_test)
@@ -363,13 +365,22 @@ model_names = {BASELINE: "Weekly rule", CANDIDATE: "Ridge"}
 june_mae = test_metrics.set_index("model")["mae"]
 top_input = importance.sort_values("mean_mae_increase", ascending=False).iloc[0]
 
+panel_rows = pd.read_parquet(find("02_model_table.parquet"), columns=["pickup_zone_id", "source_observed"])
+laguardia_pct = 100 * panel_rows.loc[panel_rows["pickup_zone_id"] == 138, "source_observed"].mean()
+absent_hours = (~panel_rows["source_observed"]).sum()
+rows_rejected, values_set_missing = 16_658, 246  # Demo 1's counts, for a runtime without its audit file
+audit_path = output_dir / "01_cleaning_audit.csv"
+if audit_path.exists():
+    audit_totals = pd.read_csv(audit_path).groupby("result")["affected_values"].sum()
+    rows_rejected, values_set_missing = audit_totals["rows_rejected"], audit_totals["set_missing"]
+
 metrics_rows = ["| Evaluation set | Model | MAE | RMSE | R2 | n |",
                 "| --- | --- | --- | --- | --- | --- |"]
 for label, metrics in [("Validation", validation_metrics), ("Test", test_metrics)]:
     for i in range(len(metrics)):
         row = metrics.iloc[i]
-        metrics_rows.append(f"| {label} | {model_names[row['model']]} | {row['mae']:.1f} | "
-                            f"{row['rmse']:.1f} | {row['r2']:.3f} | {row['n']} |")
+        metrics_rows.append(f"| {label} | {model_names[row['model']]} | {row['mae']:.3f} | "
+                            f"{row['rmse']:.3f} | {row['r2']:.3f} | {row['n']} |")
 metrics_markdown = "\n".join(metrics_rows)
 
 brief = f"""# June dispatch forecast
@@ -382,8 +393,11 @@ pickups per zone-hour on average, versus {june_mae[BASELINE]:.1f} for the weekly
 ## Data and Cleaning
 
 The course release aggregates NYC Yellow Taxi trip records from six TLC files into elapsed hours.
-It excludes unusable local timestamps and keeps the 12 zones ranked busiest in the January file.
-An empty zone-hour counts as zero reported pickups.
+All 9 release checks passed. The release excludes unusable local timestamps and keeps the 12 zones
+ranked busiest in the January file. In the 30,000-row cleaning sample, the zone rule rejected
+{rows_rejected:,} rows and the passenger rule set {values_set_missing:,} counts to missing.
+LaGuardia has a source row for {laguardia_pct:.1f} percent of its hours, the lowest coverage of the
+12 zones. The {absent_hours:,} zone-hours without a source row count as 0 reported pickups.
 
 ![Release exploration](01_release_exploration.png)
 
@@ -391,8 +405,8 @@ An empty zone-hour counts as zero reported pickups.
 
 Training counts were highest on Thursday at 18:00, at 344.1 mean pickups per zone-hour. Weekend
 counts were higher than weekday counts after midnight. The count from 168 hours earlier preserves
-that weekly schedule except across a clock change. Shuffling `{top_input['feature']}` raised May MAE
-by {top_input['mean_mae_increase']:.1f} pickups per zone-hour, the largest increase of any input.
+that weekly schedule except on holidays and in the week after them (Memorial Day, May 29;
+Juneteenth, June 19).
 
 ![Training patterns](03_patterns.png)
 
@@ -410,13 +424,16 @@ MAE and RMSE are measured in pickups per zone-hour.
 
 At JFK, Ridge missed by {zone_mae.loc[132, CANDIDATE]:.1f} pickups per zone-hour on average,
 versus {zone_mae.loc[132, BASELINE]:.1f} for the weekly rule. Dispatch can start its review with
-the airports, where Ridge's average misses are largest.
+the airports, where Ridge's average misses are largest. Shuffling `{top_input['feature']}` raised
+May MAE by {top_input['mean_mae_increase']:.1f} pickups per zone-hour, the largest increase of any input.
 
 ![Final model results](04_final_results.png)
 
 ## Limitations
 
-June 2023 supplies one test month for the 12 selected zones. Ridge had the lower MAE in each of its five weeks. The exercise assumes completed counts
+June 2023 supplies one test month for the 12 selected zones. Ridge had the lower MAE in each of its five weeks. The weekly rule's MAE
+was largest in the weeks starting June 1 and June 5, when its 168-hour lag read Memorial Day weekend.
+The exercise assumes completed counts
 arrive in time for each forecast. Trip records omit unmet ride requests and may miss pickups
 during feed outages."""
 report_path = output_dir / "04_dispatch_brief.md"

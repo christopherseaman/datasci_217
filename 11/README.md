@@ -105,7 +105,7 @@ An **answerable forecast question** names what to predict, for whom, and when th
 **Coverage** describes which events, places, and times a release represents. Match each file's SHA-256 hash, byte size, rows and columns to the release manifest. Then count expected and observed hours for each entity.
 
 - **Selection bias**: treating the covered group as representative of a group the release left out.
-- **Measurement bias**: a systematic difference between the recorded and intended value, such as a provider that consistently omits records.
+- **Measurement bias**: a systematic difference between the recorded and intended value, such as a provider that misses late-night trips, so the recorded hourly count is lower than the true count.
 - Lecture 05, file hashes and keys. Demo 1, steps 2 to 4. Final Q1.
 - Source: [Good enough practices in scientific computing](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1005510)
 
@@ -135,7 +135,7 @@ The recording process determines what an unmatched row means. Count runs of abse
 
 # Define the forecast clock before looking for patterns
 
-A forecast is issued at the **cutoff**. A feature reads only values available by the cutoff. Using the outcome earlier is **leakage**. Record the earliest and latest hour each feature reads, then check one row by hand.
+A forecast is issued at the **cutoff**. A feature reads only values available by the cutoff. **Leakage** is using a value that is not available at the cutoff, such as the target hour's own count. Record the earliest and latest hour each feature reads, then check one row by hand.
 
 - Lecture 09, grouped shifts and windows. Lecture 10, cyclic features. Demo 2, steps 4 to 6. Final Q4.
 - Source: [scikit-learn, Data leakage](https://scikit-learn.org/stable/common_pitfalls.html)
@@ -195,6 +195,8 @@ The Chicago final asks whether a forecast can beat repeating the current tempera
 - **Hour with no source row**: a true 0 for taxi pickups. Missing for a weather reading, flagged by `source_observed`.
 - **Row timestamp**: a taxi row is the target hour, and its features end one hour earlier. A weather row is the cutoff hour, and the target is one elapsed hour later.
 - **24-hour rolling mean**: `shift(1)` before rolling for taxi, because the row is the target hour. No shift for weather, with `min_periods=1`.
+- **Eligible rows**: a taxi row needs every history feature. A weather row needs only its cutoff and target readings, and the pipeline's imputer fills the rest.
+- **Prediction floor**: clip at 0 for counts. No floor for degrees Celsius.
 - **Baseline**: the same hour last week for taxi. Persistence, the current temperature, for weather.
 - **Calendar features**: sine and cosine of the target hour for taxi. Weather adds sine and cosine of the day of year.
 

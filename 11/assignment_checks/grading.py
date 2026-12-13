@@ -2207,15 +2207,27 @@ def check_report(sub: Submission, points: int) -> tuple[int, str]:
             if table is not None and not table.missing(["model", *METRICS, "n"]):
                 for key, (_, row) in zip(model_key(table.text("model")), table.frame.iterrows()):
                     saved[(split, key)] = numbers(text_series([row[c] for c in (*METRICS, "n")]))[0]
-        found = {(row[0].lower(), model_key(text_series([row[1]])).iloc[0]): row
-                 for row in rows[header + 1:header + 5] if len(row) >= 6}
+        # Bold or code marks and a trailing unit do not change a cell's value.
+        block = [[re.sub(r"[*`]", "", cell).strip() for cell in row]
+                 for row in rows[header + 1:header + 5] if len(row) >= 6]
+        # The four Model cells are keyed together, so a regressor's name such as Ridge reads as the student model.
+        models = model_key(text_series([row[1] for row in block])) if block else []
+        found = {(next((s for s in ("validation", "test") if row[0].lower().startswith(s)), row[0].lower()), model): row
+                 for row, model in zip(block, models)}
         for key in [(split, model) for split in ("validation", "test") for model in MODELS]:
             if key not in found:
                 problems.append(f"no metrics row for {key[0]} {key[1]}")
             elif key in saved:
-                values = numbers(text_series([*found[key][2:5], found[key][5].replace(",", "")]))[0]
+                cells = [*found[key][2:5], found[key][5].replace(",", "")]
+                values = numbers(text_series([re.sub(r"^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*[^\d.]*$", r"\1", cell, flags=re.I)
+                                              for cell in cells]))[0]
                 if not (same(values[:3], saved[key][:3], tolerance=0.0051).all() and values[3] == saved[key][3]):
-                    problems.append(f"the {key[0]} {key[1]} row differs from the saved metrics file")
+                    labels = (*METRICS, "n")
+                    wrong = [i for i in range(4) if not (values[i] == saved[key][i] if i == 3 else
+                                                         same(values[i:i + 1], saved[key][i:i + 1], tolerance=0.0051).all())]
+                    problems.append(f"the {key[0]} {key[1]} row differs from the saved metrics file ("
+                                    + ", ".join(f"{labels[i]}: found {cells[i] or 'an empty cell'}, expected "
+                                                f"{number_label(float(saved[key][i]))}" for i in wrong) + ")")
     for image in REPORT_IMAGES:
         if not re.search(r"!\[[^\]]*\]\(\s*(?:\./)?" + re.escape(image) + r"\s*\)", text):
             problems.append(f"no image embed for {image}")

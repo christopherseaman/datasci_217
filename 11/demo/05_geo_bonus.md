@@ -74,7 +74,7 @@ print("Read", summary_path)
 display(zone_errors.nlargest(3, "MAE")[["pickup_zone_id", "observations", "MAE"]].round(1))
 ```
 
-Zones 132 and 138 lead the table at 36.2 and 33.7 pickups per hour. Both estimates cover 720 June hours.
+**Expect:** zones 132 and 138 lead the table at 36.2 and 33.7 pickups per hour. Both estimates cover 720 June hours.
 
 ## 2. Which places do those zone IDs represent?
 
@@ -137,4 +137,4 @@ assert map_path.stat().st_size > 0
 print(f"Final check passed: mapped {len(mapped)} zones and saved {map_path}.")
 ```
 
-The two largest average misses were at JFK and LaGuardia. The team can inspect busy hours at those airports before relying on the forecasts there. Gray zones have no June score in this study.
+**Expect:** the two largest average misses were at JFK and LaGuardia. The team can inspect busy hours at those airports before relying on the forecasts there. Gray zones have no June score in this study.
