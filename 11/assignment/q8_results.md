@@ -67,7 +67,7 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 8.3 Station Metrics
 
-Compute both models' metrics within each station over the same test rows.
+Compute both models' metrics within each station over the same test rows (`groupby`, Lecture 08; Lecture 11 Demo 4, step 6).
 
 ```python
 STATION_METRIC_COLUMNS = ["model", "station_name", "n", "mae", "rmse", "r2"]

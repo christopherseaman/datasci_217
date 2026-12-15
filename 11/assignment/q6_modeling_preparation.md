@@ -50,7 +50,7 @@ Y_COLUMNS = ["row_id", "target_air_temperature_c"]
 
 ## 6.2 Fixed Chronological Splits
 
-Keep the rows with `model_eligible` True, then assign each to train, validation, or test by comparing its `target_timestamp_utc` with the local-midnight boundaries in [`assignment.md`](assignment.md#split-boundaries), written as `pd.Timestamp("2024-01-01", tz="America/Chicago")`. Keep rows with missing predictors; Q7's imputer handles them.
+Keep the rows with `model_eligible` True, then assign each to train, validation, or test by its `target_timestamp_utc`. Write each local-midnight boundary in [`assignment.md`](assignment.md#split-boundaries) as a time zone aware `pd.Timestamp` (Lecture 09's "Time Zones" card). Keep rows with missing predictors; Q7's imputer handles them.
 
 ```python
 # TODO: Filter the eligible rows and label each one train, validation, or test.

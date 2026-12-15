@@ -607,13 +607,14 @@ def mutations() -> list[tuple[str, str, object, dict[str, int]]]:
 
 def run() -> None:
     SCRATCH.mkdir(exist_ok=True)
-    handout_files = {path.relative_to(HANDOUT).as_posix() for path in HANDOUT.rglob("*") if path.is_file()}
+    handout_files = {path.relative_to(HANDOUT).as_posix() for path in HANDOUT.rglob("*")
+                     if path.is_file() and ".venv" not in path.parts}
     shipped = sorted(name for name in handout_files if name.split("/")[-1] in {"check_assignment.py", "grading.py"}
                      or name.startswith((".github/", "_grader_selftest/")) or name.endswith(".badmath.toml"))
     assert not shipped, f"the exam handout ships checks: {shipped}"
     grep = [path for path in [*CHECKS.rglob("*.py"), *HANDOUT.rglob("*.py")]
             # The brackets keep this guard itself out of a plain-text search for version checks.
-            if re.search(r"python_versio[n]|sys\.versio[n]|version_inf[o]", path.read_text(encoding="utf-8"))
+            if ".venv" not in path.parts and re.search(r"python_versio[n]|sys\.versio[n]|version_inf[o]", path.read_text(encoding="utf-8"))
             and path.name != "run.py"]
     assert not grep, f"a check reads the Python version: {grep}"
     check_points_documented()

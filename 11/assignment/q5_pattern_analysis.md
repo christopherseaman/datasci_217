@@ -63,7 +63,7 @@ CORRELATION_FEATURES = [
     "barometric_pressure_hpa_t", "solar_radiation_w_m2_t",
 ]
 
-# TODO: Save the matrix with to_csv("output/q5_correlations.csv", index=True, index_label="feature").
+# TODO: Save the matrix to output/q5_correlations.csv with its row labels in a first column named feature.
 ```
 
 > **Checkpoint: `output/q5_correlations.csv`**

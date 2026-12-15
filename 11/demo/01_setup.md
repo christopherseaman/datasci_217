@@ -24,11 +24,6 @@ Use the January to June 2023 release for 12 New York taxi zones. Check which tri
 
 Run the cells from top to bottom.
 
-```python
-# If Colab asks for a restart, restart and rerun from the top.
-%pip install -q --no-warn-conflicts pandas==3.0.5 numpy==2.3.3 pyarrow==25.0.0 matplotlib==3.11.1
-```
-
 ## 1. Get the frozen release
 
 A **release** is a frozen set of files. The supplied cell downloads any missing files into `data/` so everyone works from the same version.

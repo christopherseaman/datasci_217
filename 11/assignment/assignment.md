@@ -10,7 +10,7 @@ For each weather station and cutoff hour, predict the air temperature in degrees
 (station_name, cutoff_timestamp_utc) -> air temperature at cutoff + 1 hour
 ```
 
-The source timestamp is Chicago wall-clock time with no time zone written on it. Parse it with `pd.to_datetime()`, localize it with `.dt.tz_localize("America/Chicago", ambiguous="NaT", nonexistent="NaT")`, then convert the accepted values to UTC with `.dt.tz_convert("UTC")` (Lecture 09). Use UTC for the panel, sorting, features, targets, and splits, so one hour always means one elapsed hour.
+The source timestamp is Chicago wall-clock time with no time zone written on it. Parse it, then localize it to `America/Chicago` so ambiguous and nonexistent times become `NaT`. Convert the accepted values to UTC (Lecture 09's "Flag Clock-Change Timestamps" snippet). Use UTC for the panel, sorting, features, targets, and splits, so one hour always means one elapsed hour.
 
 ## Frozen Source
 
@@ -31,7 +31,7 @@ Do not use live downloads or external data.
 - The persistence baseline predicts that the next hour equals the current `air_temperature_c_t` (Lecture 10).
 - MAE is the primary metric. Also report RMSE (the square root of the mean squared error, so it is in °C like MAE) and R2, calculated from unrounded predictions.
 - Choose a regressor from the pinned scikit-learn. Use settings that `json.dumps()` can save and that the same regressor accepts after `json.loads()` in Q8.
-- Use an sklearn `Pipeline` whose `ColumnTransformer` applies `OneHotEncoder(handle_unknown="ignore", sparse_output=False)` to `station_name` and `SimpleImputer(strategy="median")` to the numeric predictors (Lecture 10). Fit the pipeline on the fitting rows only.
+- Use an sklearn `Pipeline` whose `ColumnTransformer` one-hot encodes `station_name` and fills the numeric predictors with the training median. Adapt Lecture 10's "A Pipeline with Mixed Columns" snippet. Other preprocessing steps, such as `StandardScaler`, are allowed. Fit the pipeline on the fitting rows only.
 - Set `random_state=217` and `n_jobs=1` when the chosen estimator has those parameters.
 - Do not tune on test results. The model does not need to beat persistence.
 
@@ -63,7 +63,7 @@ target_day_of_year_cos
 
 ## Split Boundaries
 
-Apply the boundaries to the **target time** (cutoff plus one hour). Each boundary is local midnight in `America/Chicago`; compare it with the UTC target times as `pd.Timestamp("2024-01-01", tz="America/Chicago")` (Lecture 09's "Time Zones" card).
+Apply the boundaries to the **target time** (cutoff plus one hour). Each boundary is local midnight in `America/Chicago`. Compare it with the UTC target times as a time zone aware `pd.Timestamp` (Lecture 09's "Time Zones" card).
 
 | Split | Target local time |
 | --- | --- |
@@ -80,7 +80,7 @@ At each split, the 23:00 local reading supplies the last fitting label and the c
 > **Checkpoint: `output/q1_release_audit.csv`**
 > First line `check_name,expected,observed,passed`; 8 lines.
 
-One row for each check, in this order: `release_filename`, `release_sha256`, `release_byte_size`, `row_count`, `column_count`, `column_names`, `source_timezone`. `expected` holds the manifest's value. `observed` holds the value you measure from the CSV file itself: its name, SHA-256, and size in bytes (`path.name`, `hashlib.sha256(path.read_bytes()).hexdigest()`, and `path.stat().st_size`, as in Lecture 05's "Fingerprint the source file" snippet), and the loaded table's rows, columns, and column names. In the `column_names` row, write both lists of names joined with `|` in file order, such as `"|".join(manifest["columns"])`. For `source_timezone`, observe `America/Chicago`, the zone you localize with. `passed` is True when the two agree.
+One row for each check, in this order: `release_filename`, `release_sha256`, `release_byte_size`, `row_count`, `column_count`, `column_names`, `source_timezone`. `expected` holds the manifest's value. `observed` holds the value you measure from the CSV file itself: its name, SHA-256, and size in bytes. Adapt Lecture 05's "Fingerprint the source file" snippet. It also holds the loaded table's rows, columns, and column names. In the `column_names` row, write both lists of names joined with `|` in file order (`str.join`, Lecture 02's "String Methods" card). For `source_timezone`, observe `America/Chicago`, the zone you localize with. `passed` is True when the two agree.
 
 > **Checkpoint: `output/q1_station_coverage.csv`**
 > First line `station_name,expected_hours,observed_hours,missing_hours,coverage_pct,first_timestamp,last_timestamp`; 3 lines.
@@ -155,12 +155,12 @@ Each panel row is a cutoff: `cutoff_timestamp_utc` is its `measurement_timestamp
 | Column | Rule |
 | --- | --- |
 | `target_timestamp_utc` | The cutoff plus one hour |
-| `target_air_temperature_c` | The station's panel air temperature one row later: `shift(-1)` |
+| `target_air_temperature_c` | The station's panel air temperature one row later (a lead, Lecture 09's "Lagged Features" card) |
 | `model_eligible` | True when both the cutoff's and the target's air temperatures are observed |
 | The seven `_t` columns | The panel value at the cutoff, from the column named before `_t` |
 | `wind_direction_sin_t`, `wind_direction_cos_t` | `np.sin` and `np.cos` of `2 * np.pi * wind_direction_deg / 360`, the Lecture 10 cycle formula with a 360-degree cycle |
-| `air_temperature_lag_1h_c`, `_lag_24h_c`, `_lag_168h_c` | Air temperature `shift(1)`, `shift(24)`, and `shift(168)` rows earlier |
-| `air_temperature_mean_past_24h_c` | The mean of the cutoff row and the 23 rows before it, ignoring missing values: `rolling(24, min_periods=1).mean()` with no shift |
+| `air_temperature_lag_1h_c`, `_lag_24h_c`, `_lag_168h_c` | Air temperature 1, 24, and 168 rows earlier (a lag, Lecture 09's "Lagged Features" card) |
+| `air_temperature_mean_past_24h_c` | The mean of the cutoff row and the 23 rows before it, ignoring missing values. Use a grouped `rolling` mean with `min_periods=1` and no shift (Lecture 09's "Past-Only Panel Features" card). |
 | `air_temperature_change_1h_c` | `air_temperature_c_t` minus `air_temperature_lag_1h_c` |
 | `target_hour_sin`, `target_hour_cos` | With `hour` the target's `America/Chicago` hour (0 to 23): `np.sin` and `np.cos` of `2 * np.pi * hour / 24` |
 | `target_day_of_year_sin`, `target_day_of_year_cos` | With `dayofyear` the target's `America/Chicago` day of the year (1 to 366): `np.sin` and `np.cos` of `2 * np.pi * (dayofyear - 1) / 366`, with 366 every year |
@@ -186,7 +186,7 @@ One row per station and target local year and month, summarizing `target_air_tem
 > **Checkpoint: `output/q5_correlations.csv`**
 > First line `feature,air_temperature_c_t,relative_humidity_pct_t,interval_rain_mm_t,wind_speed_mps_t,maximum_wind_speed_mps_t,barometric_pressure_hpa_t,solar_radiation_w_m2_t`; 8 lines.
 
-The Pearson correlation matrix of those seven predictors, `training_rows[columns].corr()` (Lecture 07), saved with its row labels as the first column: `to_csv(path, index=True, index_label="feature")`.
+The Pearson correlation matrix of those seven predictors (`.corr()`, Lecture 07). Save it with its row labels in a first column named `feature` (Lecture 07's "pandas Plotting and Correlation" card).
 
 > **Checkpoint: `output/q5_patterns.png`**
 > A PNG image.
@@ -230,7 +230,7 @@ One row: the module you imported the regressor from and its class name (`sklearn
 > **Checkpoint: `output/q7_permutation_importance.csv`**
 > First line `feature,mean_mae_increase,std_mae_increase`; 20 lines, one per fixed predictor.
 
-Run `permutation_importance(pipeline, X_validation[FEATURE_COLUMNS], y_validation["target_air_temperature_c"], scoring="neg_mean_absolute_error", n_repeats=10, random_state=217)` on the fitted pipeline (Lecture 11 Demo 4, step 4). Save `importances_mean` as `mean_mae_increase` and `importances_std` as `std_mae_increase`. With this scorer, a positive value means shuffling that feature increased MAE.
+Run `permutation_importance` on the fitted pipeline with the validation predictors and target (Lecture 11 Demo 4, step 4). Use `scoring="neg_mean_absolute_error"`, `n_repeats=10`, and `random_state=217`. Save `importances_mean` as `mean_mae_increase` and `importances_std` as `std_mae_increase`. With this scorer, a positive value means shuffling that feature increased MAE.
 
 ## Q8: Results
 

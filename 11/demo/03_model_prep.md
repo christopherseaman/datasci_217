@@ -18,11 +18,6 @@ The dispatch planning team needs a pickup forecast for each zone as each target 
 
 Run the cells from top to bottom.
 
-```python
-# If Colab asks to restart after installation, restart and run the notebook from the top.
-%pip install -q --no-warn-conflicts pandas==3.0.5 pyarrow==25.0.0 matplotlib==3.11.1 seaborn==0.13.2
-```
-
 ## 1. Which rows can guide our choices?
 
 Use the checked table from Demo 2 when it is available. In a fresh runtime, download the course copy. Keep the `model_eligible` rows, which have a full week of history. January through April are for exploration and fitting, so `train` holds targets before local May 1. Write the boundary as local midnight and compare it with the UTC target times.

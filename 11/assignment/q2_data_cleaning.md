@@ -50,7 +50,7 @@ Parse the naive local timestamps, localize them with `ambiguous="NaT"` and `none
 
 ## 2.3 Sensor Rules
 
-Apply every rule in the table in [`assignment.md`](assignment.md#q2-data-cleaning). Turn unreadable values into missing first with `pd.to_numeric(..., errors="coerce")`. Do not fill, interpolate, or clip. Solar values from -20 up to but not including 0 become 0; solar values outside -20 to 1500 become missing. Count the values each rule changes as you go; section 2.4 saves the counts.
+Apply every rule in the table in [`assignment.md`](assignment.md#q2-data-cleaning). Lecture 05's "Validation rules" card and Lecture 11 Demo 1, step 6 show the pattern. Turn unreadable values into missing first with `pd.to_numeric(..., errors="coerce")`. Do not fill, interpolate, or clip. Solar values from -20 up to but not including 0 become 0; solar values outside -20 to 1500 become missing. Count the values each rule changes as you go; section 2.4 saves the counts.
 
 ```python
 OUTPUT_COLUMNS = RELEASE_COLUMNS + ["measurement_timestamp_utc"]

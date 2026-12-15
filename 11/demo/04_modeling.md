@@ -18,11 +18,6 @@ The dispatch planning team asks whether a model forecasts next-hour pickups in e
 
 Run the cells from top to bottom.
 
-```python
-# If Colab asks to restart after installation, restart and run the notebook from the top.
-%pip install -q --no-warn-conflicts pandas==3.0.5 pyarrow==25.0.0 numpy==2.3.3 matplotlib==3.11.1 scikit-learn==1.9.0
-```
-
 ## 1. Open the training and validation files
 
 Use the matching X and y files from Demo 3. A fresh runtime can download the course copies. The June test files stay unopened until step 5.

@@ -18,11 +18,6 @@ The dispatch planning team needs one forecast per zone for the hour about to sta
 
 Run the cells from top to bottom.
 
-```python
-# If Colab asks for a restart, restart and rerun from the top.
-%pip install -q --no-warn-conflicts numpy==2.3.3 pandas==3.0.5 pyarrow==25.0.0 matplotlib==3.11.1
-```
-
 This supplied cell downloads Demo 1's zone-hour counts when `data/` lacks the file.
 
 ```python

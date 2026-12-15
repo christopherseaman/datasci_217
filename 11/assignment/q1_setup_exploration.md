@@ -56,7 +56,7 @@ weather.head()
 
 ## 1.2 Release Audit
 
-Measure each fact from the file itself rather than copying the manifest into both columns. Lecture 05's "Fingerprint the source file" snippet measures a file's name with `path.name`, its hash with `hashlib.sha256(path.read_bytes()).hexdigest()`, and its size with `path.stat().st_size`. In the `column_names` row, write both lists of names joined with `|` in file order.
+Measure each fact from the file itself rather than copying the manifest into both columns. Adapt Lecture 05's "Fingerprint the source file" snippet for the name, hash, and size. In the `column_names` row, write both lists of names joined with `|` in file order.
 
 ```python
 AUDIT_COLUMNS = ["check_name", "expected", "observed", "passed"]

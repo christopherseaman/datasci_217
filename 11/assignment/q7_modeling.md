@@ -59,7 +59,7 @@ NUMERIC_FEATURES = FEATURE_COLUMNS[1:]
 
 ## 7.2 Pipeline and Model Choice
 
-Build a `ColumnTransformer` that applies `OneHotEncoder(handle_unknown="ignore", sparse_output=False)` to the station and `SimpleImputer(strategy="median")` to the numeric predictors, and put it in a `Pipeline` with a scikit-learn regressor. Set `random_state=217` and `n_jobs=1` when the regressor has them (check with `get_params()`). Fit at least two candidates on the training rows only: two regressors, or one regressor with two settings. Display one table of validation MAE for each candidate and for persistence. Then say in a Markdown cell which candidate you keep and why.
+Build a `ColumnTransformer` that one-hot encodes the station and fills the numeric predictors with the training median. Put it in a `Pipeline` with a scikit-learn regressor (Lecture 10's "A Pipeline with Mixed Columns" snippet). Set `random_state=217` and `n_jobs=1` when the regressor has them (check with `get_params()`). Fit at least two candidates on the training rows only: two regressors, or one regressor with two settings. Display one table of validation MAE for each candidate and for persistence. Then say in a Markdown cell which candidate you keep and why.
 
 ```python
 # TODO: Import and configure at least two candidates (two regressors or two settings).
@@ -90,7 +90,7 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 7.4 Frozen Specification and Permutation Importance
 
-Record the chosen regressor, not the whole pipeline: the module and class from your import line (`sklearn.linear_model` and `Ridge` for `from sklearn.linear_model import Ridge`), and its settings as `json.dumps(model.get_params(deep=False))` (Lecture 07). Then run `permutation_importance` on the fitted pipeline with the validation rows, `scoring="neg_mean_absolute_error"`, `n_repeats=10`, and `random_state=217`, and save `result.importances_mean` as `mean_mae_increase` and `result.importances_std` as `std_mae_increase`. A positive value means shuffling that feature made MAE worse.
+Record the chosen regressor alone, without the rest of the pipeline. Take the module and class from your import line (`sklearn.linear_model` and `Ridge` for `from sklearn.linear_model import Ridge`). Save its settings from `get_params(deep=False)` as text with `json.dumps()` (Lecture 10; Lecture 07). Then run `permutation_importance` on the fitted pipeline with the validation rows, `scoring="neg_mean_absolute_error"`, `n_repeats=10`, and `random_state=217`, and save `result.importances_mean` as `mean_mae_increase` and `result.importances_std` as `std_mae_increase`. A positive value means shuffling that feature made MAE worse.
 
 ```python
 SPEC_COLUMNS = [

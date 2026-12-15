@@ -20,10 +20,7 @@ The dispatch planning team asks where the selected June forecast missed by the m
 
 Run the cells from top to bottom.
 
-```python
-# Colab installs these here; locally, run `uv add geopandas==1.1.1 shapely==2.1.1 pyogrio==0.11.1` once. If Colab asks, restart and rerun from the top
-%pip install -q --no-warn-conflicts pandas==3.0.5 matplotlib==3.11.1 geopandas==1.1.1 shapely==2.1.1 pyogrio==0.11.1
-```
+Colab has geopandas, shapely and pyogrio. Locally, run `uv add geopandas==1.1.1 shapely==2.1.1 pyogrio==0.11.1` once.
 
 This supplied cell keeps any file already present and downloads the rest:
 
