@@ -88,6 +88,7 @@ Consider automation when:
 - The time investment will pay off.
 - **Data cleaning**: a team's Python package curates standard exports from LAVA, a clinical research database. Processing time fell from hours to minutes.
 - **PDF data extraction**: `tabula-py`, `PyMuPDF` and `PyPDF2` pull patient test scores from PDF tables, which ended manual entry errors.
+- Lecture 02, functions. Demo 4, `build_pipeline` and `metrics_for`.
 - Source: [R for Data Science, Functions](https://r4ds.hadley.nz/functions.html)
 
 # Design for adaptability
@@ -124,7 +125,7 @@ An **answerable forecast question** names what to predict, for whom, and when th
 
 Counting observed hours against expected hours for each entity shows where a release is thin.
 
-**Coverage** describes which events, places, and times a release represents. Match each file's SHA-256 hash, byte size, rows and columns to the release manifest. Then count expected and observed hours for each entity.
+**Coverage** describes which events, places, and times a release represents. Match each file's SHA-256 hash, byte size, rows and columns to the release manifest. Then count expected and observed hours for each entity. Count coverage on the full release. Plot values only from training rows.
 
 - **Selection bias**: treating the covered group as representative of a group the release left out.
 - **Measurement bias**: a systematic difference between the recorded and intended value, such as a provider that misses late-night trips, so the recorded hourly count is lower than the true count.
@@ -148,7 +149,7 @@ An audit table holds one row per rule, with the count it changed and what happen
 
 Record key decisions. Reject a row only when its key fails. Set an impossible value to missing and keep the row. Save one audit row per rule, including a rule that changed nothing. After each stage, assert the row count and that the key is unique.
 
-- Lecture 05, validation rules. Demo 1, steps 5 to 7. Final Q2.
+- Lecture 05, validation rules. Lecture 06, melt. Demo 1, steps 5 to 7. Final Q2.
 - Source: [pandas, Working with missing data](https://pandas.pydata.org/docs/user_guide/missing_data.html)
 
 ![xkcd 435: Purity. A health-data project needs domain knowledge as well as mathematics.](media/xkcd_435.png)
@@ -175,7 +176,7 @@ The recording process determines what an unmatched row means. Count runs of abse
 
 - **Complete feed of events**: no reported events, so `0`.
 - **Scheduled sensor**: no reading, so `NaN`, with `source_observed=False`. Zero would invent a reading.
-- Lecture 06, cross joins. Lecture 09, time zones and gap runs. Demo 1, step 8. Demo 2, steps 2 and 3. Final Q3.
+- Lecture 06, cross joins and validated merges. Lecture 09, time zones and gap runs. Demo 1, step 8. Demo 2, steps 2 and 3. Final Q3.
 - Source: [Wickham, Tidy Data](https://www.jstatsoft.org/article/view/v059i10)
 
 # Define the forecast clock before looking for patterns
@@ -246,7 +247,7 @@ One entity's forecasts beside its recorded values show what a typical miss and a
 
 Refit the frozen pipeline on training plus validation and score the test rows once. An **error slice** groups test errors to show where misses grow. Report each group’s row count alongside its MAE. One test period is one draw, so also score each week of it as its own period and report how much the error varies.
 
-- Lecture 10, model selection. Lecture 08, grouped comparisons. Demo 4, steps 5 to 7. Final Q8.
+- Lecture 10, model selection. Lecture 08, grouped comparisons. Lecture 09, resampling. Demo 4, steps 5 to 7. Final Q8.
 - Source: [Forecasting: Principles and Practice 5.8](https://otexts.com/fpp3/toolbox.html#sec-accuracy)
 
 ![xkcd 2582: Data Trap. Collecting outputs can distract from answering the original question.](media/xkcd_2582.png)
@@ -278,6 +279,7 @@ The Chicago final asks whether a forecast can beat repeating the current tempera
 - **Eligible rows**: a taxi row needs every history feature. A weather row needs only its cutoff and target readings, and the pipeline's imputer fills the rest.
 - **Prediction floor**: clip at 0 for counts. No floor for degrees Celsius.
 - **Baseline**: the same hour last week for taxi. Persistence, the current temperature, for weather.
+- **Error report**: error as a share of the mean fits taxi counts, which start at 0. The weather report gives degrees Celsius and the gap to the baseline. A percent of a mean temperature changes with the unit.
 - **Calendar features**: sine and cosine of the target hour for taxi. Weather adds sine and cosine of the day of year.
 
 Do not copy taxi-specific values, features, or outputs. Adapt each decision to the sensor data.

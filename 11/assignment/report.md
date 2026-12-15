@@ -31,7 +31,7 @@
 | Test | persistence_baseline | [value] | [value] | [value] | [value] |
 | Test | student_model | [value] | [value] | [value] | [value] |
 
-[Compare both forecasts on validation using the table. Compare them again on test, then use the station results to say where the test finding holds.]
+[Compare both forecasts on validation using the table. Compare them again on test, then use the station results to say where the test finding holds. Use the third view of your Q8 figure to say whether it holds in every test month.]
 
 ![Final model results](output/q8_final_visualizations.png)
 

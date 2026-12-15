@@ -52,16 +52,24 @@ Run this cell to see the numbers your report quotes, then copy them from here ra
 import pandas as pd
 
 release_audit = pd.read_csv("output/q1_release_audit.csv")
+station_coverage = pd.read_csv("output/q1_station_coverage.csv")
 cleaning_audit = pd.read_csv("output/q2_cleaning_audit.csv")
+panel_summary = pd.read_csv("output/q3_panel_summary.csv")
 monthly_summary = pd.read_csv("output/q5_monthly_station_summary.csv")
+correlations = pd.read_csv("output/q5_correlations.csv")
 validation_metrics = pd.read_csv("output/q7_validation_metrics.csv")
+importance = pd.read_csv("output/q7_permutation_importance.csv")
 test_metrics = pd.read_csv("output/q8_test_metrics.csv")
 station_metrics = pd.read_csv("output/q8_station_metrics.csv")
 
 display(release_audit)
+display(station_coverage)
 display(cleaning_audit)
+display(panel_summary)
 display(monthly_summary.head(12))
+display(correlations)
 display(validation_metrics)
+display(importance.sort_values("mean_mae_increase", ascending=False).head(5))
 display(test_metrics)
 display(station_metrics)
 ```

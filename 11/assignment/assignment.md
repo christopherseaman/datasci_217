@@ -212,7 +212,7 @@ Sort each split by `target_timestamp_utc`, then `station_name`, and save X and y
 
 ## Q7: Modeling
 
-Fit candidates on the training rows and use the validation rows to freeze one final pipeline. Do not open any test file in this phase. [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) and its [Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md) show the pipeline and validation pattern.
+Fit at least two candidates on the training rows, display each candidate's validation MAE beside persistence, and use the validation rows to freeze one final pipeline. Do not open any test file in this phase. [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) and its [Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md) show the pipeline and validation pattern.
 
 > **Checkpoint: `output/q7_validation_predictions.csv`**
 > First line `row_id,station_name,target_timestamp_utc,actual,persistence_prediction,model_prediction`; the same line count as `q6_X_validation.csv`.
@@ -250,7 +250,7 @@ Keep the Q7 choice: build the same regressor with the parameters in `q7_model_sp
 > **Checkpoint: `output/q8_final_visualizations.png`**
 > A PNG image.
 
-One multi-panel figure: a validation comparison of the baseline and the model, a test actual-versus-predicted view, and residual diagnostics.
+One multi-panel figure: a validation comparison of the baseline and the model, a test actual-versus-predicted view, and error by test month. The third view shows both forecasts' mean absolute error for each Chicago calendar month, July through December 2024.
 
 ## Q9: Writeup
 

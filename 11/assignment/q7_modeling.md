@@ -59,11 +59,12 @@ NUMERIC_FEATURES = FEATURE_COLUMNS[1:]
 
 ## 7.2 Pipeline and Model Choice
 
-Build a `ColumnTransformer` that applies `OneHotEncoder(handle_unknown="ignore", sparse_output=False)` to the station and `SimpleImputer(strategy="median")` to the numeric predictors, and put it in a `Pipeline` with one scikit-learn regressor. Set `random_state=217` and `n_jobs=1` when the regressor has them (check with `get_params()`). Fit every candidate on the training rows only, compare them on validation, and say in a Markdown cell which one you keep and why.
+Build a `ColumnTransformer` that applies `OneHotEncoder(handle_unknown="ignore", sparse_output=False)` to the station and `SimpleImputer(strategy="median")` to the numeric predictors, and put it in a `Pipeline` with a scikit-learn regressor. Set `random_state=217` and `n_jobs=1` when the regressor has them (check with `get_params()`). Fit at least two candidates on the training rows only: two regressors, or one regressor with two settings. Display one table of validation MAE for each candidate and for persistence. Then say in a Markdown cell which candidate you keep and why.
 
 ```python
-# TODO: Import and configure the candidate regressor(s).
-# TODO: Build the preprocessing and Pipeline, fit on training rows, and compare on validation.
+# TODO: Import and configure at least two candidates (two regressors or two settings).
+# TODO: Build the preprocessing and Pipeline, and fit each candidate on training rows.
+# TODO: Display one table of validation MAE for each candidate and for persistence.
 ```
 
 ## 7.3 Validation Predictions and Metrics

@@ -12,7 +12,7 @@ jupyter:
     name: python3
 ---
 
-# Demo 4: Decide what dispatch can rely on
+# Demo 4: Which forecast is more accurate, by how much, and where?
 
 The dispatch planning team asks whether a model forecasts next-hour pickups in each zone more accurately than its weekly rule, the same hour last week. May chooses the model. June measures both forecasts once and shows in which zones and hours the misses are largest.
 
@@ -84,7 +84,7 @@ print(f"train {X_train.shape}, validation {X_validation.shape}")
 
 Demo 1 named the metric: **mean absolute error (MAE)** in pickups per zone-hour. The lowest May MAE chooses the model.
 
-Compare five candidates on the same May rows, as Lecture 10's model selection steps do.
+Compare four fitted models and the weekly rule on the same May rows, as Lecture 10's model selection steps do.
 
 - **Weekly rule:** The count from 168 elapsed hours earlier.
 - **Ridge:** A linear model at `alpha` 0.1, 10 and 1000. A larger `alpha` shrinks the coefficients more, which helps when lags and rolling means carry related information.
@@ -440,7 +440,17 @@ Compare the two forecasts' errors, forecast minus recorded count, in the same bi
 baseline_error = june_rows["baseline_prediction"] - june_rows["actual"]
 bins = np.arange(-300, 301, 10)
 
-fig, ax = plt.subplots(figsize=(8, 3.5))
+busy = june_rows["actual"] >= 400
+top = june_rows["actual"].max()
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 4))
+axes[0].scatter(june_rows["actual"], june_rows["model_prediction"], s=4, alpha=0.2, color="#287271")
+axes[0].plot([0, top], [0, top], color="black", linewidth=1, label="y = x")
+axes[0].set_title("June: the forest forecasts low in the busiest hours")
+axes[0].set_xlabel("Recorded pickups")
+axes[0].set_ylabel("Forest forecast")
+axes[0].legend()
+ax = axes[1]
 ax.hist(baseline_error, bins=bins, color="0.6", label="Weekly rule")
 ax.hist(june_rows["model_error"], bins=bins, color="#287271", alpha=0.6, label="Random forest")
 ax.set_title("June: more forest forecasts land near the recorded count")
@@ -449,12 +459,15 @@ ax.set_ylabel("June zone-hours")
 ax.legend()
 plt.tight_layout()
 plt.show()
+print(f"Recorded counts of 400 or more: {busy.sum()} zone-hours, "
+      f"{(june_rows.loc[busy, 'model_error'] < 0).mean():.0%} forecast below the line, "
+      f"mean error {june_rows.loc[busy, 'model_error'].mean():.1f}")
 print(f"Within 25 pickups: weekly rule {(baseline_error.abs() <= 25).mean():.0%}, "
       f"forest {(june_rows['model_absolute_error'] <= 25).mean():.0%}")
 print(f"Forest errors run from {june_rows['model_error'].min():.0f} to {june_rows['model_error'].max():.0f}")
 ```
 
-**Expect:** two overlaid histograms centered on zero, the forest's taller in the middle and thinner in the tails. Then `Within 25 pickups: weekly rule 59%, forest 69%` and `Forest errors run from -269 to 207`.
+**Expect:** On the left, 8,640 points follow the y = x line at low counts. Above about 300 recorded pickups, most points fall below it. On the right, two overlaid histograms centered on zero, the forest's taller in the middle and thinner in the tails. Then `Recorded counts of 400 or more: 439 zone-hours, 73% forecast below the line, mean error -35.3`, `Within 25 pickups: weekly rule 59%, forest 69%` and `Forest errors run from -269 to 207`. The forest forecasts the busiest hours 35 pickups low on average.
 
 ### Check that each reported error has supporting rows
 
@@ -531,8 +544,8 @@ brief = f"""# June dispatch forecast
 
 ## Executive Summary
 
-One forecast is the recorded pickup count in one zone for the next hour. May chose the random
-forest. In June 2023 the {model_names[lower].lower()} had the lower MAE, {june_mae[lower]:.1f} pickups per
+One forecast is the recorded pickup count in one zone for the next hour. The release covers
+January through June 2023. May chose the random forest. In the June test month the {model_names[lower].lower()} had the lower MAE, {june_mae[lower]:.1f} pickups per
 zone-hour against {june_mae[higher]:.1f} for the {model_names[higher].lower()}, a gap of
 {june_mae[higher] - june_mae[lower]:.1f}. The forest's MAE was lower in {(june_zones["gain"] > 0).sum()} of 12
 zones and {(june_hours["gain"] > 0).sum()} of 24 local hours. Both forecasts miss by the largest share of
@@ -564,8 +577,8 @@ Juneteenth, June 19).
 ## Forecast Design
 
 Each forecast uses counts from completed hours and the target hour's calendar. January through April
-train five candidates. May MAE selects the model. The
-final forest fit uses January through May. Both forecasts use the same June rows.
+fit four models, three Ridge settings and one random forest. The weekly rule needs no fitting.
+May MAE selects the model. The final forest fit uses January through May. Both forecasts use the same June rows.
 
 ## Model Results
 
@@ -575,6 +588,8 @@ MAE and RMSE are measured in pickups per zone-hour.
 | --- | --- | --- | --- | --- | --- |
 {metrics_markdown}
 
+In May the forest's MAE was {may_mae[selected]:.1f} pickups per zone-hour and the weekly rule's was
+{may_mae[BASELINE]:.1f}. In June they were {june_mae[CANDIDATE]:.1f} and {june_mae[BASELINE]:.1f}.
 The forest had the lower June MAE in {(june_zones["gain"] > 0).sum()} of 12 zones and
 {(june_hours["gain"] > 0).sum()} of 24 hours. Its largest zone miss was {june_zones["model_mae"].max():.1f}
 pickups at {worst_zone}, {june_zones.loc[worst_zone, "model_share_pct"]:.0f} percent of that zone's

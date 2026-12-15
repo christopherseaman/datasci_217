@@ -43,7 +43,12 @@ SOURCE_SHA256 = {
 }
 LOOKUP_URL = "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
 LOOKUP_SHA256 = "1a99e105092230f8620f301edcca7f80d3080642ff404d28ed957d3fa222c8ed"
+# Demo 1 regroups one zone-day of raw trips and checks the result against the release counts.
+DAY_ZONE_ID = 138
+DAY_LOCAL_DATE = "2023-01-06"
+DAY_FILENAME = "yellow_taxi_2023_01_06_laguardia_trips.parquet"
 # Course rules for the demo's cleaning audit; the sample keeps source values that break them.
+SOURCE_COLUMNS = ["tpep_pickup_datetime", "PULocationID", "trip_distance", "passenger_count"]
 VALUE_RULES = {
     "trip_distance_miles": {"valid_min": 0, "valid_max": 100},
     "passenger_count": {"valid_min": 1, "valid_max": 6},
@@ -89,12 +94,64 @@ def valid_events(frame: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def sample_rows(raw: pd.DataFrame, positions: np.ndarray, month: int) -> pd.DataFrame:
+    sample = raw.iloc[positions].copy()
+    sample.insert(0, "source_month", f"2023-{month:02d}")
+    sample.insert(1, "source_row_number", positions)
+    sample.insert(
+        2,
+        "course_row_id",
+        [f"2023-{month:02d}-{row_number:08d}" for row_number in positions],
+    )
+    sample = sample.rename(
+        columns={
+            "tpep_pickup_datetime": "pickup_datetime_local",
+            "PULocationID": "pickup_zone_id",
+            "trip_distance": "trip_distance_miles",
+        }
+    )
+    sample["pickup_zone_id"] = sample["pickup_zone_id"].astype("Int64")
+    return sample
+
+
+def write_day_trips(raw: pd.DataFrame, path: Path) -> None:
+    """Write every January source row for one zone and local date, in the sample's columns."""
+    pickup = pd.to_datetime(raw["tpep_pickup_datetime"], errors="coerce")
+    day_start = pd.Timestamp(DAY_LOCAL_DATE)
+    on_day = (
+        raw["PULocationID"].eq(DAY_ZONE_ID)
+        & pickup.ge(day_start)
+        & pickup.lt(day_start + pd.Timedelta(days=1))
+    )
+    day = sample_rows(raw, np.flatnonzero(on_day), month=1)
+    assert len(day) == len(valid_events(raw.loc[on_day])), "a day row fails the release rules"
+    day.to_parquet(path, compression="zstd", index=False)
+    print(f"Wrote {path} ({len(day):,} rows)")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-dir", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--day-only",
+        action="store_true",
+        help="write only the one-day trip file beside an existing release",
+    )
     args = parser.parse_args()
     output_dir = args.output_dir.resolve()
+    # Outside output_paths so a rebuild writes the same manifest as the published release.
+    day_path = output_dir / DAY_FILENAME
+    if day_path.exists():
+        raise FileExistsError(f"{day_path} already exists")
+    if args.day_only:
+        if not args.source_dir:
+            parser.error("--day-only reads the January file from --source-dir")
+        source_path = args.source_dir.resolve() / Path(SOURCE_URL.format(month=1)).name
+        if sha256(source_path) != SOURCE_SHA256[1]:
+            raise RuntimeError(f"source hash changed for {source_path.name}")
+        write_day_trips(pd.read_parquet(source_path, columns=SOURCE_COLUMNS), day_path)
+        return
     output_paths = {
         "sample": output_dir / "yellow_taxi_2023_h1_event_sample.parquet",
         "panel": output_dir / "yellow_taxi_2023_h1_zone_hour_counts.parquet",
@@ -122,38 +179,16 @@ def main() -> None:
             if source_hash != SOURCE_SHA256[month]:
                 raise RuntimeError(f"source hash changed for {source_path.name}: {source_hash}")
 
-            raw = pd.read_parquet(
-                source_path,
-                columns=[
-                    "tpep_pickup_datetime",
-                    "PULocationID",
-                    "trip_distance",
-                    "passenger_count",
-                ],
-            )
+            raw = pd.read_parquet(source_path, columns=SOURCE_COLUMNS)
+            if month == 1:
+                write_day_trips(raw, day_path)
             sample_positions = np.linspace(
                 0,
                 len(raw) - 1,
                 num=min(SAMPLE_ROWS_PER_MONTH, len(raw)),
                 dtype=np.int64,
             )
-            sample = raw.iloc[sample_positions].copy()
-            sample.insert(0, "source_month", f"2023-{month:02d}")
-            sample.insert(1, "source_row_number", sample_positions)
-            sample.insert(
-                2,
-                "course_row_id",
-                [f"2023-{month:02d}-{row_number:08d}" for row_number in sample_positions],
-            )
-            sample = sample.rename(
-                columns={
-                    "tpep_pickup_datetime": "pickup_datetime_local",
-                    "PULocationID": "pickup_zone_id",
-                    "trip_distance": "trip_distance_miles",
-                }
-            )
-            sample["pickup_zone_id"] = sample["pickup_zone_id"].astype("Int64")
-            samples.append(sample)
+            samples.append(sample_rows(raw, sample_positions, month))
             valid_by_month[month] = valid_events(raw)
             sources.append(
                 {

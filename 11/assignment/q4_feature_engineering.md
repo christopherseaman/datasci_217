@@ -84,6 +84,7 @@ Show that your features mean what they say: print one station's rows around a ga
 
 ```python
 # TODO: Print a few rows that show one exact lag, one exact next-hour target, and the manifest offsets.
+# TODO: Assert that row_id is unique and every manifest latest_offset_hours is at most 0.
 ```
 
 ## Check Your Work

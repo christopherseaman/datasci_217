@@ -25,6 +25,7 @@ Use these nudges after trying the question yourself. Each names the lecture that
 - Solar needs two masks: values outside -20 to 1500 become missing, and values from -20 up to but not including 0 become 0 (`(values >= -20) & (values < 0)`, Lecture 05).
 - A row with one invalid sensor value still holds useful measurements. Reject rows only for their station and time, never for sensor values.
 - Only ambiguous fall-back hours become `NaT` here. If many more rows disappear, check that you localized the naive times rather than parsing them as UTC.
+- For missingness, `melt` the sensor columns to long form, then group by station and column (Lecture 06; Lecture 11 Demo 1, step 7).
 
 ## Q3: Complete Elapsed-Hour Panel
 
@@ -74,8 +75,8 @@ Use these nudges after trying the question yourself. Each names the lecture that
 - Rebuild the regressor with the same arguments you used in Q7, which `parameters_json` records, such as `Ridge(alpha=parameters["alpha"], random_state=217)`, before reading any test file.
 - Put train and validation together with `pd.concat([...], ignore_index=True)` (Lecture 06), fit once, then predict the test rows.
 - Persistence uses the test rows' `air_temperature_c_t`; eligibility guarantees it exists.
-- Compute overall and station metrics from the saved prediction columns so they share the same rows (`groupby("station_name")`, Lecture 08).
-- Residuals are prediction minus actual. A horizontal line at zero helps a residual plot (`ax.axhline(0)`, Lecture 09).
+- Compute overall and station metrics from the saved prediction columns so they share the same rows (`groupby("station_name")`, Lecture 08). Write one function that returns the metric row, as Lecture 11 Demo 4's `metrics_for` does (Lecture 02).
+- `model_error` is prediction minus actual, the opposite sign from Lecture 10's residual. For error by month, group the absolute errors by the Chicago month of the target (`dt.tz_convert`, Lecture 09; `groupby`, Lecture 08).
 - A weak test score is not a processing error. Do not return to Q7 after seeing test results.
 
 ## Q9: Report

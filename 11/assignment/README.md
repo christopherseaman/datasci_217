@@ -64,7 +64,7 @@ assignment/
 ## Tasks
 
 1. Read [`assignment.md`](assignment.md): the forecasting question (each station's air temperature one hour after a cutoff hour), cleaning rules, fixed predictors, train, validation, and test periods, and every output file's columns.
-2. Complete the nine notebooks in order. Each starts from the files the previous one saved in `output/`, so you can close one and open the next without rerunning anything.
+2. Complete the nine notebooks in order. Each starts from the files the previous one saved in `output/`, so you can close one and open the next without rerunning anything. Commit and sync after each notebook's checkpoints.
     - Expect: every section that saves a file ends with a **Checkpoint** naming the file and its first line and line count, or saying it is a PNG image.
 3. When stuck, open [`HINTS.md`](HINTS.md): one nudge per question, naming the lecture that taught the tool.
 

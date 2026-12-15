@@ -54,6 +54,7 @@ PANEL_COLUMNS = [
 ]
 
 # TODO: Build the station-by-hour grid, join the cleaned rows, and add the local calendar columns.
+# TODO: Assert the panel has 2 times your Q1 expected_hours rows and no repeated station_name and measurement_timestamp_utc pair.
 # TODO: Sort by UTC time, then station, and save output/q3_hourly_panel.csv.
 ```
 

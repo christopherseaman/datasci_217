@@ -48,6 +48,7 @@ FILENAMES = [
     "demo_release_manifest.json",
     "yellow_taxi_2023_h1_event_sample.parquet",
     "yellow_taxi_2023_h1_zone_hour_counts.parquet",
+    "yellow_taxi_2023_01_06_laguardia_trips.parquet",
     "taxi_zone_lookup.csv",
 ]
 
@@ -308,33 +309,49 @@ plt.show()
 
 ## 8. How do trip records become hourly counts?
 
-Group the kept trips by zone and UTC hour and count them with `.size()`. Merge the release counts for the same zone-hours. The release builder ran the same grouping on all source trips, so its counts are far larger.
+The sample holds too few trips to rebuild a release count. Read every source trip recorded at LaGuardia (138) on January 6, 2023. Apply step 5's key rules, which keep all 2,600 trips here, then group the kept trips by zone and UTC hour and count them with `.size()`. Merge the release rows for the same zone and day. The release builder ran the same grouping on all source trips, so the two counts must be equal.
 
 ```python
-sample_counts = (
-    clean_events.groupby(["pickup_zone_id", "pickup_hour_utc"]).size()
-    .rename("sample_pickups").reset_index()
+day_trips = pd.read_parquet(data_dir / "yellow_taxi_2023_01_06_laguardia_trips.parquet")
+day_local = pd.to_datetime(day_trips["pickup_datetime_local"], errors="coerce").dt.tz_localize(
+    timezone, ambiguous="NaT", nonexistent="NaT"
 )
-compared = sample_counts.merge(
-    counts.rename(columns={"target_hour_utc": "pickup_hour_utc", "pickup_count": "release_pickups"}),
-    on=["pickup_zone_id", "pickup_hour_utc"], how="left", validate="one_to_one",
+keep = (
+    day_local.notna()
+    & (day_local.dt.strftime("%Y-%m") == day_trips["source_month"])
+    & day_trips["pickup_zone_id"].isin(selected_zones)
 )
-display(compared.sort_values("sample_pickups", ascending=False).head(5))
+day_trips["pickup_hour_utc"] = day_local.dt.tz_convert("UTC").dt.floor("h")
+trip_counts = (
+    day_trips[keep].groupby(["pickup_zone_id", "pickup_hour_utc"]).size()
+    .rename("trip_pickups").reset_index()
+)
 
-by_sample = compared.groupby("sample_pickups")["release_pickups"].agg(["size", "mean"]).round(1).reset_index()
-display(by_sample)
-shown = by_sample[by_sample["size"] >= 10]
-fig, ax = plt.subplots(figsize=(7, 3.5))
-ax.bar(shown["sample_pickups"].astype("string"), shown["mean"])
-ax.set_title("Zone-hours with more sampled trips have higher release counts")
-ax.set_xlabel("Sampled trips in the zone-hour")
-ax.set_ylabel("Mean release pickups")
+day_start = pd.Timestamp("2023-01-06", tz=timezone)
+release_day = counts[
+    (counts["pickup_zone_id"] == 138)
+    & counts["target_hour_utc"].between(day_start, day_start + pd.Timedelta(days=1), inclusive="left")
+]
+compared = trip_counts.merge(
+    release_day.rename(columns={"target_hour_utc": "pickup_hour_utc", "pickup_count": "release_pickups"}),
+    on=["pickup_zone_id", "pickup_hour_utc"], how="outer", validate="one_to_one",
+)
+display(compared.head(5))
+assert (compared["trip_pickups"] == compared["release_pickups"]).all(), "A trip count differs from the release"
+
+fig, ax = plt.subplots(figsize=(8, 3.5))
+ax.bar(compared["pickup_hour_utc"].dt.tz_convert(timezone).dt.hour, compared["trip_pickups"])
+ax.set_xticks(range(0, 24, 3))
+ax.set_title("LaGuardia, January 6: 22 hours have pickups, and 02:00 and 03:00 have none")
+ax.set_xlabel("Pickup hour (New York)")
+ax.set_ylabel("Pickups counted from trips")
 plt.tight_layout()
 plt.show()
-print("Sampled trips:", compared["sample_pickups"].sum(), "| release pickups in the same zone-hours:", compared["release_pickups"].sum())
+print("Trips kept:", keep.sum(), "of", len(day_trips), "| hourly rows:", len(compared),
+      "| release pickups in those rows:", compared["release_pickups"].sum())
 ```
 
-**Expect:** 11,226 zone-hours hold the 13,342 kept trips, and each one matches a release row. The top row has 6 sampled trips where the release counts 345 pickups. Zone-hours with 1 sampled trip average 238.7 release pickups, and those with 3 average 319.4. The chart shows the four groups with at least 10 zone-hours. The same zone-hours hold 2,785,494 release pickups.
+**Expect:** five rows where `trip_pickups` equals `release_pickups`: 101, 22, 2, 3 and 1. No row exists for 07:00 or 08:00 UTC. Those hours are 02:00 and 03:00 in New York, where the chart has no bar. The tallest bar is 247 pickups at 19:00. Then `Trips kept: 2600 of 2600 | hourly rows: 22 | release pickups in those rows: 2600`.
 
 Demo 2 uses the release counts.
 

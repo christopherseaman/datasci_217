@@ -196,9 +196,24 @@ for name, mask in masks.items():
     eligible.loc[mask, "split"] = name
 assert eligible["split"].notna().all()
 display(eligible["split"].value_counts())
+
+local_day = target_time.dt.tz_convert(timezone).dt.tz_localize(None).dt.floor("D")
+rows_per_day = eligible.groupby([local_day, "split"]).size().unstack()
+fig, ax = plt.subplots(figsize=(10, 3))
+for name in masks:
+    ax.bar(rows_per_day.index, rows_per_day[name], width=1, label=name)
+for boundary in (validation_start, test_start):
+    ax.axvline(boundary.tz_localize(None), color="black", linestyle="--")
+ax.set_xlim(pd.Timestamp("2023-01-01"), pd.Timestamp("2023-07-01"))
+ax.set_title("Eligible rows per New York day, with boundaries at May 1 and June 1")
+ax.set_ylabel("Eligible rows")
+ax.legend(loc="upper left", bbox_to_anchor=(1, 1), frameon=False)
+plt.tight_layout()
+plt.show()
+print("First eligible day:", rows_per_day.index.min().date(), "| rows on a 24-hour day:", int(rows_per_day.max().max()))
 ```
 
-**Expect:** 32,532 training rows, 8,928 validation rows in May, and 8,640 test rows in June. Only row counts appear for May and June.
+**Expect:** 32,532 training rows, 8,928 validation rows in May, and 8,640 test rows in June. Only row counts appear for May and June. The bars start on January 8 because targets from January 1 to 7 lack a full week of history. Dashed lines mark the boundaries at local midnight on May 1 and June 1. The short bar on March 12 is the 23-hour day when clocks move forward. Then `First eligible day: 2023-01-08 | rows on a 24-hour day: 288`, 12 zones times 24 hours.
 
 ## 6. Save matching X and y
 
