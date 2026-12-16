@@ -25,9 +25,6 @@ Does the Q7 comparison hold from July through December 2024? Keep the chosen mod
 # These are the same helpers used in the Lecture 11 demos.
 import project_utils as utils
 
-from pathlib import Path
-import json
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -37,17 +34,17 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-model_spec = pd.read_csv("output/q7_model_spec.csv").iloc[0]
-parameters = json.loads(model_spec["parameters_json"])
+regressor, FEATURE_COLUMNS = utils.load_model_spec("output/q7_model_spec.csv")
 validation_predictions = pd.read_csv("output/q7_validation_predictions.csv")
-print(model_spec["estimator_class"], parameters)
+print(regressor)
+print(FEATURE_COLUMNS)
 
 # TODO: Load the Q6 train and validation X and y files and check that their row_id values line up.
 ```
 
 ## 8.2 Refit and Test Once
 
-Rebuild the Q7 pipeline with the saved regressor settings and predictor order. Refit on training and validation rows together.
+The setup cell returns a fresh, unfitted `regressor` with your Q7 settings. Rebuild the pipeline with the same preprocessing steps you chose in Q7. Use the saved `FEATURE_COLUMNS` order when fitting and predicting.
 
 After fitting, check the test `row_id` values and predict once. Calculate `model_error` as prediction minus actual temperature.
 
@@ -59,7 +56,7 @@ TEST_PREDICTION_COLUMNS = [
 ]
 METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
-# TODO: Rebuild and refit the frozen pipeline without changing the Q7 choice.
+# TODO: Fit the full Q7 pipeline on training and validation rows together.
 # TODO: Load and align the test X and y files after fitting.
 # TODO: Save output/q8_test_predictions.csv and output/q8_test_metrics.csv.
 ```

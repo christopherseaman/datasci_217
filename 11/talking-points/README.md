@@ -183,31 +183,25 @@ permalink: /11/talking-points/
 - Only the training and validation files enter the comparison. The feature manifest fixes which columns the models receive.
 - `read_csv()` retrieves the predictor names. `load_split()` checks matching row IDs before returning predictors and outcomes.
 
-## 2. Does any candidate improve on the weekly rule in May?
+## 2. Which candidate should advance from May?
 
-- Each candidate needs the same validation rows and preprocessing learned entirely from training data.
-- Three Ridge settings and one forest compete on May MAE. Negative pickup forecasts become zero before scoring.
-- `ColumnTransformer` encodes zones and scales numeric inputs inside each pipeline. `idxmin()` selects the candidate with lowest MAE.
+- Each pipeline learns preprocessing on training rows. Every forecast faces the same validation hours.
+- The forest beats both Ridge settings. The weekly rule stays in the comparison even if it wins.
+- `metrics_for()` scores every forecast once. `idxmin()` selects the fitted candidate with the lowest MAE.
 
-## 3. How close is each May forecast? MAE, RMSE and R2
+## 3. What stays fixed, and which inputs mattered?
 
-- Saving predictions beside outcomes makes every reported score reproducible.
-- Both forecasts face identical May hours. Root mean squared error (RMSE) gives large misses more weight than MAE.
-- `metrics_for()` combines `mean_absolute_error()`, the square root of `mean_squared_error()` and `r2_score()` for each forecast.
+- Record the choice before examining the test period. The fitted model can still help explain that choice.
+- Shuffling last week’s count increases forest MAE the most. Related inputs can substitute for each other.
+- `save_model_spec()` records settings and predictor order. `permutation_importance()` measures reliance on each input using May data.
 
-## 4. What is frozen, and which inputs did the forest rely on in May?
-
-- Recording the model before testing separates the selection decision from later explanations.
-- The forest settings stay fixed. Related lags can substitute for one another, which affects their importance rankings.
-- `get_params()` and `json.dumps()` preserve settings. `permutation_importance()` measures how shuffling each validation predictor changes MAE.
-
-## 5. How well does the frozen forecast work in June? Refit once
+## 4. How well does the frozen forecast work in June?
 
 - A final refit can use only outcomes available in time to issue the first test forecast.
 - Using all of May assumes instant reporting, selection and refitting. A live dispatch system needs processing time.
-- `json.loads()` restores settings. `concat()` combines training and validation rows for one refit before predicting June.
+- `load_model_spec()` returns a fresh regressor. `concat()` combines training and validation rows for one refit of the entire pipeline.
 
-## 6. Where and when do the forecasts miss most?
+## 5. Where and when do the forecasts miss most?
 
 - An average can hide important differences across places and times.
 - Dispatch needs to know where the forest helps, when misses matter and whether the comparison holds throughout June.
@@ -231,17 +225,11 @@ permalink: /11/talking-points/
 - The first June week covers four days and the last covers five. Both forecasts face the same hours.
 - `resample("W")` groups local target times into weeks ending Sunday. The table pairs row counts with each MAE.
 
-### Which days have the largest weekly rule errors?
+## 6. Which errors deserve a closer look?
 
-- A pattern discovered during testing can motivate a new predictor. Evaluating that idea requires a fresh period.
-- The weekly rule’s largest daily MAE was 76.4 pickups on June 5, one week after Memorial Day.
-- `resample("D")` groups errors by local date. `nlargest()` ranks days and `plot_daily_errors()` marks holiday timing.
-
-## 7. What should the report show? One week at JFK
-
-- A time plot can reveal a failure that a single error score cannot explain.
-- The weekly rule repeats Memorial Day’s evening peak at JFK on an ordinary Monday in June.
-- `plot()` aligns recorded pickups and both forecasts on the same local timeline.
+- Trace an unusually large error to its source. A new holiday predictor would need a fresh test period.
+- June 5 has the largest daily error for the weekly rule. At JFK, the rule repeats Memorial Day’s peak.
+- `resample("D")` and `nlargest()` identify difficult days. The JFK plot aligns both forecasts with recorded pickups.
 
 ### How are June errors spread?
 
@@ -251,11 +239,9 @@ permalink: /11/talking-points/
 
 ### Check that each reported error has supporting rows
 
-- A reported metric should be reproducible from the saved predictions alone.
-- Every June target needs one forecast from each method. Each method’s zone totals must cover all June rows.
-- `is_unique` detects repeated IDs. `check_evidence()` reopens the saved files and recomputes both MAEs for each period.
+- `check_evidence()` recomputes both MAEs from the saved predictions so another analyst can verify the report.
 
-## 8. What can dispatch conclude?
+## 7. What can dispatch conclude?
 
 - A defensible claim specifies the population, period, benchmark and size of the difference.
 - Across 12 zones, the forest reduced June MAE by 10.1 pickups per zone per hour. Staffing depends on shift capacity.

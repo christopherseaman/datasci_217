@@ -65,20 +65,19 @@ These suggestions are optional. The [requirements](assignment.md) define the res
 
 - Possible candidates include `LinearRegression`, `Ridge` and `RandomForestRegressor`. Two different `alpha` values for `Ridge` also let you compare how strongly the model shrinks its coefficients.
 - [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) shows a pipeline with mixed columns. Which rows should supply the medians used to fill validation gaps?
-- The [taxi comparison](https://github.com/christopherseaman/datasci_217/blob/main/11/demo/04_modeling.md) keeps the benchmark separate from candidate selection. How large is the MAE difference between your candidates in °C?
+- The [taxi comparison](https://github.com/christopherseaman/datasci_217/blob/main/11/demo/04_modeling.md) in Demo 4, step 2 keeps the benchmark separate from candidate selection. How large is the MAE difference between your candidates in °C?
 - Check `get_params` for supported settings. For example, `LinearRegression` accepts `n_jobs` but has no `random_state` parameter.
 - RMSE has the same units as MAE. A negative R2 is possible. See Lecture 10’s “Baselines and Error Metrics”.
-- With `scoring="neg_mean_absolute_error"`, `result.importances_mean` is positive when shuffling a feature makes MAE worse (Lecture 11 Demo 4, step 4).
-- `get_params(deep=False)` lists the regressor's settings and `json.dumps()` writes them as text (Lecture 10; Lecture 07's "Saving Charts and Records" card). Q8's `json.loads()` reads them back.
-- `estimator_module` and `estimator_class` come from your import line: `from sklearn.linear_model import Ridge` gives `sklearn.linear_model` and `Ridge` (Lecture 02's imports).
+- `utils.save_model_spec` reads the regressor from the last step of your selected pipeline (Lecture 11 Demo 4, step 3). Do the saved settings match your choice in section 7.2?
+- With `scoring="neg_mean_absolute_error"`, `result.importances_mean` is positive when shuffling a feature makes MAE worse (Lecture 11 Demo 4, step 3).
 
 ## Q8: Test Once
 
-- Recover the predictor order from `feature_columns` with `str.split` and the separator `|` (Lecture 11 Demo 4, step 5).
-- Reuse Q7’s preprocessing and rebuild the regressor from `parameters` before reading the test files.
+- `utils.load_model_spec` returns an unfitted `regressor` and the ordered `FEATURE_COLUMNS` list (Lecture 11 Demo 4, step 4).
+- Reuse Q7’s preprocessing steps. Which rows now supply the medians for filling gaps?
 - If you combine the fitting periods with `pd.concat`, do X and y still list the same IDs in order?
-- Lecture 11 Demo 4 reuses `metrics_for` across groups. Do station counts add up to the overall test count for each forecast?
-- Bars can compare validation MAEs. A scatterplot with an equality line can reveal where the model predicts too high or low.
+- Lecture 11 Demo 4, step 5 compares errors by taxi zone. Do station counts add up to the overall test count for each forecast?
+- Bars can compare validation MAEs. A scatterplot with an equality line can reveal where the model predicts too high or low (Lecture 11 Demo 4, step 6).
 - For the monthly comparison, try two lines on a shared scale. Check the Chicago target month and use absolute errors so opposite signs cannot cancel.
 
 ## Q9: Report

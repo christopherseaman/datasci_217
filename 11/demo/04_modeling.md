@@ -20,10 +20,9 @@ In class, run every cell from top to bottom.
 
 ## 1. Open the training and validation files
 
-The supplied loader checks that the row IDs in X and y match, then returns only the target column from y. It uses Demo 3’s files when available and downloads the course copies otherwise. Keep the June test files closed until step 5.
+The supplied loader checks that the row IDs in X and y match, then returns only the target column from y. It uses Demo 3’s files when available and downloads the course copies otherwise. Keep the June test files closed until step 4.
 
 ```python
-import json
 from pathlib import Path
 from urllib.request import urlretrieve
 
@@ -70,20 +69,15 @@ print(f"train {X_train.shape}, validation {X_validation.shape}")
 
 **Expect:** `train (32532, 11), validation (8928, 11)`. Each X file holds three identifiers and nine features, with `pickup_zone_id` counted in both.
 
-## 2. Does any candidate improve on the weekly rule in May?
+## 2. Which candidate should advance from May?
 
-Set the stopping rule before looking at the scores. Compare four candidates on the same May rows. Keep the one with the lowest **mean absolute error (MAE)** and report its difference from the weekly rule, whichever wins.
+Choose the fitted candidate with the lowest May **mean absolute error (MAE)**. Compare it with the weekly rule even if the rule wins.
 
-- **Weekly rule:** The count from 168 elapsed hours earlier.
-- **Ridge:** A linear model at `alpha` 0.1, 10 and 1000. A larger `alpha` shrinks the coefficients more, which helps when lags and rolling means carry related information.
-- **Random forest:** 100 trees with at least 3 rows per leaf. Weekend counts moved in opposite directions at JFK and Midtown. Trees can use the zone and hour together when making a weekend forecast.
+- **Baseline:** Repeat the count from 168 elapsed hours earlier.
+- **Ridge:** Compare `alpha` values of 0.1 and 1000. The larger penalty shrinks coefficients more.
+- **Random forest:** Weekend patterns differed by zone. Trees can learn different weekend adjustments by zone and hour.
 
-Each candidate gets a fresh copy of the same preprocessing steps. Set `random_state=217` for reproducible fits and `n_jobs=1` for estimators that support it.
-
-- **Zone:** One-hot encode each zone ID as its own 0/1 column.
-- **Calendar and counts:** Past counts carry daily and weekly patterns. The hour's sine and cosine place 23:00 next to midnight. Scale the numeric inputs so Ridge's penalty applies on a common scale.
-- **Missing values:** Fit the imputers inside the pipeline, along with the encoder and scaler.
-- **Predictions:** Clip negative forecasts to zero because pickup counts cannot be negative. A forecast of degrees Celsius gets no floor.
+Fit each pipeline on training rows only. Encode the zone, fill missing values and scale numeric inputs so Ridge applies its penalty on a common scale. Clip negative pickup forecasts to zero. Temperatures in Celsius can fall below zero.
 
 ```python
 CATEGORICAL = manifest.loc[manifest["role"] == "categorical", "feature_name"].tolist()
@@ -108,7 +102,6 @@ def build_pipeline(model):
 
 candidates = {
     "ridge_alpha_0.1": Ridge(alpha=0.1, random_state=217),
-    "ridge_alpha_10": Ridge(alpha=10.0, random_state=217),
     "ridge_alpha_1000": Ridge(alpha=1000.0, random_state=217),
     "random_forest": RandomForestRegressor(n_estimators=100, min_samples_leaf=3, random_state=217, n_jobs=1),
 }
@@ -117,98 +110,77 @@ for name, X in [("train", X_train), ("validation", X_validation)]:
 
 fitted = {}
 may_forecasts = {BASELINE: X_validation["lag_168"]}
-may_mae = {BASELINE: mean_absolute_error(y_validation, X_validation["lag_168"])}
 clipped = {BASELINE: 0}
 for name, model in candidates.items():
     fitted[name] = build_pipeline(model).fit(X_train[FEATURES], y_train)
     raw = fitted[name].predict(X_validation[FEATURES])
     clipped[name] = (raw < 0).sum()
     may_forecasts[name] = np.maximum(raw, 0)
-    may_mae[name] = mean_absolute_error(y_validation, may_forecasts[name])
-comparison = pd.DataFrame({"may_mae": pd.Series(may_mae), "clipped_to_zero": pd.Series(clipped)})
-display(comparison.round(3))
 ```
 
-**Expect:** `Values the imputers fill in train: 0` and the same for validation, then five rows of scores. On the Chicago final, the imputers fill gaps in the weather predictors that you kept in Q6.
+**Expect:** no training or validation inputs need imputation. The Chicago weather data have gaps even on eligible rows.
 
-- `weekly_baseline` 29.437
-- `ridge_alpha_0.1` 24.035, with 231 forecasts clipped to zero
-- `ridge_alpha_10` 24.036, with 226 clipped
-- `ridge_alpha_1000` 24.282, with 58 clipped
-- `random_forest` 21.911, with 0 clipped
-
-Changing the Ridge penalty moves MAE by 0.25 pickups. Comparing model families changes it by more than two. The planned comparison is complete.
+Score all forecasts once on the same May hours. **Root mean squared error (RMSE)** gives large misses more weight. MAE determines the choice.
 
 ```python
-selected = comparison.drop(index=BASELINE)["may_mae"].idxmin()
-gap = may_mae[BASELINE] - may_mae[selected]
+def metrics_for(actual, forecasts):
+    rows = []
+    for name, predicted in forecasts.items():
+        rows.append({
+            "model": name,
+            "mae": mean_absolute_error(actual, predicted),
+            "rmse": np.sqrt(mean_squared_error(actual, predicted)),
+            "r2": r2_score(actual, predicted),
+            "n": len(actual),
+        })
+    return pd.DataFrame(rows).set_index("model")
+
+comparison = metrics_for(y_validation, may_forecasts)
+display(comparison.assign(clipped_to_zero=pd.Series(clipped)).round(3))
+selected = comparison.drop(index=BASELINE)["mae"].idxmin()
+gap = comparison.loc[BASELINE, "mae"] - comparison.loc[selected, "mae"]
 
 fig, ax = plt.subplots(figsize=(7, 3))
-ax.barh(comparison.index, comparison["may_mae"],
+ax.barh(["Weekly rule", "Ridge 0.1", "Ridge 1000", "Random forest"], comparison["mae"],
         color=["#287271" if name == selected else "0.6" for name in comparison.index])
-ax.set_title(f"May: {selected} misses by {gap:.1f} fewer pickups than the weekly rule")
+ax.set_title(f"May MAE falls by {gap:.1f} pickups compared with the weekly rule")
 ax.set_xlabel("May MAE (pickups per zone-hour)")
 plt.tight_layout()
 plt.show()
-print(f"Frozen model: {selected}, {gap:.1f} pickups under the weekly rule")
 ```
 
-**Expect:** five bars with `random_forest` shortest, then `Frozen model: random_forest, 7.5 pickups under the weekly rule`. The forest leads the best Ridge by 2.1 pickups. Keep that choice even if June reverses the ranking.
+**Expect:** four rows with 8,928 forecasts each. The two Ridge settings score 24.035 and 24.282 MAE. The forest scores 21.911 against the weekly rule’s 29.437. Changing model families helped more than changing the Ridge penalty.
 
-## 3. How close is each May forecast? MAE, RMSE and R2
-
-Save the weekly rule's forecast and the frozen model's forecast beside the recorded count for every May row. Score both with `mean_absolute_error`, the square root of `mean_squared_error`, and `r2_score`. **Root mean squared error (RMSE)** gives large misses more weight.
+Keep the comparison in the notebook. Save the baseline and winner with the predictions behind their scores. The name `selected_model` identifies the winner in both periods.
 
 ```python
-PREDICTION_COLUMNS = ID_COLUMNS + ["actual", "baseline_prediction", "model_prediction"]
-METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
-
-def metrics_for(predictions):
-    rows = []
-    for name, column in [(BASELINE, "baseline_prediction"), (CANDIDATE, "model_prediction")]:
-        rows.append({
-            "model": name,
-            "mae": mean_absolute_error(predictions["actual"], predictions[column]),
-            "rmse": np.sqrt(mean_squared_error(predictions["actual"], predictions[column])),
-            "r2": r2_score(predictions["actual"], predictions[column]),
-            "n": len(predictions),
-        })
-    return pd.DataFrame(rows)[METRIC_COLUMNS]
-
 validation_predictions = X_validation[ID_COLUMNS].copy()
 validation_predictions["actual"] = y_validation
 validation_predictions["baseline_prediction"] = may_forecasts[BASELINE]
 validation_predictions["model_prediction"] = may_forecasts[selected]
-validation_metrics = metrics_for(validation_predictions)
+validation_metrics = comparison.loc[[BASELINE, selected]].rename(index={selected: CANDIDATE})
 
-validation_predictions[PREDICTION_COLUMNS].to_parquet(output_dir / "04_validation_predictions.parquet", index=False)
-validation_metrics.to_csv(output_dir / "04_validation_metrics.csv", index=False)
-display(validation_metrics.round(3))
+validation_predictions.to_parquet(output_dir / "04_validation_predictions.parquet", index=False)
+validation_metrics.reset_index().to_csv(output_dir / "04_validation_metrics.csv", index=False)
+print("Saved validation rows:", len(validation_predictions), "| metrics:", len(validation_metrics))
 ```
 
-**Expect:** two rows over 8,928 May zone-hours. The weekly rule scores MAE 29.437, RMSE 46.378 and R2 0.876. The forest, saved as `selected_model`, scores 21.911, 33.280 and 0.936.
+**Expect:** 8,928 prediction rows and two rows of metrics.
 
-## 4. What is frozen, and which inputs did the forest rely on in May?
+## 3. What stays fixed, and which inputs mattered?
 
-The forest won the May comparison on this release. The remaining plots and worked report describe that fit. Check the winner before recording its module, class, settings and features. `json.dumps` stores `get_params(deep=False)` in one CSV cell.
+Save the winner’s settings and predictor order before opening June. `save_model_spec` takes the fitted pipeline and records its final regressor. The CSV excludes the fitted trees and preprocessing.
 
 ```python
-assert selected == "random_forest", "The winner differs from the worked example. Check the May rows and candidate settings."
-model = candidates[selected]
-spec = pd.DataFrame([{
-    "estimator_module": "sklearn.ensemble",
-    "estimator_class": "RandomForestRegressor",
-    "parameters_json": json.dumps(model.get_params(deep=False)),
-    "feature_columns": "|".join(FEATURES),
-    "random_state": 217,
-}])
-spec.to_csv(output_dir / "04_model_spec.csv", index=False)
-print(spec.loc[0, "parameters_json"])
+assert selected == "random_forest", "Check the May rows and settings before using the worked report."
+spec_path = output_dir / "04_model_spec.csv"
+utils.save_model_spec(spec_path, fitted[selected], FEATURES)
+print("Saved", selected, "to", spec_path)
 ```
 
-**Expect:** one JSON string that includes `"min_samples_leaf": 3`, `"n_estimators": 100`, `"n_jobs": 1` and `"random_state": 217`.
+**Expect:** `Saved random_forest to output/04_model_spec.csv`.
 
-Dispatch asks which inputs drove the May result. Shuffle one validation feature at a time and score the pipeline fitted on January through April. A larger increase in MAE means the forecast relied more on that input.
+Shuffle each input on the May rows using the fitted pipeline. A larger increase in MAE indicates greater reliance on that input.
 
 ```python
 result = permutation_importance(fitted[selected], X_validation[FEATURES], y_validation,
@@ -230,24 +202,17 @@ plt.tight_layout()
 plt.show()
 ```
 
-**Expect:** nine rows and nine bars. Shuffling `lag_168` increases May MAE by 49.51 pickups per zone-hour (standard deviation 0.49). `lag_1` follows at 38.53. `target_hour_cos` and `lag_24` add 6.12 and 6.06, and each remaining input adds under 1.2.
+**Expect:** shuffling `lag_168` increases MAE by 49.51 pickups and `lag_1` by 38.53. Related inputs can substitute for each other. Use the ranking to explain the choice while keeping it fixed for June.
 
-Related measurements can substitute for one another, so this ranking describes how the fitted pipeline uses the available inputs. Use the diagnostic to explain the May comparison. Keep the features and model settings frozen for June.
+## 4. How well does the frozen forecast work in June?
 
-## 5. How well does the frozen forecast work in June? Refit once
+`load_model_spec` returns a fresh regressor and the ordered predictors. Rebuild the same preprocessing and refit once on January through May.
 
-Rebuild the forest from the saved row and refit the same pipeline on January through May. The last May target ends at the first June cutoff. This historical exercise allows zero delay for reporting and refitting at that boundary. Dispatch would need an earlier fitting cutoff to allow processing time.
-
-Open the June files and score both forecasts once on the same rows. With each successive forecast, completed June hours can supply past counts. The pipeline settings use only January through May targets.
+The last May hour ends at the first June cutoff. Using all of May assumes immediate reporting, selection and fitting. A live service needs an earlier fitting deadline. Completed June hours can supply later forecasts without refitting.
 
 ```python
-saved_spec = pd.read_csv(output_dir / "04_model_spec.csv").iloc[0]
-assert saved_spec["feature_columns"].split("|") == FEATURES
-params = json.loads(saved_spec["parameters_json"])
-final_model = RandomForestRegressor(n_estimators=params["n_estimators"],
-                                    min_samples_leaf=params["min_samples_leaf"],
-                                    random_state=params["random_state"], n_jobs=params["n_jobs"])
-assert final_model.get_params(deep=False) == params
+final_model, saved_features = utils.load_model_spec(spec_path)
+assert saved_features == FEATURES
 final_pipeline = build_pipeline(final_model)
 final_pipeline.fit(pd.concat([X_train, X_validation], ignore_index=True)[FEATURES],
                    pd.concat([y_train, y_validation], ignore_index=True))
@@ -260,7 +225,14 @@ test_predictions["baseline_prediction"] = X_test["lag_168"]
 test_predictions["model_prediction"] = np.maximum(raw_test, 0)
 test_predictions["model_error"] = test_predictions["model_prediction"] - test_predictions["actual"]
 test_predictions["model_absolute_error"] = test_predictions["model_error"].abs()
-test_metrics = metrics_for(test_predictions)
+
+def score_both(rows):
+    return metrics_for(rows["actual"], {
+        BASELINE: rows["baseline_prediction"],
+        CANDIDATE: rows["model_prediction"],
+    }).reset_index()
+
+test_metrics = score_both(test_predictions)
 
 test_predictions.to_parquet(output_dir / "04_test_predictions.parquet", index=False)
 test_metrics.to_csv(output_dir / "04_test_metrics.csv", index=False)
@@ -271,18 +243,17 @@ display(test_metrics.round(3))
 
 **Expect:** `Values the imputers fill in test: 0` and `Mean June model_error: 0.06`. Across 8,640 June zone-hours, the forest scores MAE 22.216, RMSE 33.808 and R2 0.927. The weekly rule scores 32.285, 50.224 and 0.839. June repeats May's order, with a gap of 10.1 pickups.
 
-## 6. Where and when do the forecasts miss most?
+## 5. Where and when do the forecasts miss most?
 
 Reuse the June predictions for every comparison. A **gain** is the weekly rule’s MAE minus the forest’s MAE on the same rows.
 
 - **Zone**: Which places have the largest errors in pickups?
 - **Local hour**: When is the error large relative to the mean count?
 - **Week**: Does the advantage hold throughout June?
-- **Day**: Which dates warrant a closer look?
 
 ### Compare the 12 zones
 
-`metrics_for` computes the same metrics as the May comparison. `slice_table` also reports the gain and each MAE as a share of the group’s mean count.
+`score_both` calculates the same metrics for each zone. `slice_table` compares the gain and both errors relative to typical volume.
 
 ```python
 ZONE_METRIC_COLUMNS = ["model", "pickup_zone_id", "n", "mae", "rmse", "r2"]
@@ -306,7 +277,7 @@ def slice_table(groups):
 
 zone_tables = []
 for zone, rows in test_predictions.groupby("pickup_zone_id"):
-    zone_table = metrics_for(rows)
+    zone_table = score_both(rows)
     zone_table["pickup_zone_id"] = zone
     zone_tables.append(zone_table)
 zone_metrics = pd.concat(zone_tables, ignore_index=True)[ZONE_METRIC_COLUMNS]
@@ -375,9 +346,9 @@ print("Weeks where the forest has the lower MAE:", (june_weeks["gain"] > 0).sum(
 
 **Expect:** the forest has lower MAE in all five weeks. The first covers four days (1,152 rows), the last five (1,440 rows). The label July 2 marks the week ending Sunday. Only June hours contribute.
 
-### Which days have the largest weekly rule errors?
+## 6. Which errors deserve a closer look?
 
-A weekly average can hide a difficult day. Group the same errors by local date and rank the days by the weekly rule’s MAE.
+A weekly average can hide a difficult day. Rank local dates by the weekly rule’s MAE across all zones.
 
 ```python
 june_days = slice_table(june_rows.set_index("local_time").resample("D"))
@@ -386,11 +357,9 @@ plot_daily_errors(june_days)
 print("Days where the forest has the lower MAE:", (june_days["gain"] > 0).sum(), "of", len(june_days))
 ```
 
-**Expect:** the forest has lower MAE on all 30 days. The weekly rule misses by 76.4 pickups on June 5, a week after Memorial Day. It misses by 52.9 on Juneteenth and 42.6 one week later. One June cannot establish a recurring holiday effect. Testing a new holiday predictor would require a fresh evaluation period.
+**Expect:** the forest has lower MAE on all 30 days. June 5 has the largest weekly rule MAE, 76.4 pickups. The weekly rule looks back to Memorial Day.
 
-## 7. What should the report show? One week at JFK
-
-JFK has the largest forest MAE, and June 5 has the largest daily MAE for the weekly rule. Plot the first week at JFK to see what the weekly rule repeated on June 5.
+JFK had the largest forest MAE across June. Look at the first week there to see how both forecasts handled June 5.
 
 ```python
 jfk_week = june_rows[june_rows["pickup_zone_id"] == 132].iloc[:168]
@@ -409,7 +378,7 @@ plt.show()
 print(jfk_week[["baseline_absolute_error", "model_absolute_error"]].mean().round(1))
 ```
 
-**Expect:** three lines over seven days. Both forecasts follow JFK's overnight lows and both miss the June 4 evening peak of nearly 700 pickups. At 22:00 on June 5 the weekly rule forecasts 655 pickups and 493 are recorded. Over the week the weekly rule misses by 47.7 pickups per hour and the forest by 38.6. The final combines its three views in one multi-panel figure.
+**Expect:** at 22:00 on June 5, the weekly rule repeats Memorial Day’s 655 pickups against 493 recorded. Both forecasts also miss the June 4 evening peak. Testing a holiday predictor would require a fresh evaluation period.
 
 ### How are June errors spread?
 
@@ -455,7 +424,7 @@ print(f"Forest errors run from {june_rows['model_error'].min():.0f} to {june_row
 
 ### Check that each reported error has supporting rows
 
-Check that each forecast has one prediction per test row. The supplied check reads the saved files and recomputes both MAEs in each period.
+Verify the row counts and recompute both MAEs from the saved predictions.
 
 ```python
 assert test_predictions["row_id"].is_unique and len(test_predictions) == len(X_test)
@@ -465,7 +434,7 @@ check_evidence(output_dir)
 
 **Expect:** `Verified 9 evidence files. Both MAEs match the saved predictions in each period.`
 
-## 8. What can dispatch conclude?
+## 7. What can dispatch conclude?
 
 Start with the result a planner can use. Format the saved scores as a Markdown table with `utils.metrics_table`. The optional `model_names` argument gives dispatch familiar labels. Calculate the difference from the unrounded scores.
 
@@ -479,7 +448,7 @@ june_mae = test_metrics.set_index("model")["mae"]
 print(f"June reduction in MAE: {june_mae[BASELINE] - june_mae[CANDIDATE]:.1f} pickups per zone per hour")
 ```
 
-**Expect:** four rows and a reduction of 10.1 pickups per zone per hour. The hourly table in step 6 shows how much that average hides.
+**Expect:** four rows and a reduction of 10.1 pickups per zone per hour. The hourly table in step 5 shows how much that average hides.
 
 - **Scope** the finding to the 12 zones and the June test period.
 - **Compare** the gain at 18:00 with the gain during the early morning.

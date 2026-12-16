@@ -40,7 +40,7 @@ assignment/
 ├── assignment.md              # rules and file specifications for Q1 through Q9
 ├── q1_*.ipynb … q8_*.ipynb    # analysis notebooks with TODOs and checkpoints
 ├── q9_writeup.ipynb           # evidence, metrics table and report preview
-├── project_utils.py           # the file, figure and report helpers from Lecture 11
+├── project_utils.py           # Lecture 11 helpers for files, figures, model settings and reports
 ├── report.md                  # complete this template in Q9
 ├── HINTS.md                   # methods and troubleshooting by question
 ├── CHECKS.md                  # points by file and human review criteria
@@ -67,9 +67,9 @@ The [requirements](assignment.md) set the data quality standards, predictors, ti
 | Q4 | [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb) | At each cutoff, which predictors are available and which temperature is the target? | [Demo 2, steps 4 to 6][taxi2] | 12 |
 | Q5 | [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb) | What monthly and hourly patterns appear before the fixed training cutoff? | [Demo 3, steps 1 to 4][taxi3] | 5 |
 | Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Which eligible targets belong to each period? Save aligned predictor and outcome tables. | [Demo 3, steps 5 to 7][taxi3] | 10 |
-| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | Choose at least two candidates. Compare their validation MAE with persistence and justify your selection. | [Demo 4, steps 1 to 4][taxi4] | 12 |
-| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station and month? | [Demo 4, steps 5 to 7][taxi4] | 11 |
-| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [Demo 4, step 8][taxi4] | 25, human review |
+| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | Compare at least two candidates with persistence by validation MAE. Justify your choice and save its settings. | [Demo 4, steps 1 to 3][taxi4] | 12 |
+| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Refit the selected model. Test both fixed forecasts once on identical hours. How do errors differ by station and month? | [Demo 4, steps 4 to 6][taxi4] | 11 |
+| Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [Demo 4, step 7][taxi4] | 25, human review |
 
 [taxi1]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/01_setup.md
 [taxi2]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/02_wrangling.md

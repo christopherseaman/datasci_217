@@ -25,9 +25,6 @@ Choose at least two candidates. You can compare different regressors or differen
 # These are the same helpers used in the Lecture 11 demos.
 import project_utils as utils
 
-from pathlib import Path
-import json
-
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -92,7 +89,7 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 7.4 Frozen Specification and Permutation Importance
 
-Record the selected regressor’s module, class and settings in the [model specification](assignment.md#q7-modeling). Q8 must be able to rebuild the regressor from those settings.
+The [model specification](assignment.md#q7-modeling) lets Q8 rebuild your selected regressor. `utils.save_model_spec(path, model, feature_columns)` accepts the pipeline you chose in section 7.2 or its final regressor.
 
 Use `permutation_importance` on the selected pipeline with the validation rows and Q7’s scoring settings. Report the mean and standard deviation of the MAE increase for each original predictor.
 
@@ -103,7 +100,8 @@ SPEC_COLUMNS = [
 ]
 IMPORTANCE_COLUMNS = ["feature", "mean_mae_increase", "std_mae_increase"]
 
-# TODO: Save the one-row output/q7_model_spec.csv (feature_columns joined with "|", random_state 217).
+# TODO: Save output/q7_model_spec.csv with utils.save_model_spec.
+# Pass your selected candidate and FEATURE_COLUMNS in the original predictor order.
 # TODO: Save output/q7_permutation_importance.csv, one row per fixed predictor.
 ```
 

@@ -240,18 +240,20 @@ Choose at least two distinct candidates yourself. These can be different regress
 > **Checkpoint: `output/q7_model_spec.csv`**
 > First line `estimator_module,estimator_class,parameters_json,feature_columns,random_state`; 2 lines.
 
-Record the selected regressor’s import module and class name. Save its settings from `get_params(deep=False)` as a JSON object in `parameters_json`. Join the 19 fixed predictor names with `|` in `feature_columns`.
+Pass your selected pipeline or regressor to `utils.save_model_spec(path, model, feature_columns)` (Lecture 11 Demo 4, step 3). You can also write the same CSV yourself.
+
+The row identifies the regressor by its import module and class name. `parameters_json` holds its `get_params(deep=False)` settings as a JSON object. `feature_columns` lists the 19 fixed predictors in order, separated by `|`.
 
 The CSV’s `random_state` column always holds the project seed, `217`. Include `random_state` and `n_jobs` in the regressor settings only when it supports them.
 
 > **Checkpoint: `output/q7_permutation_importance.csv`**
 > First line `feature,mean_mae_increase,std_mae_increase`; 20 lines, one per fixed predictor.
 
-Run `permutation_importance` on the fitted pipeline with the validation predictors and target (Lecture 11 Demo 4, step 4). Use `scoring="neg_mean_absolute_error"`, `n_repeats=10`, and `random_state=217`. Save `importances_mean` as `mean_mae_increase` and `importances_std` as `std_mae_increase`. With this scorer, a positive value means shuffling that feature increased MAE.
+Run `permutation_importance` on the fitted pipeline with the validation predictors and target (Lecture 11 Demo 4, step 3). Use `scoring="neg_mean_absolute_error"`, `n_repeats=10`, and `random_state=217`. Save `importances_mean` as `mean_mae_increase` and `importances_std` as `std_mae_increase`. With this scorer, a positive value means shuffling that feature increased MAE.
 
 ## Q8: Results
 
-Rebuild the Q7 pipeline from your chosen preprocessing and the settings in `q7_model_spec.csv`. Refit on training plus validation rows. Evaluate the selected model and persistence once on identical test rows.
+The Q8 setup uses `utils.load_model_spec` to recover an unfitted regressor and the predictor order from `q7_model_spec.csv` (Lecture 11 Demo 4, step 4). Rebuild the pipeline with the same preprocessing you chose in Q7. Refit the entire pipeline on training plus validation rows. Evaluate the selected model and persistence once on identical test rows.
 
 > **Checkpoint: `output/q8_test_predictions.csv`**
 > First line `row_id,station_name,target_timestamp_utc,actual,persistence_prediction,model_prediction,model_error,model_absolute_error`; the same line count as `q6_X_test.csv`.

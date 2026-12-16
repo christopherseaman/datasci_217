@@ -202,7 +202,7 @@ def forest():
 
 def validation_candidates(X_train, y_train, X_validation, y_validation):
     candidates = {
-        "ridge_alpha_0.1": Ridge(alpha=0.1, random_state=217), "ridge_alpha_10": Ridge(alpha=10.0, random_state=217),
+        "ridge_alpha_0.1": Ridge(alpha=0.1, random_state=217),
         "ridge_alpha_1000": Ridge(alpha=1000.0, random_state=217), "random_forest": forest(),
     }
     may_mae = {"weekly_baseline": mean_absolute_error(y_validation, X_validation["lag_168"])}
@@ -211,10 +211,10 @@ def validation_candidates(X_train, y_train, X_validation, y_validation):
         may_mae[name] = mean_absolute_error(y_validation, np.maximum(fitted.predict(X_validation[FEATURES]), 0))
     may_mae = pd.Series(may_mae)
     print(may_mae.round(3))
-    assert may_mae.round(3).tolist() == [29.437, 24.035, 24.036, 24.282, 21.911]
-    labels = ["Weekly rule (same hour last week)", "Ridge, alpha 0.1", "Ridge, alpha 10", "Ridge, alpha 1000", "Random forest"]
+    assert may_mae.round(3).tolist() == [29.437, 24.035, 24.282, 21.911]
+    labels = ["Weekly rule (168 hours earlier)", "Ridge, alpha 0.1", "Ridge, alpha 1000", "Random forest"]
     fig, ax = plt.subplots(figsize=(8, 3.2), layout="constrained")
-    ax.barh(labels, may_mae, color=[GRAY] * 4 + [TEAL])
+    ax.barh(labels, may_mae, color=[GRAY] * len(candidates) + [TEAL])
     ax.bar_label(ax.containers[0], fmt="%.1f", padding=3)
     ax.invert_yaxis()
     fig.suptitle("Compare each candidate with the baseline on the same hours")
@@ -223,7 +223,7 @@ def validation_candidates(X_train, y_train, X_validation, y_validation):
 
 
 def june_forecasts(X_train, y_train, X_validation, y_validation):
-    """Demo 4, step 5: refit the frozen forest on January to May and forecast June once."""
+    """Demo 4, step 4: refit the frozen forest on January to May and forecast June once."""
     X_test, y_test = load_split("test")
     pipeline = build_pipeline(forest()).fit(pd.concat([X_train, X_validation])[FEATURES], pd.concat([y_train, y_validation]))
     june = X_test[["pickup_zone_id", "target_hour_utc"]].copy()

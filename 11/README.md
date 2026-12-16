@@ -184,7 +184,7 @@ _Your capstone is not Pokémon for obscure ML: you don't have to catch 'em all._
 
 # Decide how to choose and when to stop
 
-![Bar chart of May MAE for the weekly rule, three Ridge fits and the random forest](media/taxi_validation_candidates.png)
+![Bar chart of May MAE for the weekly rule, two Ridge fits and the random forest](media/taxi_validation_candidates.png)
 
 Set a **stopping rule** before comparing candidates. For dispatch, stop after scoring the planned candidates on the same validation hours. Select the one with the lowest MAE.
 
