@@ -62,11 +62,11 @@ print(f"{len(model_table):,} table rows, {len(eligible):,} eligible, {len(train)
 
 ## 2. How do counts vary by zone and month?
 
-Group the training rows by zone and local month. Summarize `pickup_count` with its count, mean, standard deviation, minimum and maximum, then save the table.
+Group the training rows by zone and local month. Count every eligible hour, including hours with zero recorded pickups. Calculate the mean, standard deviation, minimum and maximum across those same hours.
 
 ```python
 monthly_zone_summary = train.groupby(["pickup_zone_id", "month"], as_index=False).agg(
-    n_observed=("pickup_count", "count"),
+    n_hours=("pickup_count", "size"),
     mean_pickup_count=("pickup_count", "mean"),
     std_pickup_count=("pickup_count", "std"),
     min_pickup_count=("pickup_count", "min"),
@@ -92,19 +92,19 @@ Zone-month means span 119.2 to 240.8 pickups per hour. No zone moves more than 4
 
 ## 3. Which earlier count tracks the target?
 
-Draw 2,000 training rows so the pairplot stays readable. Compute their correlation matrix with `.corr()` and save it with its row labels as the first column.
+Compute correlations on all eligible training rows. Sample 2,000 rows only for the pairplot so the points stay readable.
 
 ```python
 cols = ["pickup_count", "lag_1", "lag_24", "lag_168"]
-sample = train[cols].sample(2000, random_state=217)
-correlations = sample.corr()
+correlations = train[cols].corr()
 correlations.to_csv(output_dir / "03_correlations.csv", index=True, index_label="feature")
 display(correlations.round(2))
+sample = train[cols].sample(2000, random_state=217)
 sns.pairplot(sample, corner=True, plot_kws={"s": 8, "alpha": 0.4})
 plt.show()
 ```
 
-**Expect:** the training correlations with `pickup_count` are 0.91 for `lag_1`, 0.88 for `lag_24` and 0.94 for `lag_168`. The narrowest diagonal band belongs to the weekly lag. That makes the weekly rule a credible benchmark. Its May errors will show how much room remains for improvement.
+**Expect:** the training correlations with `pickup_count` are 0.91 for `lag_1`, 0.89 for `lag_24` and 0.94 for `lag_168`. The narrowest diagonal band belongs to the weekly lag. That makes the weekly rule a credible benchmark. Its May errors will show how much room remains for improvement.
 
 ## 4. What weekly pattern should a forecast carry?
 

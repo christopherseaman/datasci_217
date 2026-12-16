@@ -4,6 +4,7 @@ from pathlib import Path
 from shutil import copyfile
 from urllib.request import urlretrieve
 
+import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -28,26 +29,33 @@ def checkpoint(filename):
 
 
 def plot_cutoff(jfk, cutoff):
-    """Mark the three lags, the past day and the target on the JFK timeline."""
-    one_hour = pd.Timedelta(hours=1)
-    half_hour = pd.Timedelta(minutes=30)
-    stretch = jfk.loc[cutoff - 170 * one_hour : cutoff]
-    last_24 = jfk.loc[cutoff - 24 * one_hour : cutoff - one_hour]
+    """Return the JFK history and the two hours on either side of the cutoff."""
+    hour = pd.Timedelta(hours=1)
+    history = jfk.loc[cutoff - 168 * hour : cutoff - hour]
+    last_day = history.loc[cutoff - 24 * hour :]
+    fig, (week, detail) = plt.subplots(1, 2, figsize=(12, 4.3), width_ratios=[2, 1], layout="constrained")
+    week.plot(history.index + hour / 2, history, color="0.55")
+    week.axvspan(cutoff - 24 * hour, cutoff, color="#d4ebe6", zorder=0,
+                 label=f"Last 24 hours, mean {last_day.mean():.1f}")
+    for lag, color in [(168, "#744a91"), (24, "#276499"), (1, "#17675f")]:
+        start = cutoff - lag * hour
+        week.plot(start + hour / 2, jfk.loc[start], "o", color=color, markersize=8,
+                  label=f"lag_{lag} = {jfk.loc[start]}")
+    week.set(title="JFK pickups known at the cutoff", ylabel="Recorded pickups", xlabel="Date in UTC")
+    week.xaxis.set_major_formatter(mdates.DateFormatter("%b %d", tz="UTC"))
+    week.set_ylim(0, history.max() * 1.3)
+    week.legend(loc="upper center", ncols=2, frameon=False)
 
-    fig, ax = plt.subplots(figsize=(13, 4))
-    ax.plot(stretch.index + half_hour, stretch.values, color="gray", label="pickup_count")
-    ax.fill_between(last_24.index + half_hour, 0, last_24.values, alpha=0.3, label=f"rolling_mean_24 reads 24 hours, mean {last_24.mean():.1f}")
-    for lag in (1, 24, 168):
-        lag_hour = cutoff - lag * one_hour
-        ax.plot([lag_hour + half_hour], [jfk.loc[lag_hour]], marker="o", markersize=8, linestyle="", label=f"lag_{lag} = {jfk.loc[lag_hour]}")
-    ax.plot([cutoff + half_hour], [jfk.loc[cutoff]], marker="x", markersize=10, color="black", linestyle="", label=f"target = {jfk.loc[cutoff]}")
-    ax.plot([cutoff, cutoff], [0, stretch.max()], linestyle="--", color="black", label="forecast cutoff")
-    ax.set_title("At midnight, the last completed hour at JFK has 297 pickups")
-    ax.set_xlabel("Hour, UTC (the cutoff is 05:00 UTC, midnight in New York)")
-    ax.set_ylabel("Recorded pickups")
-    ax.legend(loc="upper left", bbox_to_anchor=(1, 1), frameon=False)
-    plt.tight_layout()
-    plt.show()
+    # One hour is too narrow on the weekly scale to separate the input and the outcome.
+    bars = detail.bar([0, 1], [jfk.loc[cutoff - hour], jfk.loc[cutoff]], width=0.65,
+                      color=["#17675f", "#ae5025"])
+    detail.bar_label(bars, padding=4, fontsize=12)
+    detail.axvline(0.5, color="black", linestyle="--")
+    detail.set_xticks([0, 1], [f"{cutoff - hour:%H:%M} to {cutoff:%H:%M}\nlag_1",
+                               f"{cutoff:%H:%M} to {cutoff + hour:%H:%M}\ntarget"])
+    detail.set(title=f"Cutoff at {cutoff:%H:%M} UTC", xlabel=f"{cutoff:%B %d} in UTC", ylabel="Recorded pickups")
+    detail.margins(y=0.16)
+    return fig
 
 
 def plot_split_counts(rows_per_day, validation_start, test_start):

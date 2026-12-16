@@ -22,7 +22,7 @@ Training counts peaked on Thursdays at 18:00, averaging 344.1 pickups per zone. 
 
 ## Forecast Design
 
-At the start of each hour, the weekly rule repeats the count from 168 elapsed hours earlier. In a sample of 2,000 training rows, that count had a correlation of 0.94 with the target. This made it a useful benchmark.
+At the start of each hour, the weekly rule repeats the count from 168 elapsed hours earlier. Across all 32,532 eligible training rows, that count had a correlation of 0.94 with the target. This made it a useful benchmark.
 
 The fitted models also used the zone, calendar and recent completed counts. Each pipeline learned its preprocessing from January through April. The forest had lower May MAE than all three Ridge settings. The final fit included May and kept those settings fixed.
 

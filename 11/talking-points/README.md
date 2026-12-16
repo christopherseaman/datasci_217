@@ -20,7 +20,7 @@ permalink: /11/talking-points/
 ## 1. Get the frozen release
 
 - A fixed release lets another analyst repeat the analysis on identical inputs.
-- The January through June taxi files stay in `data/`, separate from results in `output/`.
+- The course extracts and manifest stay in `data/`. The analysis writes its results to `output/`.
 - `data_file()` retrieves missing inputs. `Path.mkdir()` creates the results folder.
 
 ## 2. Verify the files before counting pickups
@@ -32,7 +32,7 @@ permalink: /11/talking-points/
 ## 3. Which zones and hours do the files cover?
 
 - Coverage depends on what a row represents and how records entered the release.
-- Equal monthly samples obscure differences in trip volume. The 12 busiest January zones also limit any citywide claim.
+- Each monthly sample takes 5,000 evenly spaced rows. The hourly counts use all qualifying trips in January’s 12 busiest zones.
 - `value_counts()` checks the sample. `date_range()` supplies expected hours for comparison with grouped counts by zone.
 
 ## 4. What do training-period counts look like?
@@ -47,11 +47,11 @@ permalink: /11/talking-points/
 - The sample audit checks for filing month mismatches. The full counts use pickup time across all six files.
 - `tz_localize()` flags ambiguous or skipped times. `np.select()` records the first failed rule for each trip.
 
-## 6. Which recorded values are impossible?
+## 6. Which readings fall outside the course limits?
 
-- A bad measurement can leave the event itself usable.
-- An impossible passenger count becomes missing. The trip still contributes one recorded pickup.
-- `notna()` and `between()` identify recorded values outside the limits. `where()` preserves the remaining measurements.
+- A value can fail a study rule even when it is physically possible.
+- A trip longer than 100 miles still contributes a pickup. Only its distance becomes missing.
+- `notna()` checks the original field. After conversion, `between()` and `where()` keep readings within the limits.
 
 ## 7. What did each rule change?
 
@@ -62,7 +62,7 @@ permalink: /11/talking-points/
 ## 8. How do trip records become hourly counts?
 
 - Rebuilding totals from a complete subset tests whether the aggregation matches the source.
-- All 2,600 LaGuardia trips on January 6 allow an exact check that a random sample cannot provide.
+- All 2,600 LaGuardia trips on January 6 allow an exact check that the monthly sample cannot provide.
 - `groupby().size()` counts trips by zone and UTC hour. An outer `merge()` exposes hours present on only one side.
 
 ### Can another analyst open the saved files?
@@ -135,7 +135,7 @@ permalink: /11/talking-points/
 
 - A recurring relationship suggests a benchmark. Only forecast errors establish its accuracy.
 - The previous hour, day and week offer three comparisons. The weekly count follows the target closely.
-- A fixed seed makes `sample()` repeatable. `corr()` measures association and `pairplot()` shows the spread around it.
+- `corr()` uses every eligible training row. Only `pairplot()` uses a reproducible subset from `sample()`.
 
 ## 4. What weekly pattern should a forecast carry?
 
@@ -241,9 +241,9 @@ permalink: /11/talking-points/
 
 ### How are June errors spread?
 
-- Signed errors distinguish forecasts that run high from those that run low.
-- The forest often forecasts too few pickups during the busiest hours. June’s overall mean error hides that pattern.
-- `scatter()` shows forecasts against recorded counts. Identical `hist()` bins make both error distributions comparable.
+- A group defined by the outcome can look very different from one dispatch can identify at the cutoff.
+- At 400 or more recorded pickups, 73% of forecasts run low. At 400 or more forecast pickups, 48% run low.
+- The vertical and horizontal lines in `scatter()` mark the two groups. Shared `hist()` bins compare signed errors.
 
 ### Check that each reported error has supporting rows
 

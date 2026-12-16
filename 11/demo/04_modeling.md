@@ -319,9 +319,10 @@ display(june_zones.sort_values("model_mae", ascending=False).round(1))
 
 bars = june_zones.sort_values("model_mae")[["weekly_rule_mae", "model_mae"]]
 ax = bars.plot.barh(color=["0.6", "#287271"], figsize=(8, 5))
-ax.set_title("June: the forest has the lower MAE in all 12 zones, and airports miss most")
+ax.set_title("The forest has lower June MAE in all 12 zones")
 ax.set_xlabel("June MAE (pickups per zone-hour)")
 ax.set_ylabel("")
+ax.legend(["Weekly rule", "Random forest"])
 plt.tight_layout()
 plt.show()
 ```
@@ -398,7 +399,7 @@ print(jfk_week[["baseline_absolute_error", "model_absolute_error"]].mean().round
 
 ### How are June errors spread?
 
-Compare the two forecasts' errors, forecast minus recorded count, in the same bins.
+Dispatch receives the forecast when the hour starts and learns the count when it ends. Does the forest tend to predict too few pickups when it forecasts a busy hour? Compare zone-hours with at least 400 recorded pickups and those with at least 400 forecast pickups.
 
 ```python
 baseline_error = june_rows["baseline_prediction"] - june_rows["actual"]
@@ -406,13 +407,14 @@ largest_error = max(baseline_error.abs().max(), june_rows["model_absolute_error"
 limit = 10 * np.ceil(largest_error / 10)
 bins = np.arange(-limit, limit + 10, 10)
 
-busy = june_rows["actual"] >= 400
 top = june_rows["actual"].max()
 
 fig, axes = utils.figure_grid(1, 2, figsize=(13, 4))
 axes[0].scatter(june_rows["actual"], june_rows["model_prediction"], s=4, alpha=0.2, color="#287271")
-axes[0].plot([0, top], [0, top], color="black", linewidth=1, label="y = x")
-utils.label_panel(axes[0], "June: the forest forecasts low in the busiest hours",
+axes[0].plot([0, top], [0, top], color="black", linewidth=1, label="Exact forecast")
+axes[0].axvline(400, color="#994719", linestyle="--", label="400 recorded")
+axes[0].axhline(400, color="#284d85", linestyle=":", label="400 forecast")
+utils.label_panel(axes[0], "Which hours qualify as busy?",
                   "Recorded pickups", "Forest forecast")
 axes[0].legend()
 ax = axes[1]
@@ -423,9 +425,9 @@ utils.label_panel(ax, "June: more forest forecasts land near the recorded count"
 ax.legend()
 plt.tight_layout()
 plt.show()
-print(f"Recorded counts of 400 or more: {busy.sum()} zone-hours, "
-      f"{(june_rows.loc[busy, 'model_error'] < 0).mean():.0%} forecast below the line, "
-      f"mean error {june_rows.loc[busy, 'model_error'].mean():.1f}")
+for column in ["actual", "model_prediction"]:
+    errors = june_rows.loc[june_rows[column] >= 400, "model_error"]
+    print(f"{column} >= 400: {len(errors)} rows, {(errors < 0).mean():.0%} low, mean error {errors.mean():.1f} pickups")
 print(f"Within 25 pickups: weekly rule {(baseline_error.abs() <= 25).mean():.0%}, "
       f"forest {(june_rows['model_absolute_error'] <= 25).mean():.0%}")
 print(f"Forest errors run from {june_rows['model_error'].min():.0f} to {june_rows['model_error'].max():.0f}")
@@ -433,7 +435,8 @@ print(f"Forest errors run from {june_rows['model_error'].min():.0f} to {june_row
 
 **Expect:**
 
-- **Scatter:** Of the 439 zone-hours with at least 400 recorded pickups, 73% fall below the diagonal. The forest forecasts 35.3 pickups low on average in that group.
+- **Recorded pickups:** Of the 439 zone-hours with at least 400 pickups, 73% of forecasts fall below the diagonal. Mean error is −35.3 pickups.
+- **Forecast pickups:** Of the 372 zone-hours with forecasts of at least 400 pickups, 48% fall below the diagonal. Mean error is −1.8 pickups. Dispatch can identify this group at the cutoff.
 - **Histograms:** Each includes all 8,640 June rows. The forest lands within 25 pickups on 69% of them, the weekly rule on 59%. Forest errors range from -269 to 207.
 
 ### Check that each reported error has supporting rows

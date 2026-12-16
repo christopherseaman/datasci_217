@@ -16,6 +16,7 @@ These suggestions are optional. The [requirements](assignment.md) define the res
 - Join the column names in file order with `str.join`, using `|` as the separator (Lecture 02's "String Methods" card).
 - Which Chicago clock readings are impossible to place uniquely on a UTC timeline? Lecture 09’s “Flag Clock-Change Timestamps” snippet covers `tz_localize` and `NaT`.
 - A station may miss the first or last hour. Compare its observed range with the release endpoints before counting expected hours (Lecture 11 Demo 1, step 3).
+- Which sensors have readings at both stations during training? Check the counts before choosing one.
 - A histogram can show a sensor’s spread. Lines for each station can show changes over time. If points overlap, try a shorter interval or daily summaries (`resample`, Lecture 09).
 
 ## Q2: Cleaning Without Inventing Data

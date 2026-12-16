@@ -8,6 +8,7 @@ Run from the repository root:
 """
 
 from pathlib import Path
+import sys
 
 import matplotlib
 
@@ -27,6 +28,9 @@ from sklearn.pipeline import Pipeline  # noqa: E402
 from sklearn.preprocessing import OneHotEncoder, StandardScaler  # noqa: E402
 
 LECTURE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(LECTURE_DIR / "demo"))
+from demo_utils import plot_cutoff  # noqa: E402
+
 DATA = LECTURE_DIR / "demo" / "data"
 MODEL_TABLE = DATA / "02_model_table.parquet"
 NEW_YORK = "America/New_York"
@@ -90,15 +94,15 @@ def training_rows(table):
 
 def taxi_pairplot(train):
     cols = ["pickup_count", "lag_1", "lag_24", "lag_168"]
-    sample = train[cols].sample(2000, random_state=217)
-    corr = sample.corr().round(2)
+    corr = train[cols].corr().round(2)
     print(corr)
     assert corr.loc["pickup_count", "lag_168"] == 0.94
     assert corr.loc["pickup_count", "lag_1"] == 0.91
-    assert corr.loc["pickup_count", "lag_24"] == 0.88
+    assert corr.loc["pickup_count", "lag_24"] == 0.89
+    sample = train[cols].sample(2000, random_state=217)
     sample.columns = ["Pickups", "1 hour earlier", "24 hours earlier", "168 hours earlier"]
     grid = sns.pairplot(sample, corner=True, height=1.9, plot_kws={"s": 8, "alpha": 0.4})
-    grid.figure.suptitle("Training rows: the count 168 hours earlier tracks the target most closely (r = 0.94)", y=1.02)
+    grid.figure.suptitle("Pickup counts and their lags in 2,000 sampled training rows", y=1.02)
     grid.figure.savefig(LECTURE_DIR / "media" / "taxi_pairplot.png", dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(grid.figure)
     print("wrote taxi_pairplot.png")
@@ -133,25 +137,11 @@ def cutoff_picture(table):
     """Demo 2, step 4: the week of JFK counts before one forecast cutoff."""
     jfk = table[table["pickup_zone_id"] == 132].set_index("target_hour_utc")["pickup_count"]
     cutoff = pd.Timestamp("2023-01-08", tz=NEW_YORK).tz_convert("UTC")
-    hour, half = pd.Timedelta(hours=1), pd.Timedelta(minutes=30)
-    stretch = jfk.loc[cutoff - 170 * hour : cutoff]
+    hour = pd.Timedelta(hours=1)
     last_24 = jfk.loc[cutoff - 24 * hour : cutoff - hour]
     lags = {lag: int(jfk.loc[cutoff - lag * hour]) for lag in (1, 24, 168)}
     assert lags == {1: 297, 24: 113, 168: 258} and jfk.loc[cutoff] == 194 and round(last_24.mean(), 1) == 214.9
-    fig, ax = plt.subplots(figsize=(10, 3.8), layout="constrained")
-    ax.plot(stretch.index + half, stretch.values, color=GRAY, label="Recorded pickups")
-    ax.fill_between(last_24.index + half, 0, last_24.values, alpha=0.3, color=TEAL,
-                    label=f"24-hour window, mean {last_24.mean():.1f}")
-    for lag, count in lags.items():
-        ax.plot([cutoff - lag * hour + half], [count], "o", markersize=9, label=f"lag_{lag} = {count}")
-    ax.plot([cutoff + half], [jfk.loc[cutoff]], "x", color="black", markersize=11, markeredgewidth=2.5,
-            label=f"target = {jfk.loc[cutoff]}")
-    ax.axvline(cutoff, linestyle="--", color="black", label="forecast cutoff")
-    ax.set(title="At midnight, the last completed hour at JFK has 297 pickups",
-           xlabel="Hour, UTC (the cutoff is 05:00 UTC on January 8, midnight in New York)", ylabel="Pickups")
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
-    ax.legend(loc="upper left", bbox_to_anchor=(1, 1), frameon=False)
-    save(fig, "taxi_cutoff.png")
+    save(plot_cutoff(jfk, cutoff), "taxi_cutoff.png")
 
 
 def split_timeline(table):

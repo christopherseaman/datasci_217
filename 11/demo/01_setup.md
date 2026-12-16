@@ -109,7 +109,7 @@ print("Official source files documented:", len(manifest["source_files"]))
 
 The [NYC Taxi and Limousine Commission](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) publishes monthly files from trip providers. The manifest records the source and its accuracy disclaimer. Check the source terms before sharing raw records.
 
-Check the **grain**, what one row represents, before counting. Each `course_row_id` identifies one trip sampled from a monthly file. Join the zone lookup to see where the records come from.
+Check the **grain**, what one row represents, before counting. Each `course_row_id` identifies one sampled trip. The release takes 5,000 evenly spaced rows from each monthly file. Join the zone lookup to see where the records come from.
 
 ```python
 zones = pd.read_csv(data_file(manifest["artifacts"]["lookup"]["filename"]))
@@ -126,7 +126,7 @@ monthly_coverage["sample_trip_rows"] = monthly_coverage["month"].map(dict(sample
 display(monthly_coverage)
 ```
 
-**Expect:** the first event names Midtown Center. Each month contributes 5,000 sampled trip rows even though the official file sizes vary. January has 3,066,766 source rows and May has 3,513,649. Raw source row counts include events that may fail the cleaning rules.
+**Expect:** the first event names Midtown Center. January has 3,066,766 source rows and May has 3,513,649. Their equal sample sizes hide that difference. The full files supply the hourly counts.
 
 The forecast covers the 12 zones with the most qualifying pickups in the January source file.
 
@@ -239,9 +239,9 @@ assert len(clean_events) + (audit["exclusion_reason"] != "keep").sum() == len(ev
 
 **Expect:** 13,342 sample rows retained and 16,658 excluded by the zone rule. Every sampled timestamp parses as a New York time within its source month. Kept rows gain `pickup_hour_utc`.
 
-## 6. Which recorded values are impossible?
+## 6. Which readings fall outside the course limits?
 
-The manifest's `value_rules` give each column's valid range. Set a value outside its range to missing with `.where()` and keep the row. An impossible distance does not remove the pickup from a count. `.between()` is False for a missing value, so count only values that were present.
+The manifest’s `value_rules` set the limits for this analysis. A trip could exceed 100 miles. Its distance would become missing under this rule, but the pickup still counts. Check which fields were present before numeric conversion so the audit includes unreadable entries and excludes existing gaps.
 
 ```python
 value_columns = list(manifest["value_rules"])
@@ -251,9 +251,10 @@ value_changes = []
 for column in value_columns:
     low = manifest["value_rules"][column]["valid_min"]
     high = manifest["value_rules"][column]["valid_max"]
-    values = pd.to_numeric(clean_events[column], errors="coerce")
-    in_range = values.between(low, high)
-    broke_rule = values.notna() & ~in_range
+    original = clean_events[column]
+    values = pd.to_numeric(original, errors="coerce")
+    in_range = values.between(low, high).fillna(False)
+    broke_rule = original.notna() & ~in_range
     clean_events[column] = values.where(in_range)
     value_changes.append({
         "rule": f"{column} outside {low} to {high}",

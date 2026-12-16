@@ -197,7 +197,7 @@ At local midnight on January 8, the team predicts JFK Airport's pickups from mid
 
 The taxi table is indexed by **target hour**, the start of the interval being predicted. The current row's `pickup_count` is the target. Within each zone, use `shift(1)` for the preceding completed hour. Shift before rolling so the 24-hour average ends at that same hour. The 24-hour and 168-hour lags use elapsed hours, which can cross a daylight-saving change. The target's local weekday and hour come from the calendar, so the dispatcher already knows both. Lecture 10's cycle formula places 23:00 beside midnight.
 
-Draw the week before that cutoff. Each count sits at the middle of its hour, so the cutoff falls between the last completed hour and the target.
+The weekly plot shows the history available at midnight. The second panel separates the last completed hour from the hour being predicted.
 
 ```python
 jfk = panel[panel["pickup_zone_id"] == 132].set_index("target_hour_utc")["pickup_count"]
@@ -206,9 +206,10 @@ one_hour = pd.Timedelta(hours=1)
 last_24 = jfk.loc[cutoff - 24 * one_hour : cutoff - one_hour]
 
 plot_cutoff(jfk, cutoff)
+plt.show()
 ```
 
-**Expect:** the dashed cutoff sits at 05:00 UTC on January 8. Three dots mark `lag_1` = 297, `lag_24` = 113, and `lag_168` = 258, all left of the cutoff. The shaded 24 hours average 214.9 and end at the `lag_1` hour. The target, 194, is the only marked count right of the cutoff. The `lag_168` dot is the weekly rule's forecast for this hour.
+**Expect:** three dots mark `lag_1` = 297, `lag_24` = 113 and `lag_168` = 258. The shaded 24 hours average 214.9 pickups. The weekly rule predicts 258. In the second panel, the dashed cutoff at 05:00 UTC separates the 297 pickups already known from the 194 counted during the following hour.
 
 Keep every row. `model_eligible` is true when all five history features are present. `row_id` joins the zone id and the UTC hour into one key.
 

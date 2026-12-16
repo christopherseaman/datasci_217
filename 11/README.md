@@ -100,6 +100,8 @@ Build a custom tool when the available options cannot meet the project’s requi
 
 # Clean by rule and log every change
 
+The cleaning audit uses 30,000 trips sampled evenly by row position within each monthly file. Forecasts use counts from all qualifying trips across the six files.
+
 ```text
 rule                                  affected_values  result
 unusable local timestamp                            0  rows_rejected
@@ -109,7 +111,7 @@ trip_distance_miles outside 0 to 100                0  set_missing
 passenger_count outside 1 to 6                    246  set_missing
 ```
 
-The **cleaning audit** counts each rule’s effects, including zero changes. A trip outside the selected zones falls outside the analysis. An invalid passenger count still leaves a usable pickup, so only that field becomes missing.
+The **cleaning audit** records even rules that change nothing. A trip outside the selected zones leaves the analysis. A passenger count outside the course limits becomes missing, but the pickup still counts.
 
 - [Lecture 05](../05/README.md), validation rules. [Lecture 06](../06/README.md), melt. Demo 1, steps 5 to 7. Final Q2.
 - Source: [pandas, Working with missing data](https://pandas.pydata.org/docs/user_guide/missing_data.html)
@@ -163,7 +165,7 @@ Both shifts run. Only the second reads the intended hour. Rebuild the dependent 
 
 # Define the forecast clock before looking for patterns
 
-![Line chart of one week of JFK hourly pickups with the three lags, the 24-hour window, the cutoff and the target marked](media/taxi_cutoff.png)
+![JFK pickup history and a closer view of the last completed hour and target on either side of midnight](media/taxi_cutoff.png)
 
 The **cutoff** is the instant a forecast is issued. At midnight the calendar already gives the target hour and weekday. The previous hour’s 297 pickups are available only if the count arrives immediately. The 194 pickups during the new hour become known at 01:00.
 
@@ -186,9 +188,9 @@ Weekend midnights look busier across the 12 zones. Does that pattern hold within
 
 The change reverses at JFK. Ridge adds one fixed weekend adjustment here. A forest can learn different adjustments by hour and zone.
 
-![Pairplot of training pickups against the counts 1, 24 and 168 hours earlier](media/taxi_pairplot.png)
+![Pairplot of 2,000 training rows showing pickups against counts 1, 24 and 168 hours earlier](media/taxi_pairplot.png)
 
-Among 2,000 training rows, the count from a week earlier tracks the target most closely (correlation 0.94). That explains why the weekly rule is worth testing. Only forecast errors can show whether the recent counts and calendar improve on it.
+Across all 32,532 eligible training rows, the count from a week earlier tracks the target most closely (correlation 0.94). The plot samples 2,000 rows for readability. Forecast errors show whether recent counts and the calendar improve on the weekly rule.
 
 Apply the training boundary before exploring patterns. Keep unusually busy hours unless the source gives evidence of a recording error.
 
