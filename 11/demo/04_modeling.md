@@ -129,7 +129,7 @@ comparison = pd.DataFrame({"may_mae": pd.Series(may_mae), "clipped_to_zero": pd.
 display(comparison.round(3))
 ```
 
-**Expect:** `Values the imputers fill in train: 0` and the same for validation, then five rows of scores. The final's imputer fills real gaps in its weather readings.
+**Expect:** `Values the imputers fill in train: 0` and the same for validation, then five rows of scores. On the Chicago final, the imputers fill gaps in the weather predictors that you kept in Q6.
 
 - `weekly_baseline` 29.437
 - `ridge_alpha_0.1` 24.035, with 231 forecasts clipped to zero

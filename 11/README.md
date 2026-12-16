@@ -233,13 +233,15 @@ For a single migration, fixed names may suffice. When several models need the sa
 
 ![Two line charts of June error by New York hour, in pickups and as a percent of the mean count](media/taxi_hourly_error.png)
 
-An **error slice** summarizes misses for a group of test rows. At 04:00 the forest misses by just 3.9 pickups on average. With only 12.4 pickups per zone on average, that error amounts to 31% of the count.
+Refit the chosen pipeline on training and validation rows available by the first test cutoff. The last May hour ends when the first June forecast is due. Using all of May assumes instant reporting, model selection and refitting. In production, set an earlier fitting cutoff to allow time for all three.
+
+Score both forecasts once on the same June rows. An **error slice** summarizes misses for a group of those rows. Report the row count and MAE by zone, local hour and week. Two of June’s five weeks are partial.
+
+At 04:00 the forest misses by just 3.9 pickups on average. With only 12.4 pickups per zone on average, that error amounts to 31% of the count.
 
 ![Line chart of recorded JFK pickups and both forecasts for June 1 to 7](media/taxi_final_results.png)
 
 At JFK on June 5, the weekly rule repeats Memorial Day’s evening peak. At 22:00 it predicts 655 pickups against 493 recorded.
-
-Refit the chosen pipeline on training and validation rows available at the first test cutoff. Score both forecasts once. Group those same errors by zone, local hour and week, reporting the number of rows alongside each MAE. The five June weeks include two partial weeks.
 
 - [Lecture 10](../10/README.md), model selection. [Lecture 08](../08/README.md), grouped comparisons. [Lecture 09](../09/README.md), resampling. Demo 4, steps 5 to 7. Final Q8.
 - Source: [Forecasting: Principles and Practice 5.8](https://otexts.com/fpp3/toolbox.html#sec-accuracy)
