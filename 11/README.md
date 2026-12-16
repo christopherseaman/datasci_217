@@ -112,7 +112,7 @@ Preserve the original files. Record the provider, release version and sharing te
 
 ## Reuse existing tools and standards
 
-- **Software**: An analyst built a REDCap import tool before discovering PyCap already handled the exchange.
+- An analyst built a **REDCap import tool** before discovering [PyCap](https://redcap-tools.github.io/PyCap/), a Python package that imports and exports REDCap records.
 - **File organization**: A research team adapted the BIDS neuroimaging standard to organize audio and video.
 
 Check existing tools against project requirements, including security restrictions, before building a custom solution. [BIDS specification](https://bids-specification.readthedocs.io/en/stable/)
@@ -136,8 +136,8 @@ Set rules with someone who understands how the records were collected. A **clean
 
 Check a few cases by hand before automating a repeated or costly task. Compare the automated output with those cases.
 
-- **Cleaning exports**: A package for the LAVA clinical database cut processing time from hours to minutes.
-- **Extracting test scores from PDFs** avoids retyping. Compare patient IDs and scores with the original reports to catch shifted rows.
+- A UCSF team spent hours **cleaning each CSV export** from [LAVA](https://decisionlab.ucsf.edu/handbook/lab-resources-overview.html#lava-and-lava-query-5), a research database of participants and their visits. The team built a Python package that applied the same cleaning rules to each new file in minutes.
+- To **extract test scores**, a team used [tabula-py](https://tabula-py.readthedocs.io/en/latest/), a Python package that converts PDF tables into pandas DataFrames. Compare patient IDs and scores with the original reports to catch shifted rows.
 
 [Lecture 02](../02/README.md), functions. [R for Data Science, Functions](https://r4ds.hadley.nz/functions.html)
 
@@ -220,7 +220,7 @@ Set a **stopping rule** before comparing candidates. For dispatch, stop after sc
 
 ## When should a script become reusable?
 
-A second LAVA export left the team with two copies of a cleaning script. A field map let both exports share one routine.
+The first LAVA cleaning script expected fixed column names. Copying it for a second export meant fixing each bug twice. A **field map** matched each export’s column names to a common set so both could use the same script.
 
 Make a rule reusable when several analyses must apply it consistently. A shared scoring function keeps every candidate on the same measure. [Cookiecutter Data Science](https://cookiecutter-data-science.drivendata.org/opinions/)
 
