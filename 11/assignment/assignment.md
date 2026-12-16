@@ -85,7 +85,7 @@ One row for each check, in this order: `release_filename`, `release_sha256`, `re
 > **Checkpoint: `output/q1_station_coverage.csv`**
 > First line `station_name,expected_hours,observed_hours,missing_hours,coverage_pct,first_timestamp,last_timestamp`; 3 lines.
 
-One row per station. `expected_hours` counts the elapsed UTC hours from local 2022-01-01 00:00 up to local 2025-01-01 00:00. `observed_hours` counts the station's rows whose timestamp localizes without becoming `NaT`. `missing_hours` is the difference, `coverage_pct` is observed over expected times 100, and `first_timestamp` and `last_timestamp` are the station's earliest and latest valid times.
+One row per station. `expected_hours` counts the elapsed UTC hours from local 2022-01-01 00:00 up to local 2025-01-01 00:00. `observed_hours` counts the station's rows whose timestamp localizes without becoming `NaT`. `missing_hours` is the difference, `coverage_pct` is observed over expected times 100, and `first_timestamp` and `last_timestamp` are the station's earliest and latest valid times, written as Chicago or UTC times. Leave `coverage_pct` unrounded.
 
 > **Checkpoint: `output/q1_visualizations.png`**
 > A PNG image.
@@ -158,12 +158,12 @@ Each panel row is a cutoff: `cutoff_timestamp_utc` is its `measurement_timestamp
 | `target_air_temperature_c` | The station's panel air temperature one row later (a lead, Lecture 09's "Lagged Features" card) |
 | `model_eligible` | True when both the cutoff's and the target's air temperatures are observed |
 | The seven `_t` columns | The panel value at the cutoff, from the column named before `_t` |
-| `wind_direction_sin_t`, `wind_direction_cos_t` | `np.sin` and `np.cos` of `2 * np.pi * wind_direction_deg / 360`, the Lecture 10 cycle formula with a 360-degree cycle |
+| `wind_direction_sin_t`, `wind_direction_cos_t` | Sine and cosine of the wind direction on a 360-degree cycle (Lecture 10's "Cyclic Time Features" card) |
 | `air_temperature_lag_1h_c`, `_lag_24h_c`, `_lag_168h_c` | Air temperature 1, 24, and 168 rows earlier (a lag, Lecture 09's "Lagged Features" card) |
 | `air_temperature_mean_past_24h_c` | The mean of the cutoff row and the 23 rows before it, ignoring missing values. Use a grouped `rolling` mean with `min_periods=1` and no shift (Lecture 09's "Past-Only Panel Features" card). |
 | `air_temperature_change_1h_c` | `air_temperature_c_t` minus `air_temperature_lag_1h_c` |
-| `target_hour_sin`, `target_hour_cos` | With `hour` the target's `America/Chicago` hour (0 to 23): `np.sin` and `np.cos` of `2 * np.pi * hour / 24` |
-| `target_day_of_year_sin`, `target_day_of_year_cos` | With `dayofyear` the target's `America/Chicago` day of the year (1 to 366): `np.sin` and `np.cos` of `2 * np.pi * (dayofyear - 1) / 366`, with 366 every year |
+| `target_hour_sin`, `target_hour_cos` | Sine and cosine of the target's `America/Chicago` hour (0 to 23) on a 24-hour cycle |
+| `target_day_of_year_sin`, `target_day_of_year_cos` | Sine and cosine of the target's `America/Chicago` day of the year minus 1, on a 366-day cycle every year |
 | `row_id` | The lowercase station name with each run of spaces replaced by `_`, then `_`, then the cutoff's UTC hour as `YYYYMMDDHH`, such as `oak_street_weather_station_2024070105` |
 
 Keep ineligible rows in this file. Modeling in Q6 uses only the eligible ones, and the pipeline's imputer fills their missing predictors.
@@ -208,7 +208,7 @@ Sort each split by `target_timestamp_utc`, then `station_name`, and save X and y
 > **Checkpoint: `output/q6_split_summary.csv`**
 > First line `split,n_rows,target_start,target_end,n_features`; 4 lines (`train`, `validation`, `test`).
 
-`n_rows` counts the split's rows, `target_start` and `target_end` are its earliest and latest `target_timestamp_utc`, and `n_features` counts all 19 fixed predictors, including `station_name`.
+`n_rows` counts the split's rows, `target_start` and `target_end` are its earliest and latest `target_timestamp_utc`, written as UTC times, and `n_features` counts all 19 fixed predictors, including `station_name`.
 
 ## Q7: Modeling
 

@@ -22,7 +22,7 @@
 
 ## Model Results
 
-[Replace the four metric rows below with the two Q7 validation rows and two Q8 test rows; keep this six-column layout.]
+[Replace the four metric rows below with the two Q7 validation rows and two Q8 test rows; keep this six-column layout. Then delete this line.]
 
 | Evaluation set | Model | MAE | RMSE | R2 | n |
 |---|---|---:|---:|---:|---:|
