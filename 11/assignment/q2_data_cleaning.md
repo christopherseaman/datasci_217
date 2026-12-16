@@ -17,7 +17,7 @@ jupyter:
 
 **10 points**
 
-Which observations can you keep? Choose how to apply and verify the [data quality standards](assignment.md#q2-data-cleaning).
+Which observations can you keep? Choose how to apply and verify the [data quality standards](README.md#q2-data-cleaning).
 
 ## 2.1 Setup
 
@@ -53,7 +53,7 @@ Keep each row whose station belongs to the release and whose Chicago time identi
 
 ## 2.3 Sensor Rules
 
-Each retained row keeps its valid measurements and original gaps. Invalid readings become missing. The solar correction is the only exception. The [sensor table](assignment.md#q2-data-cleaning) gives the limits for all 13 fields.
+Each retained row keeps its valid measurements and original gaps. Invalid readings become missing. The solar correction is the only exception. The [sensor table](README.md#q2-data-cleaning) gives the limits for all 13 fields.
 
 ```python
 OUTPUT_COLUMNS = RELEASE_COLUMNS + ["measurement_timestamp_utc"]

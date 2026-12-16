@@ -40,7 +40,7 @@ panel = panel.sort_values(["station_name", "measurement_timestamp_utc"])
 
 ## 4.2 Forecast Rows and Features
 
-Follow the [Q4 column rules](assignment.md#q4-feature-engineering) within each station. The daily mean includes any available readings at the cutoff and during the preceding 23 hours.
+Follow the [Q4 column rules](README.md#q4-feature-engineering) within each station. The daily mean includes any available readings at the cutoff and during the preceding 23 hours.
 
 Use Lecture 10’s “Cyclic Time Features” card for the sine and cosine pairs. The cycles cover 360 degrees for wind direction and 24 hours for the target’s Chicago hour. For the target’s Chicago day of year, subtract 1 and use a cycle of 366 days every year.
 

@@ -64,7 +64,7 @@ Two recurring errors cost points at the first affected check. Later checks accep
 
 ## Changing a check
 
-Edit `grading.py`, keep the handout README's question table, `CHECKS.md`'s artifact checks and human-review tables, each notebook's points line, and `assignment.md` in agreement with it (the self-test compares their points), and rerun both tests:
+Keep the handout README's question points and file links in sync with `grading.py` and `CHECKS.md`. Each notebook's checkpoints give the CSV headers and line counts or identify the PNG. The [self-test](_grader_selftest/README.md) compares both notebook formats with the grading rules. Run both tests after changing a check.
 
 ```bash
 uv run --isolated --project 11/assignment --locked python3 11/assignment_checks/_grader_selftest/run.py

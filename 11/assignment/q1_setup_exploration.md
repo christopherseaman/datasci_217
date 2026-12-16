@@ -17,7 +17,7 @@ jupyter:
 
 **5 points**
 
-Which hours did each station record? Audit the full [Chicago release](assignment.md#q1-setup-and-exploration), then plot only training observations.
+Which hours did each station record? Audit the full [Chicago release](README.md#q1-setup-and-exploration), then plot only training observations.
 
 ## 1.1 Setup
 

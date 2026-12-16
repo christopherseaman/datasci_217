@@ -1,6 +1,6 @@
 # Hints and Troubleshooting
 
-These suggestions are optional. The [requirements](assignment.md) define the results your files need to show.
+These suggestions are optional. The [assignment requirements](README.md#tasks) define the results your files need to show.
 
 ## Paths and Handoffs
 

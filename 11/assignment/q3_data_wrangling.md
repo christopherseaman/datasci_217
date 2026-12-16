@@ -48,7 +48,7 @@ clean["measurement_timestamp_utc"] = pd.to_datetime(clean["measurement_timestamp
 
 ## 3.2 Complete Hourly Panel
 
-The [panel](assignment.md#q3-data-wrangling) needs exactly one row per station per elapsed hour, including gaps. `source_observed` records whether Q2 supplied a row, even if that row lacks a temperature. Choose how to verify the panel.
+The [panel](README.md#q3-data-wrangling) needs exactly one row per station per elapsed hour, including gaps. `source_observed` records whether Q2 supplied a row, even if that row lacks a temperature. Choose how to verify the panel.
 
 ```python
 PANEL_COLUMNS = [

@@ -57,7 +57,7 @@ NUMERIC_FEATURES = FEATURE_COLUMNS[1:]
 
 Check that X and y agree on `row_id`. Each candidate predicts `target_air_temperature_c` from the 19 fixed predictors.
 
-Follow the [shared rules](assignment.md#shared-rules) for preprocessing and settings. Fit each full pipeline on training rows only. Use the same validation rows for every comparison.
+Follow the [Q7 modeling rules](README.md#q7-modeling) for preprocessing and settings. Fit each full pipeline on training rows only. Use the same validation rows for every comparison.
 
 In a Markdown cell below the comparison, use the validation MAEs to justify your choice of fitted candidate. Keep that choice for Q8 even if persistence has the lowest MAE.
 
@@ -89,7 +89,7 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 7.4 Frozen Specification and Permutation Importance
 
-The [model specification](assignment.md#q7-modeling) lets Q8 rebuild your selected regressor. `utils.save_model_spec(path, model, feature_columns)` accepts the pipeline you chose in section 7.2 or its final regressor.
+The [model specification](README.md#q7-modeling) lets Q8 rebuild your selected regressor. `utils.save_model_spec(path, model, feature_columns)` accepts the pipeline you chose in section 7.2 or its final regressor.
 
 Use `permutation_importance` on the selected pipeline with the validation rows and Q7’s scoring settings. Report the mean and standard deviation of the MAE increase for each original predictor.
 

@@ -52,54 +52,95 @@ def graded_points(part) -> dict[str, int]:
     return totals
 
 
-def readme_contract() -> dict[str, int]:
-    """Each output file's points from CHECKS.md's artifact checks table."""
+def artifact_points(checks: str) -> dict[str, int]:
+    """Read each file's points under its question in CHECKS.md."""
     points = {}
-    for line in CHECKS_DOC.read_text(encoding="utf-8").splitlines():
+    heading = ""
+    for line in checks.splitlines():
+        if line.startswith("#"):
+            heading = line
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if len(cells) == 3 and (name := re.fullmatch(r"`output/([^`]+)`", cells[0])) and cells[2].isdigit():
-            points[name.group(1)] = int(cells[2])
+            filename = name.group(1)
+            assert heading == f"### {filename.split('_')[0].upper()}", ("CHECKS.md", heading, filename)
+            assert filename not in points, f"CHECKS.md repeats {filename}"
+            points[filename] = int(cells[2])
     return points
 
 
-def readme_questions() -> dict[str, int]:
+def readme_questions(readme: str) -> dict[str, int]:
     """Each question's points from the README's table of questions."""
-    rows = re.findall(r"^\| (Q\d) \| .* \| (\d+)(?:, human review)? \|$", README.read_text(encoding="utf-8"), re.M)
+    rows = re.findall(r"^\| (Q\d) \| .* \| (\d+)(?:, human review)? \|$", readme, re.M)
     return {question: int(points) for question, points in rows}
 
 
-def readme_rubric() -> tuple[int, list[str]]:
+def review_rubric(checks: str) -> tuple[int, list[str]]:
     """The human-review rubric's full credit per category and its category names."""
+    assert "## Human review" in checks.splitlines(), "CHECKS.md has no human-review link target"
     table = re.search(r"^\| Category \| Full credit \((\d+)\) \|.*\n\|[- |]+\|\n((?:\|.*\n)+)",
-                      CHECKS_DOC.read_text(encoding="utf-8"), re.M)
+                      checks, re.M)
     assert table, "CHECKS.md shows no human-review rubric table"
     return int(table.group(1)), [line.split("|")[1].strip() for line in table.group(2).splitlines()]
 
 
+def check_notebook_files(question: str, path: Path, source: str, rendered: str) -> None:
+    """Compare both notebook formats with the required CSV headers and PNG paths."""
+    checkpoint = re.compile(r"^> \*\*Checkpoint: (.+)\*\*\n> (.+)$", re.M)
+    blocks = checkpoint.findall(source)
+    assert blocks == checkpoint.findall(rendered), f"{path.name} checkpoints differ from the notebook"
+    if question == "Q9":
+        first = (HANDOUT / "report.md").read_text(encoding="utf-8").splitlines()[0]
+        report = [line for title, line in blocks if title == "`report.md`"]
+        assert len(report) == 1 and report[0].startswith(f"First line `{first}`"), (path.name, report)
+        return
+    for name, (columns, task) in grading.ARTIFACTS.items():
+        if task.split()[0] != question:
+            continue
+        lines = [line for title, line in blocks if f"`output/{name}`" in title]
+        assert len(lines) == 1, f"{path.name} needs one checkpoint for {name}"
+        if columns is None:
+            assert lines[0] == "A PNG image.", (path.name, name, lines[0])
+        else:
+            assert re.fullmatch(rf"First line `{re.escape(','.join(columns))}`; .+\.", lines[0]), \
+                (path.name, name, lines[0])
+
+
 def check_points_documented() -> None:
-    """The README, the notebooks, and assignment.md state the points the checks and the rubric give."""
+    """Compare README links and notebook requirements with CHECKS.md and grading.py."""
     readme = README.read_text(encoding="utf-8")
+    checks = CHECKS_DOC.read_text(encoding="utf-8")
+    for name in grading.ARTIFACTS:
+        link = f"[`{name}`](CHECKS.md#{name.split('_')[0]})"
+        assert link in readme, f"README.md lacks {link}"
+    assert "[`report.md`](CHECKS.md#human-review)" in readme, "README.md lacks the report rubric link"
     by_file = graded_points(lambda name: name.split()[1].split(":")[0].replace("train/validation/test", "*"))
-    assert readme_contract() == by_file, ("CHECKS.md artifact check points", readme_contract(), by_file)
-    credit, categories = readme_rubric()
+    documented = artifact_points(checks)
+    assert documented == by_file, ("CHECKS.md artifact check points", documented, by_file)
+    credit, categories = review_rubric(checks)
     review = credit * len(categories)
     assert AUTOMATED + review == 100 and review == check_assignment.HUMAN_REVIEW_POINTS, (AUTOMATED, review)
     assert (f"{AUTOMATED} points graded from your committed files after the deadline, {review} by human review"
-            in CHECKS_DOC.read_text(encoding="utf-8")), "CHECKS.md states a different point split"
+            in checks), "CHECKS.md states a different point split"
     by_question = {**graded_points(lambda name: name.split()[0]), "Q9": review}
-    assert readme_questions() == by_question, ("README question points", readme_questions(), by_question)
+    questions = readme_questions(readme)
+    assert questions == by_question, ("README question points", questions, by_question)
     for question, points in by_question.items():
         stated = f"**{points} points" + (", human review**" if question == "Q9" else "**")
-        for path in HANDOUT.glob(f"q{question[1]}_*"):
-            text = path.read_text(encoding="utf-8")
-            if path.suffix == ".ipynb":
-                text = "".join(json.loads(text)["cells"][0]["source"])
-            assert stated in text, (path.name, stated)
-    writeup = (HANDOUT / "q9_writeup.md").read_text(encoding="utf-8")
-    assert re.findall(r"^\| (.+) \| (\d+) \|$", writeup, re.M) == [(name, str(credit)) for name in categories], \
-        "q9_writeup's category table differs from the CHECKS.md rubric"
-    assert f"{review} human-review points" in (HANDOUT / "assignment.md").read_text(encoding="utf-8"), \
-        "assignment.md states different human-review points"
+        source, = HANDOUT.glob(f"{question.lower()}_*.md")
+        text = source.read_text(encoding="utf-8")
+        assert stated in text, (source.name, stated)
+        notebook = source.with_suffix(".ipynb")
+        cells = json.loads(notebook.read_text(encoding="utf-8"))["cells"]
+        assert not any(cell.get("outputs") or cell.get("execution_count") for cell in cells
+                       if cell["cell_type"] == "code"), f"{notebook.name} has outputs"
+        assert stated in "".join(cells[0]["source"]), (notebook.name, stated)
+        markdown = "\n".join("".join(cell["source"]) for cell in cells if cell["cell_type"] == "markdown")
+        check_notebook_files(question, source, text, markdown)
+        if question == "Q9":
+            for path, content in ((source, text), (notebook, markdown)):
+                rubric = re.findall(r"^\| (.+) \| (\d+) \|$", content, re.M)
+                assert rubric == [(name, str(credit)) for name in categories], \
+                    f"{path.name} differs from the CHECKS.md rubric"
 
 
 def png(path: Path) -> None:
@@ -739,8 +780,8 @@ def check_ambiguous_hours(case: Path) -> None:
     assert score == 1 and same_cause not in detail, detail
 
 
-def run() -> None:
-    SCRATCH.mkdir(exist_ok=True)
+def check_handout() -> None:
+    """Verify the exam handout without running any trial submissions."""
     handout_files = {path.relative_to(HANDOUT).as_posix() for path in HANDOUT.rglob("*")
                      if path.is_file() and ".venv" not in path.parts}
     shipped = sorted(name for name in handout_files if name.split("/")[-1] in {"check_assignment.py", "grading.py"}
@@ -752,9 +793,27 @@ def run() -> None:
             and path.name != "run.py"]
     assert not grep, f"a check reads the Python version: {grep}"
     check_points_documented()
-    print(f"README, notebooks, and assignment.md state the checks' {AUTOMATED} points and the rubric's "
-          f"{100 - AUTOMATED}")
+    ref = grading.reference()
+    answers = [*ref.summary.to_numpy().ravel(), *ref.split_summary["n_rows"], ref.totals["set_to_zero"],
+               len(ref.panel), len(ref.panel) + 1, len(ref.clean), len(ref.clean) + 1]
+    answers += [f"{value:.2f}" for value in ref.clean.groupby("station").size() / ref.summary["expected_hours"] * 100]
+    for path in [*HANDOUT.glob("*.md"), *HANDOUT.glob("example_report/*.md")]:
+        text = path.read_text(encoding="utf-8")
+        for forbidden in ("check_assignment", "GitHub Actions", "including final newlines", "automated feedback",
+                          "checker", "autograd"):
+            assert forbidden.lower() not in text.lower(), (path.name, forbidden)
+        for value in answers:
+            shown = [str(value)] if isinstance(value, str) else [str(int(value)), f"{int(value):,}"]
+            assert not any(re.search(rf"(?<![\d.,]){re.escape(item)}(?![\d.,]\d)", text) for item in shown), \
+                (path.name, value)
+    assert [p.name for p in (HANDOUT / "output").iterdir()] == [".gitkeep"], "the handout output/ is not empty"
+    print(f"README links, CHECKS.md and notebook checkpoints agree with the {AUTOMATED} graded points "
+          f"and {100 - AUTOMATED} human review points.")
 
+
+def run() -> None:
+    check_handout()
+    SCRATCH.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=SCRATCH, prefix="a11-selftest-") as directory:
         base = Path(directory)
         check_csv_boundaries(base / "csv-boundaries")
@@ -1048,43 +1107,6 @@ def run() -> None:
         assert losses(result).get("Q8 q8_test_metrics.csv") == 1, details(result)
         print("q8_test_predictions.csv missing: -6, its own checks only; with a wrong model n as well, the metrics -1")
 
-        # Documented handout contract: each notebook Checkpoint and assignment.md name every artifact with
-        # its first line (a PNG Checkpoint says it is a PNG image) and a line count.
-        notebooks = "".join(path.read_text(encoding="utf-8") for path in sorted(HANDOUT.glob("q*.md")))
-        contract = (HANDOUT / "assignment.md").read_text(encoding="utf-8")
-        for text, source in ((notebooks, "notebook"), (contract, "assignment.md")):
-            blocks = re.findall(r"^> \*\*Checkpoint: (.+)\*\*\n> (.+)$", text, re.M)
-            for name, (columns, _) in grading.ARTIFACTS.items():
-                lines = [line for title, line in blocks if f"`output/{name}`" in title]
-                assert len(lines) == 1, f"no single {source} Checkpoint names {name}"
-                if name.endswith(".png"):
-                    assert lines[0] == "A PNG image.", (source, name, lines[0])
-                else:
-                    assert re.fullmatch(rf"First line `{re.escape(','.join(columns))}`; .+\.", lines[0]), \
-                        (source, name, lines[0])
-            report = [line for title, line in blocks if title == "`report.md`"]
-            assert report and report[0].startswith("First line `# Next-Hour Chicago Beach"), (source, report)
-        for forbidden in ("check_assignment", "GitHub Actions", "including final newlines", "automated feedback",
-                          "checker", "autograd"):
-            for path in [*HANDOUT.glob("*.md"), *HANDOUT.glob("example_report/*.md")]:
-                assert forbidden.lower() not in path.read_text(encoding="utf-8").lower(), (path.name, forbidden)
-        ref = grading.reference()
-        answers = [*ref.summary.to_numpy().ravel(), *ref.split_summary["n_rows"], ref.totals["set_to_zero"],
-                   len(ref.panel), len(ref.panel) + 1, len(ref.clean), len(ref.clean) + 1]
-        answers += [f"{value:.2f}" for value in ref.clean.groupby("station").size() / ref.summary["expected_hours"] * 100]
-        for path in [*HANDOUT.glob("*.md"), *HANDOUT.glob("example_report/*.md")]:
-            text = path.read_text(encoding="utf-8")
-            for value in answers:
-                shown = [str(value)] if isinstance(value, str) else [str(int(value)), f"{int(value):,}"]
-                assert not any(re.search(rf"(?<![\d.,]){re.escape(item)}(?![\d.,]\d)", text) for item in shown), \
-                    (path.name, value)
-        for path in HANDOUT.glob("q*.ipynb"):
-            notebook = json.loads(path.read_text(encoding="utf-8"))
-            assert not any(cell.get("outputs") or cell.get("execution_count") for cell in notebook["cells"]
-                           if cell["cell_type"] == "code"), f"{path.name} has outputs"
-        assert [p.name for p in (HANDOUT / "output").iterdir()] == [".gitkeep"], "the handout output/ is not empty"
-        print("each notebook Checkpoint and assignment.md name every artifact with its first line, print no expected value, "
-              "and mention no checker; notebooks are cleared and output/ is empty")
     print("Assignment 11 self-test passed")
 
 
