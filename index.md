@@ -107,6 +107,6 @@ Just for fun:
 
 > Statistics, Machine Learning + Deep Learning Models: fit and compare models with leakage-aware preprocessing and evaluation.
 
-[11) From Question to Defensible Result](11/README.md)
+[11) Here be Monsters](11/README.md)
 
-> From Question to Defensible Result: integrate the course around a focused question, clear provenance, appropriate evidence, and honest limits.
+> Plan a data science project, compare forecasts fairly and explain what the evidence supports.

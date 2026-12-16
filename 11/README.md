@@ -1,13 +1,13 @@
 ---
 notion:
-  title_line: "# From a Question to a Defensible Result"
+  title_line: "# Here be Monsters"
   role: lecture
   status: mapped
   page_id: "2b0d9fdd-1a1a-8046-a882-cf3930ecf4de"
   url: "https://app.notion.com/p/2b0d9fdd1a1a8046a882cf3930ecf4de"
 ---
 
-# From a Question to a Defensible Result
+# Here be Monsters
 
 See [BONUS.md](BONUS.md) for the optional extensions.
 
@@ -42,13 +42,13 @@ curl -fsSL https://raw.githubusercontent.com/christopherseaman/datasci_217/main/
 
 # Start with the decision
 
-A **candidate claim** is a statement the evidence could support or overturn. “A new forecast will improve on the weekly rule” needs a definition of improvement.
+A **candidate claim** is a statement the evidence could support or overturn. “The new forecast is better” leaves two questions open. Better than what, and by how much?
 
 | Question for the project team | Taxi forecast example |
 | --- | --- |
 | Who needs to decide what? | Dispatch planners choosing a forecast for the next hour |
 | What needs predicting, and by when? | Recorded pickups in each zone for the hour about to start |
-| What is the **baseline**, the comparison to beat? | The weekly rule repeats the count from 168 hours earlier |
+| What is the **baseline**, the comparison to beat? | The **weekly rule** repeats the pickup count from 168 hours earlier |
 | How will we judge improvement? | Lower mean absolute error (MAE), in pickups per zone per hour |
 | What will we deliver? | A brief comparing errors overall, by zone and by hour |
 
@@ -68,6 +68,31 @@ A **candidate claim** is a statement the evidence could support or overturn. “
 - Source: [The Turing Way, Guide for Project Design](https://book.the-turing-way.org/project-design/project-design)
 
 ![No yak shaving! A detour to perfect the tools can become the whole project.](media/no_yak_shaving.png)
+
+# The demos and the final exam
+
+## New York City taxi pickups in class
+
+The four demos use yellow taxi records from the NYC Taxi and Limousine Commission for January through June 2023. A trip sample lets us test cleaning rules. Hourly forecasts for 12 zones use counts from the full release.
+
+- **Demos 1 and 2**: Check coverage, apply cleaning rules and build one row per zone and hour.
+- **Demos 3 and 4**: Explore training patterns, compare forecasts and write a brief for dispatch.
+
+## Chicago beach weather on the final
+
+Use hourly readings from Chicago’s Foster and Oak Street beach stations for 2022 through 2024 to predict air temperature one hour ahead. Can a model beat **persistence**, which repeats the current temperature?
+
+The final gives you an analysis plan and asks you to apply familiar methods.
+
+| Decision | Your responsibility |
+| --- | --- |
+| Cleaning rules | Apply the supplied rules and verify what changed |
+| Missing observations | Follow the specified handling for absent hours and missing sensor readings |
+| Feature engineering | Construct the 19 specified predictors |
+| Splitting and preprocessing | Use the prescribed time periods and preprocessing rules |
+| Model selection | Choose at least two candidates. Compare them and persistence by validation MAE and justify your selection |
+| Visualization | Choose charts for the required comparisons |
+| Interpretation | Explain which forecast was more accurate, by how much and where, using your results |
 
 # Check what the records can measure
 
@@ -101,7 +126,7 @@ Set rules with someone who understands how the records were collected. A **clean
 | What needs review? | Decision | Reason |
 | --- | --- | --- |
 | A trip falls outside the study area | Exclude the trip | Its inclusion would change the population under study |
-| A passenger count exceeds the study limit | Mark that field missing | The pickup still counts |
+| A passenger count of zero falls below the minimum of one | Mark that field missing | The pickup still counts |
 | An hour looks unusually busy | Check the source before excluding it | Real peaks matter to dispatch |
 
 - [Lecture 05](../05/README.md), validation rules. [Lecture 06](../06/README.md), reshaping audit tables.
@@ -147,7 +172,7 @@ The **unit of analysis** is what one observation represents. The source records 
 
 The **cutoff** is when the forecast is due. An event can happen before the cutoff and reach the analyst afterward. Using information unavailable at the cutoff causes **leakage**.
 
-Record when each input arrives. If the previous hour’s total arrives at 00:10, a midnight forecast needs an earlier count.
+On January 8, midnight in New York is 05:00 UTC. If the previous hour’s total arrives at 00:10 local time, the midnight forecast needs an earlier count.
 
 - [Lecture 09](../09/README.md), time windows. [Lecture 10](../10/README.md), forecast inputs.
 - Source: [scikit-learn, Data leakage](https://scikit-learn.org/stable/common_pitfalls.html)
@@ -203,7 +228,7 @@ Make a rule reusable when several analyses must apply it consistently. A shared 
 
 # Test once and check where the result holds
 
-Allow time for reporting, selection and refitting before the first test forecast. Using every observation right up to that deadline assumes all three happen instantly.
+The demos and final assume instant reporting, model selection and refitting. In a live system, work backward from the first forecast deadline to allow time for all three.
 
 ![Two line charts of June error by New York hour, in pickups and as a percent of the mean count](media/taxi_hourly_error.png)
 

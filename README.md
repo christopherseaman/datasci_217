@@ -120,6 +120,6 @@ Assignments 01–05 and 07–10 have 100 automated points. Both exams, Assignmen
 10. [10. Statistics, Machine Learning + Deep Learning Models](10/README.md)
     - Statistical modeling, scikit-learn, gradient boosting, and neural-network foundations
     - Leakage-safe splitting, preprocessing, comparison, and evaluation
-11. [11. From Question to Defensible Result](11/README.md)
+11. [11. Here be Monsters](11/README.md)
     - A question-led, iterative capstone workflow
     - Data contracts, provenance, and defensible conclusions

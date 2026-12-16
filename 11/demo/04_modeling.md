@@ -175,10 +175,10 @@ Save the winner’s settings and predictor order before opening June. `save_mode
 assert selected == "random_forest", "Check the May rows and settings before using the worked report."
 spec_path = output_dir / "04_model_spec.csv"
 utils.save_model_spec(spec_path, fitted[selected], FEATURES)
-print("Saved", selected, "to", spec_path)
+display(pd.read_csv(spec_path).T.rename(columns={0: "Saved value"}))
 ```
 
-**Expect:** `Saved random_forest to output/04_model_spec.csv`.
+**Expect:** the five fields in `output/04_model_spec.csv` identify `RandomForestRegressor`, its settings, predictor order and project seed 217.
 
 Shuffle each input on the May rows using the fitted pipeline. A larger increase in MAE indicates greater reliance on that input.
 
@@ -213,6 +213,7 @@ The last May hour ends at the first June cutoff. Using all of May assumes immedi
 ```python
 final_model, saved_features = utils.load_model_spec(spec_path)
 assert saved_features == FEATURES
+print(final_model)
 final_pipeline = build_pipeline(final_model)
 final_pipeline.fit(pd.concat([X_train, X_validation], ignore_index=True)[FEATURES],
                    pd.concat([y_train, y_validation], ignore_index=True))

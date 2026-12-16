@@ -16,7 +16,7 @@ module.exports = {
     { id: "08", label: "Aggregation + Group Operations", track: "Extended" },
     { id: "09", label: "Time Series Analysis", track: "Extended" },
     { id: "10", label: "Statistics, Machine Learning + Deep Learning Models", track: "Extended" },
-    { id: "11", label: "From Question to Defensible Result", track: "Extended" },
+    { id: "11", label: "Here be Monsters", track: "Extended" },
   ],
   resources: [
     { label: "GitHub Repository", url: "https://github.com/christopherseaman/datasci_217" },

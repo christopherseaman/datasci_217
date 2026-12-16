@@ -109,7 +109,9 @@ def plot_cutoff(jfk, cutoff):
     detail.axvline(0.5, color="black", linestyle="--")
     detail.set_xticks([0, 1], [f"{cutoff - hour:%H:%M} to {cutoff:%H:%M}\nlag_1",
                                f"{cutoff:%H:%M} to {cutoff + hour:%H:%M}\ntarget"])
-    detail.set(title=f"Cutoff at {cutoff:%H:%M} UTC", xlabel=f"{cutoff:%B %d} in UTC", ylabel="Recorded pickups")
+    local = cutoff.tz_convert("America/New_York")
+    detail.set(title=f"{local:%H:%M} in New York ({cutoff:%H:%M} UTC)",
+               xlabel=f"{cutoff:%B %d} in UTC", ylabel="Recorded pickups")
     detail.margins(y=0.16)
     return fig
 

@@ -61,7 +61,14 @@ The supplied helper checks the release and loads the trip sample (`events`) and 
 manifest, events, counts = load_verified_release(manifest_path)
 ```
 
-**Expect:** `11 checks passed for yellow-taxi-2023-h1-demo-v2.` If a check fails, rename the affected file in `data/` and rerun from the top.
+**Expect:** `11 checks passed for yellow-taxi-2023-h1-demo-v2.` The manifest supplies the expected counts. The loaded tables supply the observed counts.
+
+| check_name | expected | observed | passed |
+| --- | ---: | ---: | --- |
+| sample_rows | 30000 | 30000 | True |
+| counts_rows | 51741 | 51741 | True |
+
+If a check fails, rename the affected file in `data/` and rerun from the top.
 
 ## 3. Which zones and hours do the files cover?
 
