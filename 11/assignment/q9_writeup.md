@@ -46,9 +46,12 @@ Keep the six-column metrics table, with columns `Evaluation set`, `Model`, `MAE`
 
 ## 9.2 Your Results
 
-Run this cell to see the numbers your report quotes, then copy them from here rather than recalculating them.
+Use the saved tables below for your numbers. Check the hourly pattern against Q5 and compare both forecasts by Chicago month in the Q8 figure.
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 import pandas as pd
 
 release_audit = pd.read_csv("output/q1_release_audit.csv")
@@ -66,12 +69,24 @@ display(release_audit)
 display(station_coverage)
 display(cleaning_audit)
 display(panel_summary)
-display(monthly_summary.head(12))
+display(monthly_summary)
 display(correlations)
 display(validation_metrics)
 display(importance.sort_values("mean_mae_increase", ascending=False).head(5))
 display(test_metrics)
 display(station_metrics)
+```
+
+The helper below formats the values you saved in Q7 and Q8. You can paste the printed Markdown over the whole table in `report.md`. Check the numbers and write your own comparisons and conclusions.
+
+```python
+print(utils.metrics_table("output/q7_validation_metrics.csv", "output/q8_test_metrics.csv"))
+```
+
+Save `report.md`, then run this cell to preview your writing and figures together.
+
+```python
+utils.preview_report("report.md")
 ```
 
 > **Checkpoint: `report.md`**
@@ -81,6 +96,8 @@ display(station_metrics)
 
 - [ ] The six headings appear exactly and in order.
 - [ ] No bracketed placeholder from the scaffold remains.
+- [ ] The training patterns include numerical evidence and an interpretation of one correlation.
+- [ ] The station metrics and the monthly plot support the comparison across places and months.
 - [ ] The four table rows match `q7_validation_metrics.csv` and `q8_test_metrics.csv`.
 - [ ] All three images show when you preview `report.md` in VS Code.
 - [ ] The limitations are specific to this release and this evaluation design.

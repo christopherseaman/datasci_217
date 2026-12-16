@@ -41,6 +41,7 @@ assignment/
 ├── ...                           # q2_data_cleaning to q8_results, same pattern
 ├── q9_writeup.ipynb              # Q9: shows your saved results while you write report.md
 ├── q1_setup_exploration.md ... q9_writeup.md  # supplied plain-text copies of the notebooks; leave them as they are
+├── project_utils.py              # supplied Lecture 11 helpers for files, figures, and the report
 ├── report.md                     # you complete in Q9
 ├── HINTS.md                      # supplied nudges for each question
 ├── CHECKS.md                     # supplied: the checks the course runs on your files, and their points
@@ -66,6 +67,8 @@ assignment/
 1. Read [`assignment.md`](assignment.md): the forecasting question (each station's air temperature one hour after a cutoff hour), cleaning rules, fixed predictors, train, validation, and test periods, and every output file's columns.
 2. Complete the nine notebooks in order. Each starts from the files the previous one saved in `output/`, so you can close one and open the next without rerunning anything. Commit and sync after each notebook's checkpoints.
     - Expect: every section that saves a file ends with a **Checkpoint** naming the file and its first line and line count, or saying it is a PNG image.
+    - Q1 through Q8 list which output files open successfully. A `Readable` file can still contain mistakes.
+    - The optional figure helpers set up panels and labels. Q9 formats your saved metrics and previews the report you write.
 3. When stuck, open [`HINTS.md`](HINTS.md). It holds a few nudges per question, and most name the lecture that taught the tool.
 
 | Question | Notebook | Decision and evidence | Lecture 11 taxi example | Points |
@@ -76,8 +79,8 @@ assignment/
 | Q4 | [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb) | At each cutoff, which predictors are available and which temperature is the target? | [Demo 2, steps 4 to 6][taxi2] | 12 |
 | Q5 | [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb) | What monthly and hourly patterns appear before the fixed training cutoff? | [Demo 3, steps 1 to 4][taxi3] | 5 |
 | Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Which eligible targets belong to each period? Save aligned predictor and outcome tables. | [Demo 3, steps 5 to 7][taxi3] | 10 |
-| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | How does the pipeline compare with persistence on validation? Record the model and settings. | [Demo 4, steps 1 to 4][taxi4] | 12 |
-| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station? | [Demo 4, steps 5 to 7][taxi4] | 11 |
+| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | Which candidate does validation favor? Compare at least two with persistence and record the selected settings. | [Demo 4, steps 1 to 4][taxi4] | 12 |
+| Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station and month? | [Demo 4, steps 5 to 7][taxi4] | 11 |
 | Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [Demo 4, step 8][taxi4] | 25, human review |
 
 [taxi1]: https://github.com/christopherseaman/datasci_217/blob/main/11/demo/01_setup.md

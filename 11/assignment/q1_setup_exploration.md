@@ -26,6 +26,9 @@ Verify the frozen Chicago beach weather release and check each station's coverag
 Run this cell first. It prints the versions of Python and the packages in use, loads the manifest, and shows the first rows of the release.
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 import hashlib
 import json
@@ -94,6 +97,8 @@ COVERAGE_COLUMNS = [
 
 Use only localized observations before 2024-01-01 00:00 in Chicago for both plots. Create one figure with at least two labeled panels showing one sensor's distribution and a time-series preview for each station. A short slice or a daily summary is easier to read than every point.
 
+For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)` from Demo 1, step 4. Choose the plots, titles and units yourself.
+
 ```python
 # TODO: Build the figure and save it with plt.savefig("output/q1_visualizations.png").
 ```
@@ -107,5 +112,13 @@ Use only localized observations before 2024-01-01 00:00 in Chicago for both plot
 - [ ] Coverage counts the valid localized hours over the full release window.
 - [ ] Both plots use only observations before local 2024-01-01. They have titles and labeled axes.
 - [ ] Each CSV's first line and line count match its checkpoint.
+
+```python
+display(utils.check_files([
+    "output/q1_release_audit.csv",
+    "output/q1_station_coverage.csv",
+    "output/q1_visualizations.png",
+]))
+```
 
 Next: [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb)

@@ -71,7 +71,7 @@ Apply the boundaries to the **target time** (cutoff plus one hour). Each boundar
 | validation | from `2024-01-01 00:00` up to but not including `2024-07-01 00:00` |
 | test | from `2024-07-01 00:00` up to but not including `2025-01-01 00:00` |
 
-Q6 writes all three partitions. Use training and validation for model and feature choices in Q7. Open the test files for evaluation in Q8.
+Q6 writes all three partitions. Use the 19 fixed predictors to compare models on validation in Q7. Open the test files for evaluation in Q8.
 
 At each split, the 23:00 local reading supplies the last fitting label and the current temperature for the first midnight forecast. The exercise assumes the reading arrives immediately and model selection and fitting can finish by that same cutoff.
 
@@ -191,7 +191,7 @@ The Pearson correlation matrix of those seven predictors (`.corr()`, Lecture 07)
 > **Checkpoint: `output/q5_patterns.png`**
 > A PNG image.
 
-One labeled figure showing the training period's monthly and local-hour temperature patterns.
+One labeled figure showing monthly and hourly patterns in the training targets. Use the target time in Chicago for both views.
 
 ## Q6: Modeling Preparation
 
@@ -266,7 +266,7 @@ Complete the root `report.md` with exactly these level-two headings, in order:
 5. Model Results
 6. Limitations
 
-Under **Model Results**, keep the six-column metrics table with columns `Evaluation set`, `Model`, `MAE`, `RMSE`, `R2`, and `n`, and fill its four rows: the two `q7_validation_metrics.csv` rows labeled Validation, then the two `q8_test_metrics.csv` rows labeled Test. Keep the three image embeds:
+Under **Patterns**, give one or two numerical findings from the Q5 monthly summary or the hourly values behind your plot. Interpret one training correlation. Under **Model Results**, compare the forecasts by station and month as well as overall. Keep the six-column metrics table with columns `Evaluation set`, `Model`, `MAE`, `RMSE`, `R2`, and `n`, and fill its four rows: the two `q7_validation_metrics.csv` rows labeled Validation, then the two `q8_test_metrics.csv` rows labeled Test. Keep the three image embeds:
 
 ```markdown
 ![Release exploration](output/q1_visualizations.png)

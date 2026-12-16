@@ -6,19 +6,19 @@
 
 ## Data and Cleaning
 
-[Summarize the release audit, station coverage, timestamp handling, and range-rule effects.]
+[Summarize the release audit and each station’s coverage. Explain how the clock change, sensor rules and gaps affected the hourly panel.]
 
 ![Release exploration](output/q1_visualizations.png)
 
 ## Patterns
 
-[Report one or two training-only monthly or local-hour patterns.]
+[Report one or two monthly or local hour patterns with numbers from Q5 training rows. Interpret one Q5 correlation and explain what it can tell you about forecasting.]
 
 ![Training patterns](output/q5_patterns.png)
 
 ## Forecast Design
 
-[Describe the exact next-hour target, persistence baseline, past-only features, pipeline preprocessing, and chronological splits.]
+[Describe the target, persistence, predictors available at the cutoff, pipeline preprocessing and split by target time. Explain the reasoning behind these choices.]
 
 ## Model Results
 

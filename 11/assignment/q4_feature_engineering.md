@@ -22,6 +22,9 @@ At each cutoff hour you may use measurements from that hour or earlier. The answ
 ## 4.1 Setup
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 
 import numpy as np
@@ -94,5 +97,12 @@ Show that your features mean what they say: print one station's rows around a ga
 - [ ] Eligibility needs both the cutoff and the next-hour temperatures observed.
 - [ ] Each `row_id` is the station slug and the cutoff's UTC hour, and none repeats.
 - [ ] The manifest lists all 19 fixed predictors and nothing else.
+
+```python
+display(utils.check_files([
+    "output/q4_features.csv",
+    "output/q4_feature_manifest.csv",
+]))
+```
 
 Next: [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb)

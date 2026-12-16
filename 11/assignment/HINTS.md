@@ -77,7 +77,7 @@ Use these nudges after trying the question yourself. Most name a method and the 
 - Persistence uses the test rows' `air_temperature_c_t`; eligibility guarantees it exists.
 - Compute overall and station metrics from the saved prediction columns so they share the same rows (`groupby("station_name")`, Lecture 08). Write one function that returns the metric row, as Lecture 11 Demo 4's `metrics_for` does (Lecture 02).
 - `model_error` is prediction minus actual, the opposite sign from Lecture 10's residual. For error by month, group the absolute errors by the Chicago month of the target (`dt.tz_convert`, Lecture 09; `groupby`, Lecture 08).
-- A weak test score is not a processing error. Do not return to Q7 after seeing test results.
+- A weak test score is not a processing error. Keep the Q7 choice fixed when rerunning the notebooks to verify your work.
 
 ## Q9: Report
 

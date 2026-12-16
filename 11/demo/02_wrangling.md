@@ -14,13 +14,14 @@ jupyter:
 
 # Demo 2: Choose what the dispatcher can use before the next hour
 
-The dispatch planning team needs one forecast per zone for the hour about to start. Its current rule, the same hour last week, becomes the `lag_168` column here. Use the verified full counts from Demo 1. Check the hourly grid first so a one-row shift moves back one hour.
+Dispatch needs one forecast per zone for the hour about to start. Test a one-hour predictor on a single LaGuardia hour before making the full forecast table.
 
-Run the cells from top to bottom.
+Run the cells from top to bottom. Compare the two shifts (steps 1 and 3), then check the JFK cutoff (4 and 6).
 
-This supplied cell downloads Demo 1's zone-hour counts when `data/` lacks the file.
+The supplied cell downloads the manifest and counts when missing. The manifest lists all 12 zones expected on the grid.
 
 ```python
+import json
 from pathlib import Path
 from urllib.request import urlretrieve
 
@@ -28,14 +29,21 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-REPO_RAW = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11/demo/data"
-data_dir = Path("data")
-data_dir.mkdir(exist_ok=True)
+lecture_url = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11"
+for source in ["demo/demo_utils.py", "assignment/project_utils.py"]:
+    filename = Path(source).name
+    if not Path(filename).exists():
+        urlretrieve(f"{lecture_url}/{source}", filename)
+
+import project_utils as utils
+from demo_utils import data_file, plot_cutoff
+
 output_dir = Path("output")
 output_dir.mkdir(exist_ok=True)
-counts_path = data_dir / "yellow_taxi_2023_h1_zone_hour_counts.parquet"
-if not counts_path.exists():
-    urlretrieve(f"{REPO_RAW}/{counts_path.name}", counts_path)
+manifest_path = data_file("demo_release_manifest.json")
+counts_path = data_file("yellow_taxi_2023_h1_zone_hour_counts.parquet")
+with manifest_path.open() as file:
+    manifest = json.load(file)
 ```
 
 ## 1. Load the counts that will supply the target
@@ -49,21 +57,39 @@ display(counts.head())
 
 **Expect:** the first hour starts at 05:00 UTC on January 1, which is midnight in New York. Zone 132, JFK Airport, has 258 recorded pickups in that hour.
 
+Try `shift(1)` on the sorted LaGuardia counts to predict the 09:00 UTC hour on January 6. Shift the source timestamp too, so the result shows which hour supplied the count.
+
+```python
+example_hour = pd.Timestamp("2023-01-06 09:00", tz="UTC")
+
+def previous_row(table, zone, hour):
+    rows = table.loc[table["pickup_zone_id"] == zone, ["target_hour_utc", "pickup_count"]]
+    earlier = rows.shift(1).rename(columns={"target_hour_utc": "source_hour", "pickup_count": "lag_1"})
+    return earlier.loc[rows["target_hour_utc"] == hour]
+
+first_attempt = previous_row(counts, 138, example_hour)
+display(first_attempt)
+```
+
+**Expect:** 22 pickups from 06:00 UTC, three hours earlier. The counts skip 07:00 and 08:00, so the previous row gives the wrong hour. Add one row per elapsed hour before shifting again.
+
 ## 2. Which zone-hours have no source row?
 
-A **complete panel** has one row for every zone at every elapsed hour. Cross-join the 12 zones with the UTC hours from local midnight January 1 up to local midnight July 1. Left-merge the counts onto that grid with `indicator=True`. A `left_only` row has no source row, so `source_observed` is false there.
+A **complete panel** has one row for every zone at every elapsed hour. The manifest supplies the zones, so even a zone with no counts would get a row for every hour. Cross-join the 12 zones with the UTC hours from local midnight January 1 up to local midnight July 1. Left-merge the counts onto that grid with `indicator=True`. A `left_only` row has no source row, so `source_observed` is false there.
 
 ```python
 start = pd.Timestamp("2023-01-01", tz="America/New_York").tz_convert("UTC")
 end = pd.Timestamp("2023-07-01", tz="America/New_York").tz_convert("UTC")
 hours = pd.DataFrame({"target_hour_utc": pd.date_range(start, end, freq="h", inclusive="left")})
-zones = counts[["pickup_zone_id"]].drop_duplicates()
+zones = pd.DataFrame({"pickup_zone_id": manifest["top_zone_selection"]["zone_ids"]})
 expected = zones.merge(hours, how="cross")
 
 panel = expected.merge(
     counts, on=["pickup_zone_id", "target_hour_utc"], how="left",
     validate="one_to_one", indicator=True,
 )
+assert len(panel) == len(zones) * len(hours)
+assert (panel["_merge"] == "both").sum() == len(counts)
 panel["source_observed"] = panel["_merge"] == "both"
 display(panel["_merge"].value_counts())
 panel = panel.drop(columns="_merge")
@@ -82,30 +108,31 @@ display(panel.head())
 
 **Expect:** 52,116 zone-hours, 375 without a source row. There are 4,343 elapsed hours, one fewer than 181 × 24 because clocks sprang forward on March 12. Use UTC to step through elapsed hours and New York time for `hour`, `day_of_week` (Monday 0), and `month`.
 
-LaGuardia Airport (138) holds 247 of the 375 absent hours. Plot where they fall in the local day, above the mean count in the hours that do have a row.
+LaGuardia Airport (138) holds 247 of the 375 absent hours. Count missing rows across the full release. To see whether those hours tend to be quiet, calculate the mean of positive counts using training hours alone.
 
 ```python
 laguardia = panel[panel["pickup_zone_id"] == 138]
 absent_by_hour = laguardia[~laguardia["source_observed"]]["hour"].value_counts().sort_index()
-mean_by_hour = laguardia.groupby("hour")["pickup_count"].mean()
+validation_start = pd.Timestamp("2023-05-01", tz="America/New_York")
+training = laguardia[laguardia["target_hour_utc"] < validation_start]
+mean_by_hour = training.groupby("hour")["pickup_count"].mean()
 
-fig, axes = plt.subplots(2, 1, figsize=(9, 6))
+fig, axes = utils.figure_grid(2, 1, figsize=(9, 6))
 axes[0].bar(absent_by_hour.index, absent_by_hour.values)
-axes[0].set_title("All 247 absent LaGuardia hours start between 01:00 and 06:00")
-axes[0].set_ylabel("Hours without a source row")
+utils.label_panel(axes[0], "All 247 absent LaGuardia hours start between 01:00 and 06:00",
+                  "", "Hours without a source row")
 axes[1].plot(mean_by_hour.index, mean_by_hour.values, marker="o")
-axes[1].set_title("LaGuardia records its fewest pickups in those hours")
-axes[1].set_ylabel("Mean pickups when a row exists")
-axes[1].set_xlabel("Hour of day, New York time")
+utils.label_panel(axes[1], "January through April: pickups are lowest in the early morning",
+                  "Hour of day, New York time", "Mean pickups when a row exists")
 for ax in axes:
     ax.set_xlim(-0.5, 23.5)
     ax.set_xticks(range(0, 24, 3))
 plt.tight_layout()
 plt.show()
-display(pd.DataFrame({"absent_hours": absent_by_hour, "mean_pickups_when_present": mean_by_hour.round(1)}).dropna().astype({"absent_hours": "int64"}))
+display(pd.DataFrame({"absent_hours": absent_by_hour, "training_mean_when_present": mean_by_hour.round(1)}).dropna().astype({"absent_hours": "int64"}))
 ```
 
-**Expect:** six bars, from 01:00 to 06:00, with 77 absent hours at 02:00 and 79 at 03:00. When a row exists, LaGuardia averages 3.2 pickups at 03:00 and 2.5 at 04:00. Its afternoon hours average over 200.
+**Expect:** six bars, from 01:00 to 06:00, with 77 absent hours at 02:00 and 79 at 03:00. Among positive training counts, LaGuardia averages 3.3 pickups at 03:00 and 2.7 at 04:00, compared with 264.6 at 14:00.
 
 ## 3. How long do empty stretches last?
 
@@ -141,7 +168,7 @@ plt.show()
 
 **Expect:** 12 rows. LaGuardia Airport (138) misses 247 hours in 165 runs, the longest 4 hours. Penn Station (186) has no gap. The bars count 208, 59, 11, and 4 runs of one to four hours.
 
-The release counts every qualifying trip, so an absent hour means zero recorded pickups. Both plots fit that reading: the absent hours are short and fall where pickups are fewest. Fill the count with 0 and keep `source_observed`. A provider outage could also leave an empty hour, and a complete grid cannot detect that outage. For Chicago beach weather, an empty station-hour stays missing, since 0 °C is a real reading.
+The release groups qualifying trip records. An absent row therefore means zero **recorded** pickups. Fill that count with 0 and keep `source_observed`. The pattern is consistent with quiet nights, but a provider outage could produce the same gaps. For Chicago beach weather, an empty station-hour stays missing, since 0 °C is a real reading.
 
 ```python
 panel["pickup_count"] = panel["pickup_count"].fillna(0).astype("int64")
@@ -150,6 +177,19 @@ print("Zone-hours with 0 pickups:", int((panel["pickup_count"] == 0).sum()))
 ```
 
 **Expect:** 375 zone-hours with 0 pickups.
+
+Repeat the same shift on the completed LaGuardia grid. Check the source timestamp against the hour dispatch needs.
+
+```python
+second_attempt = previous_row(panel, 138, example_hour)
+comparison = pd.concat([first_attempt, second_attempt], ignore_index=True)
+comparison.index = ["Observed rows", "Complete hourly grid"]
+display(comparison)
+assert comparison.loc["Complete hourly grid", "source_hour"] == example_hour - pd.Timedelta(hours=1)
+assert comparison.loc["Complete hourly grid", "lag_1"] == 0
+```
+
+**Expect:** the complete grid gives 0 recorded pickups from 08:00 UTC. Now the same shift reads one elapsed hour back.
 
 ## 4. What can dispatch use at the cutoff?
 
@@ -163,24 +203,9 @@ Draw the week before that cutoff. Each count sits at the middle of its hour, so 
 jfk = panel[panel["pickup_zone_id"] == 132].set_index("target_hour_utc")["pickup_count"]
 cutoff = pd.Timestamp("2023-01-08", tz="America/New_York").tz_convert("UTC")
 one_hour = pd.Timedelta(hours=1)
-half_hour = pd.Timedelta(minutes=30)
-stretch = jfk.loc[cutoff - 170 * one_hour : cutoff]
 last_24 = jfk.loc[cutoff - 24 * one_hour : cutoff - one_hour]
 
-fig, ax = plt.subplots(figsize=(13, 4))
-ax.plot(stretch.index + half_hour, stretch.values, color="gray", label="pickup_count")
-ax.fill_between(last_24.index + half_hour, 0, last_24.values, alpha=0.3, label=f"rolling_mean_24 reads 24 hours, mean {last_24.mean():.1f}")
-for lag in (1, 24, 168):
-    lag_hour = cutoff - lag * one_hour
-    ax.plot([lag_hour + half_hour], [jfk.loc[lag_hour]], marker="o", markersize=8, linestyle="", label=f"lag_{lag} = {jfk.loc[lag_hour]}")
-ax.plot([cutoff + half_hour], [jfk.loc[cutoff]], marker="x", markersize=10, color="black", linestyle="", label=f"target = {jfk.loc[cutoff]}")
-ax.plot([cutoff, cutoff], [0, stretch.max()], linestyle="--", color="black", label="forecast cutoff")
-ax.set_title("Every feature reads JFK counts that end before the cutoff")
-ax.set_xlabel("Hour, UTC (the cutoff is 05:00 UTC, midnight in New York)")
-ax.set_ylabel("Recorded pickups")
-ax.legend(loc="upper left", bbox_to_anchor=(1, 1), frameon=False)
-plt.tight_layout()
-plt.show()
+plot_cutoff(jfk, cutoff)
 ```
 
 **Expect:** the dashed cutoff sits at 05:00 UTC on January 8. Three dots mark `lag_1` = 297, `lag_24` = 113, and `lag_168` = 258, all left of the cutoff. The shaded 24 hours average 214.9 and end at the `lag_1` hour. The target, 194, is the only marked count right of the cutoff. The `lag_168` dot is the weekly rule's forecast for this hour.
@@ -242,13 +267,14 @@ feature_manifest = pd.DataFrame({
 assert (feature_manifest["latest_offset_hours"] <= 0).all()
 feature_manifest.to_csv(output_dir / "02_feature_manifest.csv", index=False)
 display(feature_manifest)
+display(utils.check_files([model_path, output_dir / "02_feature_manifest.csv"]))
 ```
 
-**Expect:** 9 rows, one categorical. No `latest_offset_hours` is above 0.
+**Expect:** 9 rows, one categorical. No `latest_offset_hours` is above 0. Both saved files show `Readable`.
 
 ## 6. Check one JFK forecast by hand
 
-Find the model table's row for the plotted cutoff. Recompute each input from the panel values in the picture. The midnight count arrives after the target hour ends, so it scores the forecast.
+Find the model table's row for the plotted cutoff. Recompute the three lags, the 24-hour mean and the target from the panel. The midnight count arrives after the target hour ends, so it scores the forecast.
 
 ```python
 example = model_table[(model_table["pickup_zone_id"] == 132) & (model_table["target_hour_utc"] == cutoff)].iloc[0]

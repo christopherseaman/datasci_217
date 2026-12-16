@@ -22,6 +22,9 @@ Your Q7 regressor, its settings, and the feature list are frozen. Rebuild the sa
 ## 8.1 Setup
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 import json
 
@@ -82,6 +85,8 @@ STATION_METRIC_COLUMNS = ["model", "station_name", "n", "mae", "rmse", "r2"]
 
 Create one readable multi-panel figure: a validation comparison of the baseline and the model, a test actual-versus-predicted view, and error by test month. The third view shows both forecasts' mean absolute error for each Chicago calendar month, July through December 2024.
 
+For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)` from Demo 1, step 4. Choose the plots, titles and units yourself.
+
 ```python
 # TODO: Save the figure with plt.savefig("output/q8_final_visualizations.png").
 ```
@@ -96,5 +101,14 @@ Create one readable multi-panel figure: a validation comparison of the baseline 
 - [ ] The test rows were predicted once, and both models' metrics use the same rows.
 - [ ] Overall and station metrics include MAE, RMSE, and R2.
 - [ ] The figure has all three views, with titles and labeled axes.
+
+```python
+display(utils.check_files([
+    "output/q8_test_predictions.csv",
+    "output/q8_test_metrics.csv",
+    "output/q8_station_metrics.csv",
+    "output/q8_final_visualizations.png",
+]))
+```
 
 Next: [`q9_writeup.ipynb`](q9_writeup.ipynb)

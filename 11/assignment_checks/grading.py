@@ -296,11 +296,11 @@ def model_key(values: pd.Series) -> pd.Series:
     labels = label_key(values).fillna("")
     persistence = (labels.str.contains("persist") | labels.str.contains("baseline")).to_numpy(dtype=bool)
     student = ~persistence & (labels.str.contains("student") | labels.str.contains("model")).to_numpy(dtype=bool)
-    others = set(labels[~persistence & ~student])
+    others = set(labels[~persistence & ~student]) - {""}
     if persistence.any() and not student.any() and len(others) == 1:
         student = ~persistence
     return pd.Series(np.select([persistence, student], list(MODELS), default=labels.to_numpy(dtype=object)),
-                     index=values.index, dtype="str")
+                     index=values.index, dtype="str").mask(labels == "")
 
 
 def slug(station: pd.Series) -> pd.Series:
@@ -806,7 +806,8 @@ class Submission:
             columns = ["actual", "persistence_prediction", "model_prediction"]
             if table is None or table.missing(columns):
                 return None
-            frame = pd.DataFrame({"station": station_key(table.text("station_name")) if table.has("station_name") else ""})
+            frame = pd.DataFrame(index=table.frame.index)
+            frame["station"] = station_key(table.text("station_name")) if table.has("station_name") else ""
             for column in columns:
                 frame[column] = numbers(table.text(column))[0]
             return frame
@@ -1023,16 +1024,29 @@ def cells_check(points: int, table: Table, keys: pd.Series, candidates: list[pd.
                 shown = time_label(reference_value) if kind == "time" else number_label(reference_value)
                 problems.append(f"{describe_key(key)} {column}: expected {shown}, found {cell or 'an empty cell'}")
                 wrong.append((key, column, cell))
-    extra_keys = sorted(set(rows.index) - {str(key) for key in expected_keys}) if extra_rows_cost else []
-    total += len(extra_keys) * len(columns)
-    if extra_keys:
-        problems.insert(0, f"{len(extra_keys)} rows are not expected (first: {describe_key(extra_keys[0])})")
+    # Missing keys already lose their cells. Count surplus rows, including blank or repeated keys, once.
+    if extra_rows_cost and len(table.frame) > len(expected_keys):
+        extra = len(table.frame) - len(expected_keys)
+        total += extra * len(columns)
+        unexpected = keys[~keys.isin(expected_keys) | keys.duplicated()].fillna("(blank key)")
+        problems.insert(0, f"expected {len(expected_keys)} rows, found {len(table.frame)} "
+                           f"(first unexpected or repeated key: {describe_key(unexpected.iloc[0])})")
     cause = hint(wrong, len(wrong) == len(problems)) if hint and wrong else ""
     if not problems:
         return points, ""
     return proportional(points, right, total), (
         f"output/{name}: {right} of {total} values right; {'; '.join(problems[:3])}"
         f"{' ...' if len(problems) > 3 else ''}. {f'{cause}. ' if cause else ''}{advice}; fix {task}.")
+
+
+def _png_passes(width: int, height: int, interlace: int):
+    """Adam7 stores seven smaller images, each with its own filtered rows."""
+    passes = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+              (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)) if interlace else ((0, 0, 1, 1),)
+    for x, y, dx, dy in passes:
+        across, down = len(range(x, width, dx)), len(range(y, height, dy))
+        if across and down:
+            yield across, down
 
 
 def _png_complete(data: bytes) -> bool:
@@ -1081,14 +1095,8 @@ def _png_complete(data: bytes) -> bool:
             return False
     except zlib.error:
         return False
-    # Adam7 interlacing stores seven smaller images, each with its own filtered rows.
-    passes = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
-              (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)) if interlace else ((0, 0, 1, 1),)
     position = 0
-    for x, y, dx, dy in passes:
-        across, down = max(0, (width - x + dx - 1) // dx), max(0, (height - y + dy - 1) // dy)
-        if not across or not down:
-            continue
+    for across, down in _png_passes(width, height, interlace):
         stride = 1 + (across * channels[color] * depth + 7) // 8
         end = position + down * stride
         if end > len(pixels) or any(pixels[offset] > 4 for offset in range(position, end, stride)):
@@ -1100,8 +1108,8 @@ def _png_complete(data: bytes) -> bool:
 def _png_is_blank(data: bytes) -> bool:
     """Whether every pixel of a complete PNG is the same color, as in a figure saved with nothing drawn on it.
 
-    Each stored row is compared with the bytes a one-color image stores for that row's filter (PNG filter types
-    0 to 4), so no pixel needs decoding. An interlaced PNG, or one under 8 bits per sample, counts as not blank.
+    Compare each filtered row with the bytes a single color produces. Packed
+    samples can leave unused bits in the final byte of each row.
     """
     position, compressed = 8, []
     while position + 12 <= len(data):
@@ -1114,26 +1122,36 @@ def _png_is_blank(data: bytes) -> bool:
         position += 12 + size
     width, height = int.from_bytes(header[:4], "big"), int.from_bytes(header[4:8], "big")
     depth, color, interlace = header[8], header[9], header[12]
-    if interlace or depth < 8:
-        return False
     raw = zlib.decompress(b"".join(compressed))
-    size = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color] * depth // 8
-    stride = width * size
+    size = max(1, {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color] * depth // 8)
     pixel = raw[1:1 + size]  # the first pixel, stored unchanged whatever the first row's filter
+    if depth < 8:
+        pixel = bytes([(pixel[0] >> (8 - depth)) * (255 // (2 ** depth - 1))])
     half = bytes((value - value // 2) % 256 for value in pixel)
-    rest = bytes(stride - size)
-    # filter type -> (the first row's stored bytes, every later row's) when every pixel equals `pixel`
-    one_color = {
-        0: (pixel * width, pixel * width),
-        1: (pixel + rest, pixel + rest),
-        2: (pixel * width, bytes(stride)),
-        3: (pixel + half * (width - 1), half + rest),
-        4: (pixel + rest, bytes(stride)),
-    }
-    for row in range(height):
-        start = row * (stride + 1)
-        if raw[start + 1:start + 1 + stride] != one_color[raw[start]][1 if row else 0]:
-            return False
+    start = 0
+    for across, down in _png_passes(width, height, interlace):
+        count, tail = divmod(across * depth, 8) if depth < 8 else (across, 0)
+        stride = count * size
+        rest = bytes(max(0, stride - size))
+        # Filter type -> (first row, later rows) for the complete bytes in this pass.
+        one_color = [(pixel * count, pixel * count), (pixel + rest, pixel + rest),
+                     (pixel * count, bytes(stride)), (pixel + half * (count - 1), half + rest),
+                     (pixel + rest, bytes(stride))]
+        above = 0
+        for row in range(down):
+            kind = raw[start]
+            if stride and raw[start + 1:start + 1 + stride] != one_color[kind][bool(row)]:
+                return False
+            start += stride + 1
+            if tail:
+                # Only the partial byte needs decoding. For a constant run the
+                # Paeth predictor is the byte above, or the left byte on row 0.
+                left = pixel[0] if count else 0
+                predictor = (0, left, above, (left + above) // 2, above if row else left)[kind]
+                above = (raw[start] + predictor) % 256
+                if above >> (8 - tail) != pixel[0] >> (8 - tail):
+                    return False
+                start += 1
     return True
 
 
@@ -2001,14 +2019,23 @@ def prediction_check(name: str, split: str, part: str):
         value, invalid = numbers(table.text(part))
         options = []
         error = np.full(len(value), np.nan)
-        if not table.missing(["actual", "model_prediction"]):
-            actual = numbers(table.text("actual"))[0]
+        if table.has("model_prediction"):
             prediction = numbers(table.text("model_prediction"))[0]
-            np.subtract(prediction, actual, out=error, where=np.isfinite(actual) & np.isfinite(prediction))
-        options.append(error if part == "model_error" else np.abs(error))
+            if table.has("actual"):
+                actual = numbers(table.text("actual"))[0]
+                np.subtract(prediction, actual, out=error, where=np.isfinite(actual) & np.isfinite(prediction))
+            options.append(error if part == "model_error" else np.abs(error))
+            for candidate in candidates:
+                actual = candidate["actual"].reindex(found.keys).to_numpy(dtype=float)
+                residual = prediction - actual
+                options.append(residual if part == "model_error" else np.abs(residual))
         if part == "model_absolute_error" and table.has("model_error"):
             options.append(np.abs(numbers(table.text("model_error"))[0]))
+        if not np.isfinite(value).any():
+            return 0, f"output/{name}: {part} has no finite values; fix {task}."
         ok = ~invalid & ~np.isfinite(options).any(axis=0)
+        # A blank actual can propagate to both residuals even if Q6 still holds the value.
+        ok |= ~invalid & np.isnan(value) & ~np.isfinite(error)
         for option in options:
             ok |= same(value, option) & ~invalid & np.isfinite(option)
         if ok.all():
@@ -2024,12 +2051,20 @@ def prediction_check(name: str, split: str, part: str):
 
 
 def _metric_candidates(sub: Submission, predictions_name: str, split: str, by_station: bool) -> list[pd.DataFrame]:
-    """Metrics recomputed from the student's own predictions, and the reference persistence metrics."""
+    """Recompute metrics from submitted predictions and from their model values aligned to each Q6 split."""
     ref = reference().splits[split]
     sources = []
     own = sub.predictions(predictions_name)
     if own is not None:
         sources.append((own, True))
+    found, _ = _split_found(sub, predictions_name)
+    if found is not None and "model_prediction" in found.unique:
+        predictions = pd.Series(found.parsed("model_prediction", numbers)[0], index=found.unique.index)
+        for candidate in _prediction_candidates(sub, split):
+            # A bad copied actual or station, or an extra row, need not spoil correct metrics.
+            aligned = candidate.rename(columns={"station_name": "station"})
+            aligned["model_prediction"] = predictions.reindex(aligned.index)
+            sources.append((aligned, True))
     sources.append((pd.DataFrame({"station": ref["station"], "actual": ref[TARGET],
                                   "persistence_prediction": ref["air_temperature_c_t"]}), False))
     candidates = []
@@ -2106,11 +2141,21 @@ def metrics_check(name: str, predictions_name: str, split: str, by_station: bool
         candidates = _metric_candidates(sub, predictions_name, split, by_station)
         # Invalid prediction values are charged in the predictions artifact. Metrics that
         # cannot be recomputed from them still earn credit for a numeric result.
-        unverifiable = frozenset((key, metric) for key in expected for metric in METRICS
-                                 if sub.predictions(predictions_name) is not None and candidates
-                                 and key in candidates[0].index
-                                 and not np.isfinite(candidates[0].loc[key, metric]))
-        if sub.predictions(predictions_name) is None or not _predictions_cover(sub, predictions_name, split):
+        found, _ = _split_found(sub, predictions_name)
+        if found is not None and "model_prediction" in found.unique and _predictions_cover(sub, predictions_name, split):
+            # Missing prediction rows can leave a correctly reported full-split
+            # model score impossible to recompute. The split still fixes n.
+            rows = keyed(table.frame, keys).unique
+            unverifiable = set()
+            for key in expected:
+                if key not in rows.index:
+                    continue
+                matching = [option.loc[key] for option in candidates
+                            if key in option.index and is_number(rows.loc[key].get("n", ""), option.loc[key, "n"])]
+                if matching:
+                    unverifiable.update((key, metric) for metric in METRICS
+                                        if not any(np.isfinite(row[metric]) for row in matching))
+        else:
             # Without predictions for this split's rows the student model's errors cannot be recomputed. The
             # predictions file's own checks charge that, so here the model's rows need only hold numbers, with the
             # same n as the baseline's.
@@ -2193,27 +2238,45 @@ def check_report(sub: Submission, points: int) -> tuple[int, str]:
             position = headings.index(heading.lower(), position) + 1
         else:
             problems.append(f"the heading '## {heading}' is missing or out of order")
-    if re.search(r"\[(?:value|which|summarize|report|describe|replace|compare|give)\b[^\]]*\]", text, flags=re.I):
+    if len(headings) > len(REPORT_HEADINGS):
+        problems.append("keep exactly the six level-two headings")
+    if re.search(r"\[(?:value|which|summarize|report|describe|replace|compare|give)\b[^\]]*\](?!\(|\[)", text, flags=re.I):
         problems.append("a bracketed scaffold placeholder remains")
-    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in text.splitlines()
-            if line.strip().startswith("|") and not re.fullmatch(r"[\s:|-]+", line.strip())]
-    header = next((i for i, row in enumerate(rows) if [c.lower() for c in row[:2]] == ["evaluation set", "model"]), None)
+    rows = [[re.sub(r"[*`]", "", cell).strip(" \t_") for cell in line.strip().removeprefix("|").removesuffix("|").split("|")]
+            if "|" in line else [] for line in text.splitlines()]
+    columns = ["evaluation set", "model", *METRICS, "n"]
+    header = next((i for i, row in enumerate(rows) if [c.lower() for c in row] == columns), None)
     if header is None:
         problems.append("no metrics table headed Evaluation set | Model | MAE | RMSE | R2 | n")
     else:
+        block = []
+        for row in rows[header + 1:]:
+            if not row:
+                break
+            if not block and all(re.fullmatch(r":?-+:?", cell) for cell in row):
+                continue
+            block.append(row)
+        if len(block) != 4 or any(len(row) != 6 for row in block):
+            problems.append("the metrics table needs four rows of six cells")
+        block = [row for row in block if len(row) == 6]
+        for row in block:
+            row[0] = re.sub(r"^(validation|test)\b.*", r"\1", row[0].lower())
+        if len(block) == 4 and [row[0] for row in block] != ["validation", "validation", "test", "test"]:
+            problems.append("the two Validation rows must precede the two Test rows")
         saved = {}
+        found = {}
         for split, file in (("validation", "q7_validation_metrics.csv"), ("test", "q8_test_metrics.csv")):
             table, _ = sub.table(file)
             if table is not None and not table.missing(["model", *METRICS, "n"]):
                 for key, (_, row) in zip(model_key(table.text("model")), table.frame.iterrows()):
+                    if (split, key) in saved:
+                        problems.append(f"{file} repeats the {key} row")
+                        continue
                     saved[(split, key)] = numbers(text_series([row[c] for c in (*METRICS, "n")]))[0]
-        # Bold or code marks and a trailing unit do not change a cell's value.
-        block = [[re.sub(r"[*`]", "", cell).strip() for cell in row]
-                 for row in rows[header + 1:header + 5] if len(row) >= 6]
-        # The four Model cells are keyed together, so a regressor's name such as Ridge reads as the student model.
-        models = model_key(text_series([row[1] for row in block])) if block else []
-        found = {(next((s for s in ("validation", "test") if row[0].lower().startswith(s)), row[0].lower()), model): row
-                 for row, model in zip(block, models)}
+            # Either split may use a regressor name in place of student_model.
+            part = [row for row in block if row[0] == split]
+            models = model_key(text_series([row[1] for row in part])) if part else []
+            found.update({(split, model): row for row, model in zip(part, models)})
         for key in [(split, model) for split in ("validation", "test") for model in MODELS]:
             if key not in found:
                 problems.append(f"no metrics row for {key[0]} {key[1]}")

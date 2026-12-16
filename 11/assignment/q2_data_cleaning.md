@@ -22,6 +22,9 @@ A sensor reading can hold one invalid value without making the whole observation
 ## 2.1 Setup
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 import json
 
@@ -87,5 +90,13 @@ MISSINGNESS_COLUMNS = ["station_name", "column_name", "missing_count", "missing_
 - [ ] Invalid sensor values became missing without dropping otherwise valid rows.
 - [ ] Nothing was filled, interpolated, or clipped.
 - [ ] Every rule has an audit row, and every station and sensor column has a missingness row.
+
+```python
+display(utils.check_files([
+    "output/q2_cleaned_observations.csv",
+    "output/q2_cleaning_audit.csv",
+    "output/q2_missingness.csv",
+]))
+```
 
 Next: [`q3_data_wrangling.ipynb`](q3_data_wrangling.ipynb)

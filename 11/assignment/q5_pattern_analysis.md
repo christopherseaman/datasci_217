@@ -22,6 +22,9 @@ Explore only the training period: Q4 rows with `model_eligible` True whose targe
 ## 5.1 Setup
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -71,7 +74,9 @@ CORRELATION_FEATURES = [
 
 ## 5.4 Pattern Figure
 
-Make one labeled figure that shows both the monthly and the local-hour temperature patterns of the training rows.
+Plot the training targets by Chicago month and hour of the target in one labeled figure. The monthly summary and the values behind the hourly plot supply numbers for Q9.
+
+For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)` from Demo 1, step 4. Choose the plots, titles and units yourself.
 
 ```python
 # TODO: Save the figure with plt.savefig("output/q5_patterns.png").
@@ -86,5 +91,13 @@ Make one labeled figure that shows both the monthly and the local-hour temperatu
 - [ ] `n_observed` counts target values, not all panel rows.
 - [ ] The correlation file's row labels and columns are the seven predictors.
 - [ ] The figure shows the monthly and the local-hour patterns.
+
+```python
+display(utils.check_files([
+    "output/q5_monthly_station_summary.csv",
+    "output/q5_correlations.csv",
+    "output/q5_patterns.png",
+]))
+```
 
 Next: [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb)

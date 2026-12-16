@@ -597,12 +597,77 @@ def mutations() -> list[tuple[str, str, object, dict[str, int]]]:
          lambda f: f.assign(**{name: f[name].mask(f.index == 0, "") for name in
                               ("model_prediction", "model_error", "model_absolute_error")}),
          {"Q8 q8_test_predictions.csv: model_prediction": 1}),
+        ("one missing actual and its residuals", "q8_test_predictions.csv",
+         lambda f: f.assign(**{name: f[name].mask(f.index == 0, "") for name in
+                              ("actual", "model_error", "model_absolute_error")}),
+         {"Q8 q8_test_predictions.csv: station_name, target_timestamp_utc, actual, and persistence_prediction": 1,
+          "Q8 q8_test_predictions.csv: model_error": 0, "Q8 q8_test_predictions.csv: model_absolute_error": 0}),
         ("error sign flipped", "q8_test_predictions.csv",
          column("model_error", lambda f: (-pd.to_numeric(f["model_error"])).astype(str)),
          {"Q8 q8_test_predictions.csv: model_error": 1}),
         ("station metrics one wrong", "q8_station_metrics.csv",
          lambda f: f.assign(mae=["9"] + f["mae"].tolist()[1:]), {"Q8 q8_station_metrics.csv": 1}),
     ]
+
+
+def check_predictions_and_report(case: Path) -> None:
+    """Check the Q7 to Q9 files against isolated changes to the saved evidence."""
+    out = case / "output"
+    report = case / "report.md"
+    original = report.read_text(encoding="utf-8")
+    formatted = original.replace("Evaluation set | Model", "**Evaluation set** | **Model**")
+    formatted = formatted.replace("Validation | student_model", "Validation (Jan to Jun) | Ridge")
+    formatted = re.sub(r"(Ridge \| )([\d.]+)", r"\1**\2** °C", formatted)
+    formatted += "\n[Report source](output/q8_test_metrics.csv)\n"
+    extra = re.sub(r"(\| Test \| student_model [^\n]+)", r"\1\n\1", original)
+    for text, expected in (
+        (formatted, ""), (extra, "four rows"),
+        (original.replace("MAE | RMSE", "RMSE | MAE"), "no metrics table"),
+        (original + "\n[value]\n", "placeholder"),
+    ):
+        report.write_text(text, encoding="utf-8")
+        note = grading.check_report(grading.Submission(case), 0)[1]
+        assert (expected in note if expected else not note), note
+    report.write_text(original, encoding="utf-8")
+
+    for split, prefix in (("validation", "q7"), ("test", "q8")):
+        path = out / f"{prefix}_{split}_predictions.csv"
+        rows = pd.read_csv(path)
+        for modified, part in (
+            (rows.iloc[1:], "rows"), (pd.concat([rows, rows.head(1)]), "rows"),
+            (rows.assign(actual=rows.actual.mask(rows.index == 0, 100)), "station_name"),
+            (rows.assign(station_name=rows.station_name.mask(rows.index == 0, "")), "station_name"),
+        ):
+            modified.to_csv(path, index=False)
+            sub = grading.Submission(case)
+            lost = {}
+            for name, points, check in grading.CHECKS:
+                if name.startswith(prefix.upper()) and ("predictions.csv" in name or "metrics.csv" in name):
+                    earned, detail = check(sub, points)
+                    if earned < points:
+                        lost[name] = (points - earned, detail)
+            assert len(lost) == 1 and next(iter(lost)).startswith(f"{prefix.upper()} {path.name}: {part}"), lost
+            assert next(iter(lost.values()))[0] == 1, lost
+        rows.to_csv(path, index=False)
+
+    path = out / "q8_test_predictions.csv"
+    metrics = out / "q8_test_metrics.csv"
+    scores = pd.read_csv(metrics)
+    check = grading.metrics_check(metrics.name, path.name, "test", False)
+    for modified in (scores.assign(model=scores.model.replace("student_model", "")),
+                     pd.concat([scores, scores.tail(1).assign(model="", mae=999)]),
+                     pd.concat([scores, scores.tail(1).assign(model="another_model", mae=999)])):
+        modified.to_csv(metrics, index=False)
+        sub = grading.Submission(case)
+        assert check(sub, 2)[0] == 1, check(sub, 2)
+    assert "repeats" in grading.check_report(sub, 0)[1]
+    rewrite(path, lambda rows: rows.iloc[1:])
+    for column in ("mae", "n"):
+        wrong = scores.copy()
+        wrong.loc[0 if column == "mae" else 1, column] = 999
+        wrong.to_csv(metrics, index=False)
+        sub = grading.Submission(case)
+        assert check(sub, 2)[0] == 1, check(sub, 2)
 
 
 def run() -> None:
@@ -665,7 +730,8 @@ def run() -> None:
         import matplotlib.pyplot as plt
         blanks = [("an empty figure", lambda: plt.figure().savefig(image_path))]
         blanks += [(f"a one-color {mode} image", lambda mode=mode: Image.new(mode, (3, 3)).save(image_path))
-                   for mode in ("L", "RGB", "RGBA", "I;16")]  # Pillow saves a small "P" palette under 8 bits
+                   for mode in ("1", "P", "L", "RGB", "RGBA", "I;16")]
+        blanks.append(("white packed pixels", lambda: Image.new("1", (801, 12), 1).save(image_path)))
         for label, save in blanks:
             save()
             valid, message = grading.valid_png(image_root, image_path.name)
@@ -690,6 +756,9 @@ def run() -> None:
         result, code = checker(correct)
         assert result["score"] == 75 and code == 0, details(result)
         print("independent correct answer: 75/75, and no submitted file ran")
+
+        check_predictions_and_report(copy(correct, base / "prediction-and-report-cases"))
+        print("Q7 and Q8 score prediction mistakes once. Q9 checks formatted headers, labels and four rows.")
 
         loose = copy(correct, base / "loose")
         loosen(loose)

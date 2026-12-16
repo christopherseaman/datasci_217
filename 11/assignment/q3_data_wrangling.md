@@ -22,6 +22,9 @@ An absent source row is different from a measured zero. Build a complete station
 ## 3.1 Setup
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 
 import numpy as np
@@ -85,5 +88,12 @@ SUMMARY_COLUMNS = [
 - [ ] Gap hours stay missing in every sensor column.
 - [ ] `hour`, `day_of_week`, and `month` describe the same instant in Chicago time.
 - [ ] Gap runs restart for each station.
+
+```python
+display(utils.check_files([
+    "output/q3_hourly_panel.csv",
+    "output/q3_panel_summary.csv",
+]))
+```
 
 Next: [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb)

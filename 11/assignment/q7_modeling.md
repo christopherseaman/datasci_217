@@ -17,7 +17,7 @@ jupyter:
 
 **12 points**
 
-Choose one regressor from the pinned scikit-learn. Fit candidates on the training rows only and use validation performance to freeze your choice. A simple model is enough, and it does not need to beat persistence. Do not open any Q6 test file in this notebook.
+Compare at least two candidates from the pinned scikit-learn. Fit on training rows and use validation performance to freeze one choice. A simple model is enough, and it does not need to beat persistence. Do not open any Q6 test file in this notebook.
 
 Choose settings that `json.dumps()` can save and that the same regressor accepts after `json.loads()` in Q8. Ridge and a random forest both work with ordinary numeric settings.
 
@@ -26,6 +26,9 @@ Choose settings that `json.dumps()` can save and that the same regressor accepts
 ## 7.1 Setup
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 import json
 
@@ -59,7 +62,10 @@ NUMERIC_FEATURES = FEATURE_COLUMNS[1:]
 
 ## 7.2 Pipeline and Model Choice
 
-Build a `ColumnTransformer` that one-hot encodes the station and fills the numeric predictors with the training median. Put it in a `Pipeline` with a scikit-learn regressor (Lecture 10's "A Pipeline with Mixed Columns" snippet). Set `random_state=217` and `n_jobs=1` when the regressor has them (check with `get_params()`). Fit at least two candidates on the training rows only: two regressors, or one regressor with two settings. Display one table of validation MAE for each candidate and for persistence. Then say in a Markdown cell which candidate you keep and why.
+- **Align the rows**. Use `row_id` to check each X and y pair. Only `target_air_temperature_c` supplies the outcome for fitting and scoring.
+- **Prepare the inputs**. Inside a `Pipeline`, use a `ColumnTransformer` to one-hot encode stations and fill numeric gaps with training medians. Adapt Lecture 10’s “A Pipeline with Mixed Columns” snippet.
+- **Compare candidates**. Fit two regressors or two settings of one regressor. Where supported, set `random_state=217` and `n_jobs=1`. Check with `get_params()`.
+- **Choose**. Display validation MAE for each candidate and persistence together. Explain your choice in a Markdown cell.
 
 ```python
 # TODO: Import and configure at least two candidates (two regressors or two settings).
@@ -114,7 +120,16 @@ IMPORTANCE_COLUMNS = ["feature", "mean_mae_increase", "std_mae_increase"]
 - [ ] No test file or result was opened.
 - [ ] All preprocessing was fit on training rows, inside the pipeline.
 - [ ] The regressor is from the pinned scikit-learn, with `random_state=217` and `n_jobs=1` where it has them.
-- [ ] Both models' metrics use the same validation rows.
+- [ ] The comparison shows at least two fitted candidates and persistence on the same validation rows.
 - [ ] Permutation importance uses validation rows, MAE scoring, 10 repeats, and seed 217.
+
+```python
+display(utils.check_files([
+    "output/q7_validation_predictions.csv",
+    "output/q7_validation_metrics.csv",
+    "output/q7_model_spec.csv",
+    "output/q7_permutation_importance.csv",
+]))
+```
 
 Next: [`q8_results.ipynb`](q8_results.ipynb)

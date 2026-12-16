@@ -1,7 +1,7 @@
-"""Render the taxi figures for Lecture 11 into ../media/.
+"""Render the project diagram and taxi figures for Lecture 11 into ../media/.
 
-Every figure reads the checkpoint files in ../demo/data and repeats a demo step.
-The asserts hold each figure to the numbers the demos print.
+The taxi figures repeat demo steps using checkpoint files in ../demo/data.
+The asserts hold each chart to the numbers the demos print.
 
 Run from the repository root:
     uv run --project 11/demo python 11/scripts/generate_lecture_figures.py
@@ -14,6 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.patches import FancyBboxPatch  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import seaborn as sns  # noqa: E402
@@ -41,6 +42,43 @@ def save(fig, filename):
     fig.savefig(LECTURE_DIR / "media" / filename, dpi=150, facecolor="white")
     plt.close(fig)
     print("wrote", filename)
+
+
+def project_workflow():
+    """Keep the two revision paths on the training side of the test boundary."""
+    fig, ax = plt.subplots(figsize=(12, 4.4))
+    fig.subplots_adjust(left=0, right=1, top=1, bottom=0)
+    ax.set(xlim=(-1.5, 10.5), ylim=(-0.8, 3.6))
+    ax.set_axis_off()
+    steps = [
+        (0, 2, "Question", "Target and benchmark"),
+        (3, 2, "Coverage", "Who and when?"),
+        (6, 2, "Clean and log", "Which values changed?"),
+        (9, 2, "Grid and features", "What was known?"),
+        (9, 0, "Explore training rows", "Which patterns recur?"),
+        (6, 0, "Validate and freeze", "Which model to keep?"),
+        (3, 0, "Test once", "Same rows, both forecasts"),
+        (0, 0, "Report", "How much and where?"),
+    ]
+    for i, (x, y, title, detail) in enumerate(steps, 1):
+        fill, ink = ("#e4f2ef", "#155f58") if i <= 6 else ("#e2eff9", "#1d4a69")
+        ax.add_patch(FancyBboxPatch((x - 1.23, y - 0.52), 2.46, 1.04, boxstyle="round,pad=0.02,rounding_size=0.08",
+                                    facecolor=fill, edgecolor=ink))
+        ax.text(x, y + 0.14, f"{i}. {title}", ha="center", va="center", color=ink, weight="bold", fontsize=12)
+        ax.text(x, y - 0.16, detail, ha="center", va="center", fontsize=10, color="#223746")
+        if i < len(steps):
+            nx, ny = steps[i][:2]
+            dx, dy = (nx - x) * 0.42, (ny - y) * 0.28
+            offset = 0.7 if dy else 0  # Leave room for the feedback arrow.
+            ax.annotate("", (nx - dx + offset, ny - dy), (x + dx + offset, y + dy),
+                        arrowprops={"arrowstyle": "-|>", "lw": 1.6, "color": "#223746"})
+    for x, y, end, label in [(3, 2.56, 2.56, "Missing places? Narrow the question."),
+                             (9, 0.56, 1.44, "Suspect values? Recheck the rules.")]:
+        ax.plot([x, x, x - 3], [y, y + 0.38, y + 0.38], "--", color="#98501f")
+        ax.annotate("", (x - 3, end), (x - 3, y + 0.38),
+                    arrowprops={"arrowstyle": "-|>", "lw": 1.5, "color": "#98501f"})
+        ax.text(x - 1.5, y + 0.47, label, ha="center", va="bottom", color="#88441a", fontsize=11)
+    save(fig, "project_workflow.png")
 
 
 def training_rows(table):
@@ -86,8 +124,8 @@ def coverage(table):
     fig, ax = plt.subplots(figsize=(8, 4), layout="constrained")
     ax.barh(zone_names.loc[absent.index], absent, color=[TEAL if zone == 138 else GRAY for zone in absent.index])
     ax.bar_label(ax.containers[0], padding=3)
-    fig.suptitle("LaGuardia lacks 247 of 4,343 hours; no other zone lacks more than 43")
-    ax.set(xlabel="Hours without a counts row, January to June 2023")
+    fig.suptitle("LaGuardia has 247 hours with no recorded pickups")
+    ax.set(xlabel="Hours without a counts row out of 4,343 hours, January to June 2023")
     save(fig, "taxi_coverage.png")
 
 
@@ -109,7 +147,7 @@ def cutoff_picture(table):
     ax.plot([cutoff + half], [jfk.loc[cutoff]], "x", color="black", markersize=11, markeredgewidth=2.5,
             label=f"target = {jfk.loc[cutoff]}")
     ax.axvline(cutoff, linestyle="--", color="black", label="forecast cutoff")
-    ax.set(title="Every feature reads JFK counts that end before the cutoff",
+    ax.set(title="At midnight, the last completed hour at JFK has 297 pickups",
            xlabel="Hour, UTC (the cutoff is 05:00 UTC on January 8, midnight in New York)", ylabel="Pickups")
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
     ax.legend(loc="upper left", bbox_to_anchor=(1, 1), frameon=False)
@@ -119,24 +157,32 @@ def cutoff_picture(table):
 def split_timeline(table):
     summary = pd.read_csv(DATA / "03_split_summary.csv").set_index("split")
     assert summary["n_rows"].tolist() == [32_532, 8_928, 8_640]
-    local = table["target_hour_utc"].dt.tz_convert(NEW_YORK).dt.tz_localize(None)
-    daily = table.groupby(local.dt.floor("D"))["pickup_count"].sum() / 1000
+    targets = table.loc[table["model_eligible"], "target_hour_utc"]
+    local_days = targets.dt.tz_convert(NEW_YORK).dt.tz_localize(None).dt.floor("D")
+    daily = local_days.value_counts().sort_index()
+    assert daily.loc["2023-03-12"] == 276 and daily.max() == 288
     spans = [
-        ("2023-01-01", "2023-01-08", "0.85", ""),
-        ("2023-01-08", "2023-05-01", "#8ab6d6", f"Train\n{summary.loc['train', 'n_rows']:,} rows\nexplore and fit"),
-        ("2023-05-01", "2023-06-01", "#f2c14e", f"Validation\n{summary.loc['validation', 'n_rows']:,} rows\nchoose and freeze"),
-        ("2023-06-01", "2023-07-01", "#e07a5f", f"Test\n{summary.loc['test', 'n_rows']:,} rows\nscore once"),
+        ("2023-01-08", "2023-05-01", "#8ab6d6", "train", "explore and fit"),
+        ("2023-05-01", "2023-06-01", "#f2c14e", "validation", "choose and freeze"),
+        ("2023-06-01", "2023-07-01", "#e07a5f", "test", "score once"),
     ]
     fig, ax = plt.subplots(figsize=(10, 3.8), layout="constrained")
-    ax.plot(daily.index, daily.values, color="black", linewidth=1)
+    ax.bar(daily.index, daily.values, width=1, align="edge", color="0.35")
     top = daily.max() * 1.45
-    for start, end, color, label in spans:
+    ax.axvspan(pd.Timestamp("2023-01-01"), pd.Timestamp("2023-01-08"), color="0.93", linewidth=0)
+    for start, end, color, split, purpose in spans:
         start, end = pd.Timestamp(start), pd.Timestamp(end)
+        count = daily[(daily.index >= start) & (daily.index < end)].sum()
+        assert count == summary.loc[split, "n_rows"]
+        label = f"{split.title()}\n{count:,} rows\n{purpose}"
         ax.axvspan(start, end, color=color, alpha=0.45, linewidth=0)
         ax.text(start + (end - start) / 2, top * 0.97, label, ha="center", va="top", fontsize=10)
     ax.text(pd.Timestamp("2023-01-04 12:00"), top * 0.97, "history only", rotation=90, ha="center", va="top", fontsize=10)
-    ax.set(title="The target hour assigns each row: January to April fit, May chooses, June tests",
-           xlabel="Target day (New York)", ylabel="Pickups per day, 12 zones (thousands)",
+    ax.annotate("March 12 has 23 hours", xy=(pd.Timestamp("2023-03-12 12:00"), 276),
+                xytext=(pd.Timestamp("2023-02-15"), 170), color="white",
+                arrowprops={"arrowstyle": "->", "color": "white"})
+    ax.set(title="Each eligible target hour contributes one row per zone",
+           xlabel="Target day (New York)", ylabel="Eligible rows per day, 12 zones", yticks=[0, 96, 192, 288],
            ylim=(0, top), xlim=(pd.Timestamp("2023-01-01"), pd.Timestamp("2023-07-01")))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
     save(fig, "taxi_split_timeline.png")
@@ -161,13 +207,13 @@ def build_pipeline(model):
 
 
 def forest():
-    return RandomForestRegressor(n_estimators=100, min_samples_leaf=3, random_state=217)
+    return RandomForestRegressor(n_estimators=100, min_samples_leaf=3, random_state=217, n_jobs=1)
 
 
 def validation_candidates(X_train, y_train, X_validation, y_validation):
     candidates = {
-        "ridge_alpha_0.1": Ridge(alpha=0.1), "ridge_alpha_10": Ridge(alpha=10.0),
-        "ridge_alpha_1000": Ridge(alpha=1000.0), "random_forest": forest(),
+        "ridge_alpha_0.1": Ridge(alpha=0.1, random_state=217), "ridge_alpha_10": Ridge(alpha=10.0, random_state=217),
+        "ridge_alpha_1000": Ridge(alpha=1000.0, random_state=217), "random_forest": forest(),
     }
     may_mae = {"weekly_baseline": mean_absolute_error(y_validation, X_validation["lag_168"])}
     for name, model in candidates.items():
@@ -205,17 +251,19 @@ def hourly_error(june):
     hours = june.groupby(june["local_time"].dt.hour).agg(
         mean_count=("actual", "mean"), weekly_rule=("weekly_rule_miss", "mean"), forest=("forest_miss", "mean"))
     hours["share"] = 100 * hours["forest"] / hours["mean_count"]
+    hours["weekly_share"] = 100 * hours["weekly_rule"] / hours["mean_count"]
     print(hours.round(1))
     assert hours["share"].nlargest(6).index.sort_values().tolist() == [0, 1, 2, 3, 4, 5]
-    assert hours.loc[4].round(1).tolist() == [12.4, hours.loc[4, "weekly_rule"].round(1), 3.9, 31.2]
+    assert hours.loc[4, ["mean_count", "forest", "share"]].round(1).tolist() == [12.4, 3.9, 31.2]
     fig, axes = plt.subplots(2, 1, figsize=(8, 5.6), sharex=True, layout="constrained")
     axes[0].plot(hours.index, hours["weekly_rule"], "--o", color="0.4", label="Weekly rule")
     axes[0].plot(hours.index, hours["forest"], "-o", color=TEAL, label="Random forest")
     axes[0].set(title="June: both forecasts miss by the fewest pickups overnight", ylabel="MAE (pickups)")
     axes[0].legend(frameon=False)
+    axes[1].plot(hours.index, hours["weekly_share"], "--o", color="0.4")
     axes[1].plot(hours.index, hours["share"], "-o", color=TEAL)
-    axes[1].set(title="Overnight, that small miss is a quarter to a third of the mean count",
-                ylabel="Forest MAE,\npercent of mean count", xlabel="Target hour (New York)", xticks=range(0, 24, 3))
+    axes[1].set(title="At 03:00, those errors reach 48% and 37% of the mean count",
+                ylabel="MAE as a percent\nof the mean count", xlabel="Target hour (New York)", xticks=range(0, 24, 3))
     save(fig, "taxi_hourly_error.png")
 
 
@@ -234,6 +282,7 @@ def jfk_week(june):
 
 
 if __name__ == "__main__":
+    project_workflow()
     table = pd.read_parquet(MODEL_TABLE)
     coverage(table)
     cutoff_picture(table)

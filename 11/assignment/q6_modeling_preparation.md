@@ -22,6 +22,9 @@ A random split would let future weather into training. Keep only the eligible fo
 ## 6.1 Setup
 
 ```python
+# These are the same helpers used in the Lecture 11 demos.
+import project_utils as utils
+
 from pathlib import Path
 
 import pandas as pd
@@ -88,5 +91,17 @@ SUMMARY_COLUMNS = ["split", "n_rows", "target_start", "target_end", "n_features"
 - [ ] The splits use target times and the exact local boundaries.
 - [ ] Each X and y pair lists the same `row_id` values in the same order.
 - [ ] X holds the identifiers and all 18 numeric predictors; `n_features` counts all 19 predictors.
+
+```python
+display(utils.check_files([
+    "output/q6_X_train.csv",
+    "output/q6_X_validation.csv",
+    "output/q6_X_test.csv",
+    "output/q6_y_train.csv",
+    "output/q6_y_validation.csv",
+    "output/q6_y_test.csv",
+    "output/q6_split_summary.csv",
+]))
+```
 
 Next: [`q7_modeling.ipynb`](q7_modeling.ipynb)
