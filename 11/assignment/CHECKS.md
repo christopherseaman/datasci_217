@@ -38,7 +38,7 @@ Automated checks read 25 CSVs and 3 PNGs in `output/`. They compare values again
 ## How the files are read
 
 - Line endings, a byte-order mark, spaces around a value or a header name, blank lines, and a missing final newline do not matter. Neither do column order, extra columns, a leading column of row numbers, or row order: rows are matched by their key (station and time, `row_id`, `split`, `model`, and so on).
-- Numbers are compared as numbers, so `2`, `2.0`, and `2.00` are the same, and a value rounded to two decimals or more passes (percentages to one decimal). Counts must be exact.
+- Keep full precision when saving CSVs. The checks accept two decimal places for measurements and one for percentages. Counts must be exact. Consistently rounding measurements to tenths costs points only at the first affected check.
 - Times are compared as instants: `2024-07-01 05:00:00+00:00`, `2024-07-01T05:00:00Z`, and `2024-07-01 00:00:00-05:00` are the same hour. In `q1_station_coverage.csv` and `q6_split_summary.csv`, a time written without an offset may be either UTC or Chicago local time.
 - `True`/`False`, `true`/`false`, `1`/`0`, and `yes`/`no` all read as booleans; an empty field, `NaN`, and `<NA>` all read as missing. Labels such as station names, `model`, `split`, `role`, and `result` may use any letter case.
 - You may use a fraction for `missing_pct`, population standard deviation (`ddof=0`) or an unnamed first column in `q5_correlations.csv`. Your regressor’s name can replace `student_model`.

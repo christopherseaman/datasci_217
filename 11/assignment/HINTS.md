@@ -13,6 +13,7 @@ These suggestions are optional. The [requirements](assignment.md) define the res
 ## Q1: Release Audit and Coverage
 
 - Read the expected values from `data/release_manifest.json` with `json.load()` (Lecture 07). Measure the observed name, hash, and size as Lecture 05's "Fingerprint the source file" snippet does.
+- Demo 1, step 2 shows the audit layout. Step 6 builds a table from a list of dictionaries. For each entry in `AUDIT_CHECKS`, compare `expected` with `observed` to set `passed`.
 - Join the column names in file order with `str.join`, using `|` as the separator (Lecture 02's "String Methods" card).
 - Which Chicago clock readings are impossible to place uniquely on a UTC timeline? Lecture 09’s “Flag Clock-Change Timestamps” snippet covers `tz_localize` and `NaT`.
 - A station may miss the first or last hour. Compare its observed range with the release endpoints before counting expected hours (Lecture 11 Demo 1, step 3).
@@ -50,7 +51,7 @@ These suggestions are optional. The [requirements](assignment.md) define the res
 - Do all three outputs use the same eligible training targets?
 - Convert the target time to Chicago time with `.dt.tz_convert`, then read `.dt.year`, `.dt.month`, and `.dt.hour` (Lecture 09).
 - Lecture 08’s “GroupBy Aggregation” card shows how to name several summaries of one column.
-- `.corr()` on the seven columns returns the square matrix in column order (Lecture 07).
+- `.corr()` on the seven columns returns the square matrix in column order (Lecture 07). For a heatmap like Demo 3’s, include `import seaborn as sns` from its setup cell.
 - A line can show change over months. A second panel can compare typical temperatures by local hour. Would separate station lines change your interpretation?
 - Which two values quantify the pattern you see? What evidence would establish whether a correlated predictor improves a forecast?
 
@@ -63,10 +64,10 @@ These suggestions are optional. The [requirements](assignment.md) define the res
 
 ## Q7: Train-Fitted Pipeline
 
-- Possible candidates include `LinearRegression`, `Ridge` and `RandomForestRegressor`. Two different `alpha` values for `Ridge` also let you compare how strongly the model shrinks its coefficients.
+- Possible candidates include `LinearRegression(n_jobs=1)`, `Ridge(random_state=217)` and `RandomForestRegressor(random_state=217, n_jobs=1)`. Two different `alpha` values for `Ridge` also let you compare how strongly the model shrinks its coefficients.
+- For another regressor, check `get_params()`. Set `random_state=217` and `n_jobs=1` wherever supported.
 - [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) shows a pipeline with mixed columns. Which rows should supply the medians used to fill validation gaps?
 - The [taxi comparison](https://github.com/christopherseaman/datasci_217/blob/main/11/demo/04_modeling.md) in Demo 4, step 2 keeps the benchmark separate from candidate selection. How large is the MAE difference between your candidates in °C?
-- Check `get_params` for supported settings. For example, `LinearRegression` accepts `n_jobs` but has no `random_state` parameter.
 - RMSE has the same units as MAE. A negative R2 is possible. See Lecture 10’s “Baselines and Error Metrics”.
 - `utils.save_model_spec` reads the regressor from the last step of your selected pipeline (Lecture 11 Demo 4, step 3). Do the saved settings match your choice in section 7.2?
 - With `scoring="neg_mean_absolute_error"`, `result.importances_mean` is positive when shuffling a feature makes MAE worse (Lecture 11 Demo 4, step 3).

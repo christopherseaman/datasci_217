@@ -34,7 +34,7 @@ features = pd.read_csv("output/q4_features.csv")
 for column in ["cutoff_timestamp_utc", "target_timestamp_utc"]:
     features[column] = pd.to_datetime(features[column], utc=True)
 
-FIXED_PREDICTORS = [
+FEATURE_COLUMNS = [
     "station_name", "air_temperature_c_t", "relative_humidity_pct_t",
     "interval_rain_mm_t", "wind_speed_mps_t", "maximum_wind_speed_mps_t",
     "barometric_pressure_hpa_t", "solar_radiation_w_m2_t",
@@ -47,7 +47,7 @@ FIXED_PREDICTORS = [
 ID_COLUMNS = [
     "row_id", "station_name", "cutoff_timestamp_utc", "target_timestamp_utc",
 ]
-X_COLUMNS = ID_COLUMNS + FIXED_PREDICTORS[1:]
+X_COLUMNS = ID_COLUMNS + FEATURE_COLUMNS[1:]
 Y_COLUMNS = ["row_id", "target_air_temperature_c"]
 ```
 

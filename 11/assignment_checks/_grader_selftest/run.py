@@ -156,7 +156,7 @@ def check_csv_boundaries(root: Path) -> None:
 # An independent answer, written the way a student would write it.
 
 
-def solve(root: Path) -> None:
+def solve(root: Path, *, ambiguous: str | bool = "NaT") -> None:
     out = root / "output"
     out.mkdir(parents=True, exist_ok=True)
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -173,7 +173,7 @@ def solve(root: Path) -> None:
                    "passed": str(expected[key]) == str(observed[key])} for key in observed]).to_csv(
         out / "q1_release_audit.csv", index=False)
 
-    local = pd.to_datetime(raw["measurement_timestamp"]).dt.tz_localize(TZ, ambiguous="NaT", nonexistent="NaT")
+    local = pd.to_datetime(raw["measurement_timestamp"]).dt.tz_localize(TZ, ambiguous=ambiguous, nonexistent="NaT")
     start, end = pd.Timestamp("2022-01-01", tz=TZ), pd.Timestamp("2025-01-01", tz=TZ)
     hours = pd.date_range(start.tz_convert("UTC"), end.tz_convert("UTC"), freq="h", inclusive="left")
     keep = local.notna() & raw["station_name"].isin(manifest["stations"])
@@ -610,6 +610,47 @@ def mutations() -> list[tuple[str, str, object, dict[str, int]]]:
     ]
 
 
+def check_precision(case: Path) -> None:
+    """A shared CSV precision setting costs points once. Unrelated errors still count."""
+    out = case / "output"
+    for path in out.glob("*.csv"):
+        frame = pd.read_csv(path, float_precision="round_trip")
+        if path.name == "q5_monthly_station_summary.csv":
+            n = frame["n_observed"]
+            frame["std_air_temperature_c"] *= np.sqrt((n - 1) / n)  # permitted population standard deviation
+        frame.to_csv(path, index=False, float_format="%.1f")
+    result, _ = checker(case)
+    first = next(name for name, _, _ in grading.CHECKS if name.startswith("Q2 q2_cleaned_observations.csv: solar"))
+    assert losses(result) == {first: 1}, details(result)
+    assert "Save at least two decimals" in details(result), details(result)
+    for question in ("Q4", "Q5", "Q7", "Q8"):
+        assert any(t["test-name"].startswith(question) and "Same cause as Q2" in t["detail"]
+                   for t in result["tests"]), details(result)
+
+    # A value close to the target still needs to equal its nearest tenth.
+    for filename, column, change in (
+        ("q4_features.csv", "target_hour_sin", lambda x: x - 0.01),
+        ("q5_monthly_station_summary.csv", "n_observed", lambda x: x + 1),
+        ("q7_validation_metrics.csv", "mae", lambda x: x + 0.03),
+        ("q8_test_predictions.csv", "model_error", lambda x: x + 0.2),
+    ):
+        path = out / filename
+        frame = pd.read_csv(path)
+        frame.loc[0, column] = change(frame.loc[0, column])
+        if column == "model_error":
+            frame.loc[1:3, "model_absolute_error"] = (frame.loc[1:3, "model_error"].abs() + 0.1).round(1)
+        frame.to_csv(path, index=False)
+    result, _ = checker(case)
+    assert losses(result) == {
+        first: 1,
+        "Q4 q4_features.csv: wind direction, target hour, and target day-of-year sine and cosine": 1,
+        "Q5 q5_monthly_station_summary.csv": 1,
+        "Q7 q7_validation_metrics.csv": 1,
+        "Q8 q8_test_predictions.csv: model_error": 1,
+        "Q8 q8_test_predictions.csv: model_absolute_error": 1,
+    }, details(result)
+
+
 def check_predictions_and_report(case: Path) -> None:
     """Check the Q7 to Q9 files against isolated changes to the saved evidence."""
     out = case / "output"
@@ -670,6 +711,34 @@ def check_predictions_and_report(case: Path) -> None:
         assert check(sub, 2)[0] == 1, check(sub, 2)
 
 
+def check_ambiguous_hours(case: Path) -> None:
+    """Q1 counts the repeated Chicago hour that Q2 keeps at both stations."""
+    solve(case, ambiguous=False)
+    result, _ = checker(case)
+    same_cause = "Same cause as the q1_station_coverage.csv check"
+    assert losses(result) == {"Q1 q1_station_coverage.csv": 1}, details(result)
+    assert details(result).count(same_cause) == 1, details(result)
+
+    path = case / "output/q2_cleaned_observations.csv"
+    clean = pd.read_csv(path, dtype=str, keep_default_na=False)
+    for rows, problem in ((clean.iloc[1:], "missing"), (pd.concat([clean, clean.head(1)]), "repeat")):
+        rows.to_csv(path, index=False)
+        score, detail = grading.check_clean_rows(grading.Submission(case), 2)
+        assert score == 1 and problem in detail and same_cause in detail, detail
+    clean.to_csv(path, index=False)
+
+    # Equal totals across stations cannot explain a different number of extra rows at each station.
+    path = case / "output/q1_station_coverage.csv"
+    coverage = pd.read_csv(path)
+    coverage["observed_hours"] += [1, -1]
+    coverage["missing_hours"] -= [1, -1]
+    coverage.to_csv(path, index=False)
+    sub = grading.Submission(case)
+    assert grading.check_coverage(sub, 2)[0] == 1
+    score, detail = grading.check_clean_rows(sub, 2)
+    assert score == 1 and same_cause not in detail, detail
+
+
 def run() -> None:
     SCRATCH.mkdir(exist_ok=True)
     handout_files = {path.relative_to(HANDOUT).as_posix() for path in HANDOUT.rglob("*")
@@ -701,10 +770,12 @@ def run() -> None:
         spec_root = base / "model-spec-validation"
         (spec_root / "output").mkdir(parents=True)
         from sklearn.ensemble import RandomForestRegressor
+        from sklearn.linear_model import LinearRegression
         for module, cls, parameters, expected in (
             ("sklearn.fake_module", "FakeRegressor", {}, 3),
             ("sklearn", "Ridge", {"random_state": 217}, 3),
             ("sklearn.ensemble", "RandomForestRegressor", {}, 3),
+            ("sklearn.linear_model", "LinearRegression", LinearRegression(n_jobs=1).get_params(), 4),
             ("SKLEARN.ENSEMBLE", "RANDOMFORESTREGRESSOR",
              RandomForestRegressor(random_state=217, n_jobs=1).get_params(deep=False), 4),
         ):
@@ -759,6 +830,9 @@ def run() -> None:
 
         check_predictions_and_report(copy(correct, base / "prediction-and-report-cases"))
         print("Q7 and Q8 score prediction mistakes once. Q9 checks formatted headers, labels and four rows.")
+
+        check_precision(copy(correct, base / "one-decimal"))
+        print("One-decimal CSVs lose one point. Independent feature, count, metric and residual errors still count.")
 
         loose = copy(correct, base / "loose")
         loosen(loose)
@@ -818,6 +892,9 @@ def run() -> None:
         result, _ = checker(kept)
         assert losses(result) == {"Q2 q2_cleaned_observations.csv: rows": 1}, details(result)
         print("a kept ambiguous row that the audit also records: -1, in the cleaned rows only")
+
+        check_ambiguous_hours(base / "ambiguous-in-both")
+        print("Q1 and Q2 count the same ambiguous hours once. Independent row errors still cost points.")
 
         # A panel that drops the hours without a source row (an inner join), carried into Q4: charged once, in Q3.
         dropped = copy(correct, base / "panel-without-gaps")

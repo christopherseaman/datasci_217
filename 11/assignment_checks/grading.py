@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import ast
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import io
 import inspect
@@ -710,6 +710,15 @@ class Submission:
     def __init__(self, root: Path):
         self.root = root
         self._cache: dict[str, object] = {}
+        self.rounded_in = ""
+        self.rounded_here = False
+
+    def repeated_rounding(self, count: int) -> bool:
+        """One discrepant cell alone gives no evidence of a shared CSV precision setting."""
+        if count < 2:
+            return False
+        self.rounded_here = True
+        return bool(self.rounded_in)
 
     def cached(self, key: str, build: Callable[[], object]) -> object:
         if key not in self._cache:
@@ -835,6 +844,11 @@ def same(got, want, kind: str = "number", tolerance: float = TOLERANCE) -> np.nd
     return both_missing | close | (got == want)
 
 
+def nearest_tenth(got, want):
+    """Accept either nearest tenth on a tie. Other decimal values retain the usual tolerance."""
+    return np.isfinite(got) & (got == np.round(got, 1)) & (np.abs(got - want) <= 0.05 + 1e-10)
+
+
 @dataclass
 class ColumnResult:
     right: int
@@ -881,13 +895,15 @@ LABELS = {"number": number_label, "exact": number_label, "time": time_label, "te
 
 
 def compare_column(found: Keyed, column: str, candidates: list[pd.DataFrame | None], kind: str,
-                   parse, name: str, tolerance: float = TOLERANCE, label=None) -> ColumnResult:
+                   parse, name: str, tolerance: float = TOLERANCE, label=None,
+                   sub: Submission | None = None) -> ColumnResult:
     """Compare one submitted column with each candidate expectation over the rows both have; keep the best."""
     if column not in found.unique.columns:
         return ColumnResult(0, 1, f"column {column} is missing from output/{name}")
     got_all, invalid_all = found.parsed(column, parse)
     label = label or LABELS[kind]
     best: ColumnResult | None = None
+    rounded = 0
     for candidate in candidates:
         if candidate is None or column not in candidate.columns or not len(candidate):
             continue
@@ -902,6 +918,10 @@ def compare_column(found: Keyed, column: str, candidates: list[pd.DataFrame | No
             right = same(got, want, kind, tolerance) & ~invalid
             detail = ""
             if not right.all():
+                if sub is not None and kind == "number":
+                    tenths = nearest_tenth(got, want) & ~invalid
+                    if (tenths | (right & np.isnan(got))).all():
+                        rounded = max(rounded, int((~right).sum()))
                 first = int(np.flatnonzero(~right)[0])
                 shown = found.unique[column].iloc[positions[first]] or "an empty cell"
                 detail = (f"{column} differs in {int((~right).sum()):,} of {len(shared):,} rows; first at "
@@ -911,6 +931,8 @@ def compare_column(found: Keyed, column: str, candidates: list[pd.DataFrame | No
             best = result
         if best.ok:
             break
+    if best and not best.ok and sub is not None and sub.repeated_rounding(rounded):
+        return ColumnResult(best.total, best.total, "")
     return best or ColumnResult(0, 1, f"no expected values are available for {column}")
 
 
@@ -971,8 +993,7 @@ def proportional(points: int, right: int, total: int) -> int:
     return points if right >= total else points * right // total
 
 
-def cell_matches(cell: str, want, kind: str, candidate: pd.DataFrame | None = None, key=None,
-                 column: str = "") -> bool:
+def cell_matches(cell: str, want, kind: str) -> bool:
     series = text_series([cell])
     if kind == "time":
         return int(want) in (int(instants(series, "utc")[0]), int(instants(series, "local")[0]))
@@ -980,18 +1001,22 @@ def cell_matches(cell: str, want, kind: str, candidate: pd.DataFrame | None = No
         value = numbers(series.str.replace(r"\s*%$", "", regex=True))[0]  # 99.5% reads as 99.5
         return bool(same(value, [want], "number", PERCENT_TOLERANCE)[0]
                     or same(value, [want / 100], "number", PERCENT_TOLERANCE / 100)[0])
-    value = numbers(series)[0]
-    if same(value, [want], kind)[0]:
+    return bool(same(numbers(series)[0], [want], kind)[0])
+
+
+def matches_tenth(value: float, row: pd.Series, column: str) -> bool:
+    """A rounded prediction can shift a recomputed metric across a rounding boundary."""
+    if nearest_tenth(value, row[column]):
         return True
-    if column == "std_air_temperature_c" and candidate is not None and "std_population" in candidate.columns:
-        return bool(same(value, [candidate.loc[key, "std_population"]], "number")[0])
-    return False
+    if column + "_min" not in row or value != np.round(value, 1):
+        return False
+    return row[column + "_min"] - 0.05 <= value <= row[column + "_max"] + 0.05
 
 
 def cells_check(points: int, table: Table, keys: pd.Series, candidates: list[pd.DataFrame | None],
                 columns: dict[str, str], expected_keys, name: str, task: str, advice: str,
                 unverifiable: frozenset = frozenset(), extra_rows_cost: bool = False,
-                hint: Callable[[list, bool], str] | None = None) -> tuple[int, str]:
+                hint: Callable[[list, bool], str] | None = None, sub: Submission | None = None) -> tuple[int, str]:
     """Score every (row, column) cell of a small table against any candidate.
 
     A (key, column) cell in `unverifiable`, which no file can check, needs only hold a finite number. An extra row,
@@ -1002,6 +1027,7 @@ def cells_check(points: int, table: Table, keys: pd.Series, candidates: list[pd.
     """
     rows = keyed(table.frame, keys).unique
     right, total, problems, wrong = 0, 0, [], []
+    rounded = []
     for key in expected_keys:
         for column, kind in columns.items():
             total += 1
@@ -1015,15 +1041,27 @@ def cells_check(points: int, table: Table, keys: pd.Series, candidates: list[pd.
                 else:
                     problems.append(f"{describe_key(key)} {column}: expected a number, found {cell or 'an empty cell'}")
                 continue
-            if any(candidate is not None and key in candidate.index and column in candidate.columns
-                   and cell_matches(cell, candidate.loc[key, column], kind, candidate, key, column)
-                   for candidate in candidates):
+            options = [candidate for candidate in candidates if candidate is not None
+                       and key in candidate.index and column in candidate.columns]
+            if any(cell_matches(cell, candidate.loc[key, column], kind) for candidate in options):
                 right += 1
             else:
                 reference_value = candidates[0].loc[key, column] if key in candidates[0].index else None
                 shown = time_label(reference_value) if kind == "time" else number_label(reference_value)
-                problems.append(f"{describe_key(key)} {column}: expected {shown}, found {cell or 'an empty cell'}")
+                problem = f"{describe_key(key)} {column}: expected {shown}, found {cell or 'an empty cell'}"
+                if sub is not None and kind == "number":
+                    value = numbers(text_series([cell]))[0][0]
+                    if any(matches_tenth(value, candidate.loc[key], column) for candidate in options):
+                        rounded.append((key, column, cell, problem))
+                        continue
+                problems.append(problem)
                 wrong.append((key, column, cell))
+    if sub is not None and sub.repeated_rounding(len(rounded)):
+        right += len(rounded)
+    else:
+        for key, column, cell, problem in rounded:
+            wrong.append((key, column, cell))
+            problems.append(problem)
     # Missing keys already lose their cells. Count surplus rows, including blank or repeated keys, once.
     if extra_rows_cost and len(table.frame) > len(expected_keys):
         extra = len(table.frame) - len(expected_keys)
@@ -1250,7 +1288,8 @@ def check_coverage(sub: Submission, points: int) -> tuple[int, str]:
                "coverage_pct": "percent", "first_timestamp": "time", "last_timestamp": "time"}
     return cells_check(points, table, station_key(table.text("station_name")), [expected], columns,
                        expected.index, name, task,
-                       "Count hours from the valid localized station-hour keys over the full release window")
+                       "Count each station's hours over the full release window. Exclude ambiguous Chicago times "
+                       "with ambiguous='NaT' when localizing")
 
 
 def png_check(name: str):
@@ -1284,13 +1323,43 @@ def _clean_found(sub: Submission) -> tuple[Keyed | None, str]:
     return sub.cached("found:clean", build) or (None, unreadable("q2_cleaned_observations.csv"))
 
 
+def _ambiguous_hours_in_coverage(sub: Submission, present: pd.Index, expected: pd.Index) -> list[str]:
+    """Match the extra Chicago hours in Q2 to both Q1 counts at each station."""
+    ref = reference()
+    # Only the six ambiguous times have unique keys in this release but no valid UTC instant.
+    extra = present.difference(expected).intersection(ref.release.index)
+    if extra.empty:
+        return []
+    table, _ = sub.table("q1_station_coverage.csv")
+    if table is None or table.missing(["station_name", "observed_hours", "missing_hours"]):
+        return []
+    coverage = keyed(table.frame, station_key(table.text("station_name"))).unique
+    matched = []
+    for station, row in ref.summary.iterrows():
+        keys = extra[extra.str.startswith(f"{station}|W")]
+        if (len(keys) and station in coverage.index
+                and is_number(coverage.loc[station, "observed_hours"], row["observed_hours"] + len(keys))
+                and is_number(coverage.loc[station, "missing_hours"], row["missing_hours"] - len(keys))):
+            matched.extend(keys)
+    return matched
+
+
 def check_clean_rows(sub: Submission, points: int) -> tuple[int, str]:
     found, problem = _clean_found(sub)
     if found is None:
         return 0, problem
-    return rows_check(points, found, sub.cached("ref:clean", _reference_clean).index, "q2_cleaned_observations.csv",
-                      "release rows with a valid station and a valid local time (only the six ambiguous "
-                      "fall-back rows are rejected)", "Q2 section 2.2")
+    expected = sub.cached("ref:clean", _reference_clean).index
+    matched = _ambiguous_hours_in_coverage(sub, found.unique.index, expected)
+    if matched:
+        # Ignore each matched key once. Duplicate and unreadable rows still count against Q2.
+        found = replace(found, unique=found.unique.drop(matched))
+    score, detail = rows_check(points, found, expected, "q2_cleaned_observations.csv",
+                               "release rows with a valid station and a valid local time (only the six ambiguous "
+                               "fall-back rows are rejected)", "Q2 section 2.2")
+    if matched:
+        detail = (f"Same cause as the q1_station_coverage.csv check. Only Q1 deducts points for the "
+                  f"ambiguous Chicago times kept here ({len(matched)} rows). {detail}").strip()
+    return score, detail
 
 
 def check_clean_utc(sub: Submission, points: int) -> tuple[int, str]:
@@ -1312,7 +1381,7 @@ def clean_columns_check(columns: list[str], rule: str):
         if found is None:
             return 0, problem
         expected = sub.cached("ref:clean", _reference_clean)
-        results = [compare_column(found, column, [expected], "number", numbers, "q2_cleaned_observations.csv")
+        results = [compare_column(found, column, [expected], "number", numbers, "q2_cleaned_observations.csv", sub=sub)
                    for column in columns]
         right = sum(result.ok for result in results)
         if right == len(results):
@@ -1446,7 +1515,7 @@ def check_panel_sensors(sub: Submission, points: int) -> tuple[int, str]:
     if found is None:
         return 0, problem
     candidates = _panel_candidates(sub)
-    results = [compare_column(found, column, candidates, "number", numbers, "q3_hourly_panel.csv")
+    results = [compare_column(found, column, candidates, "number", numbers, "q3_hourly_panel.csv", sub=sub)
                for column in SENSOR_COLUMNS]
     right = sum(result.ok for result in results)
     if right == len(results):
@@ -1600,7 +1669,7 @@ def feature_check(columns: list[str], rule: str, own: bool | list[str] = True, k
         candidates = _feature_candidates(sub)
         derived = _feature_derived(sub)
         results = [compare_column(found, column, (candidates if column in own_columns else candidates[:1]) + derived,
-                                  kind, parse, "q4_features.csv", label=label)
+                                  kind, parse, "q4_features.csv", label=label, sub=sub)
                    for column in columns]
         right = sum(result.ok for result in results)
         if right == len(results):
@@ -1726,9 +1795,11 @@ def check_monthly(sub: Submission, points: int) -> tuple[int, str]:
                     "a UTC-midnight or earlier boundary drops its last hours")
         return ""
     # A month after the training period shows validation or test rows in the summary, so extra rows cost here.
-    return cells_check(points, table, keys, [reference().monthly, own], columns, reference().monthly.index, name,
+    monthly = [frame for frame in (reference().monthly, own) if frame is not None]
+    both = monthly + [frame.assign(std_air_temperature_c=frame["std_population"]) for frame in monthly]
+    return cells_check(points, table, keys, both, columns, reference().monthly.index, name,
                        task, "Summarize the target temperatures of the eligible training rows by station and by the "
-                             "target's local year and month", extra_rows_cost=True, hint=hint)
+                             "target's local year and month", extra_rows_cost=True, hint=hint, sub=sub)
 
 
 def check_correlations(sub: Submission, points: int) -> tuple[int, str]:
@@ -1748,7 +1819,7 @@ def check_correlations(sub: Submission, points: int) -> tuple[int, str]:
     return cells_check(points, table, keys, [reference().correlations, own],
                        {column: "number" for column in CURRENT_FEATURES}, CURRENT_FEATURES, name, task,
                        "Save the training rows' Pearson correlation matrix of the seven current predictors, with "
-                       "its row labels in a first column named feature")
+                       "its row labels in a first column named feature", sub=sub)
 
 
 # Q6
@@ -1826,7 +1897,7 @@ def check_x_values(sub: Submission, points: int) -> tuple[int, str]:
             continue
         candidates = _split_candidates(sub, split)
         for column, kind, parse in X_COLUMNS:
-            result = compare_column(found, column, candidates, kind, parse, name)
+            result = compare_column(found, column, candidates, kind, parse, name, sub=sub)
             right += result.ok
             if not result.ok:
                 details.append(f"{name}: {result.detail}")
@@ -1856,7 +1927,7 @@ def check_y(sub: Submission, points: int) -> tuple[int, str]:
                                    "Q6 section 6.3", alternatives, split_rows_hint(split))
         right += score
         details.append(detail)
-        result = compare_column(found, TARGET, candidates, "number", numbers, name)
+        result = compare_column(found, TARGET, candidates, "number", numbers, name, sub=sub)
         right += result.ok
         if not result.ok:
             details.append(f"output/{name}: {result.detail}; copy {TARGET} from q4_features.csv (Q6 section 6.3)")
@@ -1986,7 +2057,7 @@ def prediction_check(name: str, split: str, part: str):
         if part == "copied":
             results = [compare_column(found, "station_name", candidates, "text", parse_station, name),
                        compare_column(found, "target_timestamp_utc", candidates, "time", parse_time, name),
-                       *(compare_column(found, column, candidates, "number", numbers, name)
+                       *(compare_column(found, column, candidates, "number", numbers, name, sub=sub)
                          for column in ("actual", "persistence_prediction"))]
             right = sum(result.ok for result in results)
             if right == len(results):
@@ -2040,6 +2111,19 @@ def prediction_check(name: str, split: str, part: str):
             ok |= same(value, option) & ~invalid & np.isfinite(option)
         if ok.all():
             return points, ""
+        # Independently rounded forecasts and errors each lose up to 0.05. Their intervals must overlap
+        # for the same actual, including the full-precision actual from the release.
+        rounded = np.zeros(len(value), dtype=bool)
+        for option in options:
+            rounded |= nearest_tenth(value, option)
+        if table.has("model_prediction") and (part == "model_error" or not table.has("model_error")):
+            for option in options[:1 + len(candidates)]:
+                rounded |= ((value == np.round(value, 1)) & (prediction == np.round(prediction, 1))
+                            & (np.abs(value - option) < 0.1 - 1e-10))
+        if sub.repeated_rounding(int((~ok & rounded & ~invalid).sum())):
+            ok |= rounded & ~invalid
+            if ok.all():
+                return points, ""
         meaning = "model_prediction minus actual" if part == "model_error" else "the absolute value of model_error"
         cause = ""
         computable = np.isfinite(error)
@@ -2075,7 +2159,17 @@ def _metric_candidates(sub: Submission, predictions_name: str, split: str, by_st
             columns = {"persistence_baseline": group["persistence_prediction"].to_numpy(dtype=float)}
             if has_model:
                 columns["student_model"] = group["model_prediction"].to_numpy(dtype=float)
-            for model, row in metric_rows(group["actual"].to_numpy(dtype=float), columns).items():
+            actual = group["actual"].to_numpy(dtype=float)
+            for model, row in metric_rows(actual, columns).items():
+                forecast = columns[model]
+                if model == "student_model" and np.isfinite(forecast).all() and (forecast == forecast.round(1)).all():
+                    # Each saved forecast can be off by 0.05. Bound the scores before rounding the scores too.
+                    distance = np.abs(forecast - actual)
+                    bounds = metric_rows(actual, {"near": actual + np.maximum(distance - 0.05, 0),
+                                                  "far": actual + distance + 0.05})
+                    for metric in METRICS:
+                        low, high = sorted((bounds["near"][metric], bounds["far"][metric]))
+                        row[metric + "_min"], row[metric + "_max"] = low, high
                 values[f"{model}|{station}" if by_station else model] = row
         candidates.append(pd.DataFrame.from_dict(values, orient="index"))
     return candidates
@@ -2180,7 +2274,7 @@ def metrics_check(name: str, predictions_name: str, split: str, by_station: bool
         score, detail = cells_check(points, table, keys, candidates + (_squared(candidates) if repeated else []),
                                     {"mae": "number", "rmse": "number", "r2": "number", "n": "exact"}, expected,
                                     name, task, f"Compute MAE, RMSE, R2, and n from the rows of {predictions_name}",
-                                    unverifiable, extra_rows_cost=split == "test", hint=hint)
+                                    unverifiable, extra_rows_cost=split == "test", hint=hint, sub=sub)
         if repeated:
             same_cause = (f"Same cause as the {charged} check: rmse here is again the MSE, which is charged there "
                           f"and costs nothing here; take np.sqrt(mean_squared_error(...)) in both")
@@ -2385,8 +2479,16 @@ def grade_submission(submission_dir: str | Path) -> dict:
     submission = Submission(Path(submission_dir).resolve())
     tests = []
     for name, points, check in CHECKS:
+        submission.rounded_here = False
         try:
             score, detail = check(submission, points)
+            if submission.rounded_here:
+                if submission.rounded_in:
+                    detail = (f"{detail} Same cause as {submission.rounded_in}. "
+                              "Values rounded to one decimal cost no further points.").strip()
+                else:
+                    submission.rounded_in = name.partition(":")[0]
+                    detail += " Values match rounding to one decimal. Save at least two decimals."
         except Exception as error:  # noqa: BLE001 - one unreadable artifact must not stop the other checks
             score, detail = 0, f"this artifact could not be checked ({type(error).__name__}: {error})"
         score = max(0, min(points, int(score)))

@@ -24,6 +24,7 @@ Do not use live downloads or external data.
 ## Shared Rules
 
 - Save every CSV in `output/` with `index=False` (only `q5_correlations.csv` keeps its row labels), with the columns listed in its first line. Select the column list explicitly before saving so no extra index or column slips in.
+- Keep full precision for calculations and saved CSVs. Round only for display in notebooks and the report.
 - A column whose name ends in `_utc` holds UTC times with their offset, such as `2024-07-01 05:00:00+00:00`; pandas writes that form for a UTC column.
 - Follow the sort order at each checkpoint. Grading matches rows by key.
 - Choose how to meet the Q2 and Q3 standards and verify the resulting tables. Lectures 05, 06 and 09 cover cleaning, joins and time zones.

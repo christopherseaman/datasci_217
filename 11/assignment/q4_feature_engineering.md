@@ -45,7 +45,7 @@ Follow the [Q4 column rules](assignment.md#q4-feature-engineering) within each s
 Use Lecture 10’s “Cyclic Time Features” card for the sine and cosine pairs. The cycles cover 360 degrees for wind direction and 24 hours for the target’s Chicago hour. For the target’s Chicago day of year, subtract 1 and use a cycle of 366 days every year.
 
 ```python
-FEATURE_COLUMNS = [
+FEATURE_TABLE_COLUMNS = [
     "row_id", "station_name", "cutoff_timestamp_utc", "target_timestamp_utc",
     "target_air_temperature_c", "model_eligible", "air_temperature_c_t",
     "relative_humidity_pct_t", "interval_rain_mm_t", "wind_speed_mps_t",
@@ -58,7 +58,7 @@ FEATURE_COLUMNS = [
 ]
 
 # TODO: Build the next-hour target and every fixed feature within station.
-# TODO: Mark eligibility, build row_id, select FEATURE_COLUMNS, sort by cutoff then station,
+# TODO: Mark eligibility, build row_id, select FEATURE_TABLE_COLUMNS, sort by cutoff then station,
 # and save output/q4_features.csv without dropping ineligible rows.
 ```
 

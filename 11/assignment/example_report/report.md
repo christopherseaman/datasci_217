@@ -1,6 +1,7 @@
 # Next-Hour Chicago Beach Air Temperature Forecast: Example Structure
 
 > This abbreviated example uses fictional numbers. The [rubric](../CHECKS.md#human-review) describes the evidence for full credit.
+> In your [report template](../report.md), keep the three image links in the sections shown below.
 
 ## Executive Summary
 
@@ -10,9 +11,13 @@ Does the selected model improve on repeating the current temperature one hour ah
 
 In a sample of 100 training hours, one station recorded 98 hours and the other recorded 95. Keeping the seven gaps in the grid prevented lags from skipping hours.
 
+`![Release exploration](output/q1_visualizations.png)`
+
 ## Patterns
 
 Training temperatures averaged 14 °C at noon and 10 °C at midnight. Temperature and humidity moved in opposite directions (correlation −0.42). That association alone cannot establish whether humidity improves a forecast.
+
+`![Training patterns](output/q5_patterns.png)`
 
 ## Forecast Design
 
@@ -28,6 +33,8 @@ Persistence repeated each station’s current reading. The model used the same r
 | Test | student_model | 1.29 | 1.82 | 0.80 | 100 |
 
 The model reduced MAE by 0.12 °C on validation and 0.05 °C on test. Its test improvement averaged 0.10 °C at one station. The forecasts tied at the other station. The monthly comparison favored the model in four of six months.
+
+`![Final model results](output/q8_final_visualizations.png)`
 
 ## Limitations
 
