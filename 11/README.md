@@ -137,7 +137,7 @@ Set rules with someone who understands how the records were collected. A **clean
 Check a few cases by hand before automating a repeated or costly task. Compare the automated output with those cases.
 
 - **Cleaning exports**: A package for the LAVA clinical database cut processing time from hours to minutes.
-- **Extracting test scores**: A team used PDF tools including `tabula-py` to avoid transcription errors.
+- **Extracting test scores from PDFs** avoids retyping. Compare patient IDs and scores with the original reports to catch shifted rows.
 
 [Lecture 02](../02/README.md), functions. [R for Data Science, Functions](https://r4ds.hadley.nz/functions.html)
 
