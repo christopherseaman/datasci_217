@@ -17,7 +17,7 @@ jupyter:
 
 **10 points**
 
-An absent source row is different from a measured zero. Build a complete station-by-hour panel so later lags refer to exact hours and sensor dropouts stay visible.
+One row per station per hour keeps gaps visible and gives each Q4 lag an exact duration.
 
 ## 3.1 Setup
 
@@ -48,7 +48,7 @@ clean["measurement_timestamp_utc"] = pd.to_datetime(clean["measurement_timestamp
 
 ## 3.2 Complete Hourly Panel
 
-Convert local 2022-01-01 00:00 and local 2025-01-01 00:00 to UTC and build every hour between them with `pd.date_range(..., freq="h", inclusive="left")`. Cross the hours with both stations (`how="cross"`, Lecture 06), then left-join the cleaned rows with `indicator=True`. Do not fill the hours that have no source row.
+Convert both Chicago midnights (January 1, 2022 and January 1, 2025) to UTC. Build the hours with `pd.date_range(..., freq="h", inclusive="left")`. Cross both stations with those hours (`how="cross"`, Lecture 06). Use `indicator=True` in the left join to identify source rows, even when temperature is missing.
 
 ```python
 PANEL_COLUMNS = [
@@ -66,7 +66,7 @@ PANEL_COLUMNS = [
 
 ## 3.3 Gap Summary
 
-A gap run is one or more consecutive `source_observed == False` hours within a station. Count the runs and the longest run. Lecture 09's "Count Gap Runs per Patient" snippet does this with a grouped running count of observed hours, `cumsum()`, which stays flat through each gap; use the station where it uses the patient.
+A gap run spans consecutive hours without a source row at one station. Adapt Lecture 09's "Count Gap Runs per Patient" by grouping on station. The running count of observed hours (`cumsum()`) stays constant throughout each gap.
 
 ```python
 SUMMARY_COLUMNS = [
@@ -83,11 +83,10 @@ SUMMARY_COLUMNS = [
 
 ## Check Your Work
 
-- [ ] Both stations have the same complete sequence of UTC hours.
-- [ ] `source_observed` separates source rows from gaps.
-- [ ] Gap hours stay missing in every sensor column.
-- [ ] `hour`, `day_of_week`, and `month` describe the same instant in Chicago time.
-- [ ] Gap runs restart for each station.
+- [ ] Each station's observed and missing hours match Q1.
+- [ ] All 13 sensor values stay missing where `source_observed` is False.
+- [ ] `hour`, `day_of_week` and `month` use Chicago time.
+- [ ] Each station's longest gap fits within its total missing hours.
 
 ```python
 display(utils.check_files([

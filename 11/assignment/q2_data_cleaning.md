@@ -17,7 +17,7 @@ jupyter:
 
 **10 points**
 
-A sensor reading can hold one invalid value without making the whole observation useless. In this phase, reject the rows whose station and time cannot be trusted, keep every other row, and turn only rule-breaking sensor values into missing data. Do not smooth away real gaps or unusual but valid weather.
+Keep valid temperatures even when the same station reports invalid humidity.
 
 ## 2.1 Setup
 
@@ -45,7 +45,7 @@ SENSOR_COLUMNS = RELEASE_COLUMNS[2:]
 
 ## 2.2 Valid Station-Time Keys
 
-Parse the naive local timestamps, localize them with `ambiguous="NaT"` and `nonexistent="NaT"`, and convert the accepted ones to UTC. Reject the rows whose station is not a release station or whose time became `NaT`: in this release, ambiguous fall-back hours.
+Parse the Chicago timestamps and localize with `ambiguous="NaT"` and `nonexistent="NaT"`. Reject only unknown stations or `NaT` times. Here, the repeated autumn hour makes some timestamps ambiguous. Convert the remaining times to UTC.
 
 ```python
 # TODO: Localize, reject invalid keys, and add measurement_timestamp_utc to the kept rows.
@@ -53,7 +53,9 @@ Parse the naive local timestamps, localize them with `ambiguous="NaT"` and `none
 
 ## 2.3 Sensor Rules
 
-Apply every rule in the table in [`assignment.md`](assignment.md#q2-data-cleaning). Lecture 05's "Validation rules" card and Lecture 11 Demo 1, step 6 show the pattern. Turn unreadable values into missing first with `pd.to_numeric(..., errors="coerce")`. Do not fill, interpolate, or clip. Solar values from -20 up to but not including 0 become 0; solar values outside -20 to 1500 become missing. Count the values each rule changes as you go; section 2.4 saves the counts.
+Convert unreadable values to missing with `pd.to_numeric(..., errors="coerce")`. Apply the [13 sensor rules](assignment.md#q2-data-cleaning) using Lecture 05's "Validation rules" card and Demo 1, step 6. Count each rule's changes before replacing invalid values with missing data.
+
+Solar readings outside `-20` to 1500 become missing. Only readings from `-20` up to but excluding 0 become 0.
 
 ```python
 OUTPUT_COLUMNS = RELEASE_COLUMNS + ["measurement_timestamp_utc"]
@@ -67,7 +69,9 @@ OUTPUT_COLUMNS = RELEASE_COLUMNS + ["measurement_timestamp_utc"]
 
 ## 2.4 Audit and Missingness
 
-The audit has one row per rule: the key rule with `result` `rows_rejected`, one row for each of the 13 sensor columns with `result` `set_missing`, and the solar near-zero correction with `result` `set_to_zero`. `affected_values` is the number of rows or values the rule changed, 0 when it changed none; a sensor value that was already missing is not counted. `rule` is your own short, unique description. Then count what is missing in each station's cleaned sensor columns.
+Give each `rule` a short, unique description. For `result`, use `rows_rejected` for invalid keys, `set_missing` for each sensor and `set_to_zero` for the solar correction. Count changes in `affected_values`, including zero for unchanged rules. Exclude values already missing.
+
+Calculate each sensor's missing percentage using that station's cleaned row count.
 
 ```python
 AUDIT_COLUMNS = ["rule", "affected_values", "result"]
@@ -85,11 +89,9 @@ MISSINGNESS_COLUMNS = ["station_name", "column_name", "missing_count", "missing_
 
 ## Check Your Work
 
-- [ ] The 15 release columns are followed only by `measurement_timestamp_utc`.
-- [ ] Only rows with an unknown station or a `NaT` time were rejected.
-- [ ] Invalid sensor values became missing without dropping otherwise valid rows.
-- [ ] Nothing was filled, interpolated, or clipped.
-- [ ] Every rule has an audit row, and every station and sensor column has a missingness row.
+- [ ] Cleaned rows plus rejected rows equal the release total.
+- [ ] Sensor rules never remove rows, fill gaps, interpolate or clip values.
+- [ ] The audit includes all 15 rules, even those with zero changes.
 
 ```python
 display(utils.check_files([

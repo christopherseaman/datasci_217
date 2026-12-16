@@ -1,6 +1,4 @@
-# Assignment 11 Contract
-
-This file defines the forecasting question, the rules every question follows, and each output file: its path, its first line (the header), its line count, and how its values are computed. [CHECKS.md](CHECKS.md) says how the files are graded.
+# Assignment 11 requirements
 
 ## Forecasting Question
 
@@ -27,7 +25,7 @@ Do not use live downloads or external data.
 
 - Save every CSV in `output/` with `index=False` (only `q5_correlations.csv` keeps its row labels), with the columns listed in its first line. Select the column list explicitly before saving so no extra index or column slips in.
 - A column whose name ends in `_utc` holds UTC times with their offset, such as `2024-07-01 05:00:00+00:00`; pandas writes that form for a UTC column.
-- Sort as each checkpoint says. Rows are matched by their key when graded, so the sort order is for you, not the grade.
+- Follow the sort order at each checkpoint. Grading matches rows by key.
 - The persistence baseline predicts that the next hour equals the current `air_temperature_c_t` (Lecture 10).
 - MAE is the primary metric. Also report RMSE (the square root of the mean squared error, so it is in °C like MAE) and R2, calculated from unrounded predictions.
 - Choose a regressor from the pinned scikit-learn. Use settings that `json.dumps()` can save and that the same regressor accepts after `json.loads()` in Q8.
@@ -80,7 +78,11 @@ At each split, the 23:00 local reading supplies the last fitting label and the c
 > **Checkpoint: `output/q1_release_audit.csv`**
 > First line `check_name,expected,observed,passed`; 8 lines.
 
-One row for each check, in this order: `release_filename`, `release_sha256`, `release_byte_size`, `row_count`, `column_count`, `column_names`, `source_timezone`. `expected` holds the manifest's value. `observed` holds the value you measure from the CSV file itself: its name, SHA-256, and size in bytes. Adapt Lecture 05's "Fingerprint the source file" snippet. It also holds the loaded table's rows, columns, and column names. In the `column_names` row, write both lists of names joined with `|` in file order (`str.join`, Lecture 02's "String Methods" card). For `source_timezone`, observe `America/Chicago`, the zone you localize with. `passed` is True when the two agree.
+Use the seven checks in the notebook’s `AUDIT_CHECKS` order. Compare each manifest value in `expected` with its measured value in `observed`. Set `passed` to True when they agree.
+
+- Measure the CSV name, SHA-256 and byte size as in Lecture 05’s “Fingerprint the source file”.
+- Count the loaded rows and columns. For `column_names`, compare the manifest’s `columns` with the CSV headers. Join each list in file order with `|` using `str.join` (Lecture 02).
+- For `source_timezone`, record the zone used to localize the timestamps. The CSV contains no time zone.
 
 > **Checkpoint: `output/q1_station_coverage.csv`**
 > First line `station_name,expected_hours,observed_hours,missing_hours,coverage_pct,first_timestamp,last_timestamp`; 3 lines.
@@ -157,7 +159,7 @@ Each panel row is a cutoff: `cutoff_timestamp_utc` is its `measurement_timestamp
 | `target_timestamp_utc` | The cutoff plus one hour |
 | `target_air_temperature_c` | The station's panel air temperature one row later (a lead, Lecture 09's "Lagged Features" card) |
 | `model_eligible` | True when both the cutoff's and the target's air temperatures are observed |
-| The seven `_t` columns | The panel value at the cutoff, from the column named before `_t` |
+| The seven columns from `air_temperature_c_t` through `solar_radiation_w_m2_t` | Copy each cutoff reading from the panel column named before `_t` |
 | `wind_direction_sin_t`, `wind_direction_cos_t` | Sine and cosine of the wind direction on a 360-degree cycle (Lecture 10's "Cyclic Time Features" card) |
 | `air_temperature_lag_1h_c`, `_lag_24h_c`, `_lag_168h_c` | Air temperature 1, 24, and 168 rows earlier (a lag, Lecture 09's "Lagged Features" card) |
 | `air_temperature_mean_past_24h_c` | The mean of the cutoff row and the 23 rows before it, ignoring missing values. Use a grouped `rolling` mean with `min_periods=1` and no shift (Lecture 09's "Past-Only Panel Features" card). |
@@ -167,7 +169,7 @@ Each panel row is a cutoff: `cutoff_timestamp_utc` is its `measurement_timestamp
 | `row_id` | The lowercase station name with each run of spaces replaced by `_`, then `_`, then the cutoff's UTC hour as `YYYYMMDDHH`, such as `oak_street_weather_station_2024070105` |
 
 Keep ineligible rows in this file. Modeling in Q6 uses only the eligible ones, and the pipeline's imputer fills their missing predictors.
-At the cutoff, the current temperature determines whether persistence can forecast. The next-hour reading determines afterward whether either forecast can be scored.
+At the cutoff, the current temperature determines whether persistence can forecast. The next reading determines whether either forecast can be scored.
 
 > **Checkpoint: `output/q4_feature_manifest.csv`**
 > First line `feature_name,source,earliest_offset_hours,latest_offset_hours,role`; 20 lines, one per fixed predictor.
@@ -255,23 +257,8 @@ One multi-panel figure: a validation comparison of the baseline and the model, a
 ## Q9: Writeup
 
 > **Checkpoint: `report.md`**
-> First line `# Next-Hour Chicago Beach Air Temperature Forecast`, then the six headings below.
+> First line `# Next-Hour Chicago Beach Air Temperature Forecast`, followed by the six headings in the [template](report.md).
 
-Complete the root `report.md` with exactly these level-two headings, in order:
+Replace all prompts in `report.md`. Keep the headings in order and preserve the three image paths. Q9 formats the four rows of validation and test metrics from your saved files.
 
-1. Executive Summary
-2. Data and Cleaning
-3. Patterns
-4. Forecast Design
-5. Model Results
-6. Limitations
-
-Under **Patterns**, give one or two numerical findings from the Q5 monthly summary or the hourly values behind your plot. Interpret one training correlation. Under **Model Results**, compare the forecasts by station and month as well as overall. Keep the six-column metrics table with columns `Evaluation set`, `Model`, `MAE`, `RMSE`, `R2`, and `n`, and fill its four rows: the two `q7_validation_metrics.csv` rows labeled Validation, then the two `q8_test_metrics.csv` rows labeled Test. Keep the three image embeds:
-
-```markdown
-![Release exploration](output/q1_visualizations.png)
-![Training patterns](output/q5_patterns.png)
-![Final model results](output/q8_final_visualizations.png)
-```
-
-The report and the notebooks earn the 25 human-review points, 5 for each of five categories; [CHECKS.md](CHECKS.md#human-review) says what earns full credit in each category. The model does not need to beat persistence.
+The [rubric](CHECKS.md#human-review) assigns 25 human-review points across the report, figures and saved notebooks. Include the timing evidence from section 4.4 and the model comparison and rationale from section 7.2.

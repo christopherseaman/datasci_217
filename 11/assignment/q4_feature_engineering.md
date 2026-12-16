@@ -17,7 +17,7 @@ jupyter:
 
 **12 points**
 
-At each cutoff hour you may use measurements from that hour or earlier. The answer is the air temperature exactly one elapsed hour later. Build the features on the complete panel so every lag has an exact meaning in hours.
+Each Q3 row marks a cutoff. Predict the temperature one elapsed hour later using only measurements available by that cutoff.
 
 ## 4.1 Setup
 
@@ -40,9 +40,9 @@ panel = panel.sort_values(["station_name", "measurement_timestamp_utc"])
 
 ## 4.2 Forecast Rows and Features
 
-Group by station before every `shift` and `rolling` call so one station's history never leaks into the other's (Lecture 09). The table in [`assignment.md`](assignment.md#q4-feature-engineering) gives each column's rule. The 24-hour mean covers the cutoff row and the 23 rows before it, ignores missing values, and uses `min_periods=1`, with no shift.
+Follow the [Q4 column rules](assignment.md#q4-feature-engineering). Group by station before each `shift` and `rolling` (Lecture 09). Use an unshifted window covering the cutoff and 23 preceding rows. With `min_periods=1`, the mean uses any available readings in that window.
 
-The cyclic features use Lecture 10's formula, `2 * np.pi * value / cycle_length`: wind direction with a 360-degree cycle, the target's Chicago hour (0 to 23) with 24, and the target's Chicago day of the year minus 1 with 366 every year.
+Apply sine and cosine to Lecture 10's angle `2 * np.pi * value / cycle_length`. Use 360 for cutoff wind direction and 24 for the target's Chicago hour. For the target's Chicago day of year, subtract 1 and use 366 every year.
 
 ```python
 FEATURE_COLUMNS = [
@@ -67,7 +67,7 @@ FEATURE_COLUMNS = [
 
 ## 4.3 Feature Manifest
 
-Write one row per fixed predictor. The offsets are the earliest and latest hour the feature reads, relative to the cutoff: 0 is the cutoff hour and -1 the hour before, so `latest_offset_hours` is never above 0. `station_name` and the target calendar features read no earlier hour, so theirs are 0 and 0. `role` is `categorical` for `station_name` and `numeric` for the rest. `source` is your own short description of what the feature reads. Lecture 11 Demo 2, step 5 builds the same kind of manifest.
+Adapt Demo 2, step 5. Describe each predictor's `source` and record its earliest and latest offsets in hours from the cutoff. Offset 0 marks the cutoff and `-1` marks the previous hour. Station and target calendar features use 0 for both offsets. Give `station_name` the `categorical` role and all other predictors the `numeric` role.
 
 ```python
 MANIFEST_COLUMNS = [
@@ -83,7 +83,7 @@ MANIFEST_COLUMNS = [
 
 ## 4.4 Timing Checks
 
-Show that your features mean what they say: print one station's rows around a gap and compare a lag and a target with the panel values by eye, and confirm that every manifest `latest_offset_hours` is 0 or less.
+Print one station's rows around a gap. Compare one lag and one target with the corresponding Q3 panel temperatures.
 
 ```python
 # TODO: Print a few rows that show one exact lag, one exact next-hour target, and the manifest offsets.
@@ -92,11 +92,10 @@ Show that your features mean what they say: print one station's rows around a ga
 
 ## Check Your Work
 
-- [ ] Features and targets restart for each station and use elapsed UTC hours.
-- [ ] The rolling mean includes the cutoff, ignores missing values, and uses `min_periods=1`.
-- [ ] Eligibility needs both the cutoff and the next-hour temperatures observed.
-- [ ] Each `row_id` is the station slug and the cutoff's UTC hour, and none repeats.
-- [ ] The manifest lists all 19 fixed predictors and nothing else.
+- [ ] Each station starts with missing lags and ends with a missing target.
+- [ ] Eligibility requires only the cutoff temperature and the temperature one hour later.
+- [ ] Each `row_id` uses the station name and UTC cutoff hour.
+- [ ] The manifest lists exactly the 19 fixed predictors.
 
 ```python
 display(utils.check_files([

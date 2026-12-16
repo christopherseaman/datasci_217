@@ -2,7 +2,9 @@
 
 ## Artifact checks
 
-The exam totals 100 points: 75 points graded from your committed files after the deadline, 25 by human review. Your `output/` files are the proof of work: each check reads one file and compares its values with values recomputed from the frozen release in `data/`. Most files are split into several parts, so a wrong value costs only the part it belongs to.
+The exam totals 100 points, with 75 points graded from your committed files after the deadline, 25 by human review.
+
+Automated checks read 25 CSVs and 3 PNGs in `output/`. They compare values against the frozen data and your earlier files. Q6 combines credit across splits. Human reviewers assess the analysis, interpretation and figures using the [rubric](#human-review).
 
 | File | Check | Points |
 | --- | --- | ---: |
@@ -41,10 +43,10 @@ The exam totals 100 points: 75 points graded from your committed files after the
 - `True`/`False`, `true`/`false`, `1`/`0`, and `yes`/`no` all read as booleans; an empty field, `NaN`, and `<NA>` all read as missing. Labels such as station names, `model`, `split`, `role`, and `result` may use any letter case.
 - Also accepted: `missing_pct` as a fraction instead of a percent, the population standard deviation (`ddof=0`) instead of the sample one, `q5_correlations.csv` saved with an unnamed first column, and your regressor's name, such as `Ridge`, in place of `student_model`.
 - Repeated column names are accepted when their values agree. Conflicting copies fail the affected value check rather than silently choosing one.
-- A missing or extra row costs only the rows part; the value parts judge the rows you have, as long as at least half of the expected rows are there.
+- Where rows and values earn separate points, the value checks use matching rows if at least half are present. Extra months in the Q5 monthly summary and extra rows in either Q8 metrics file cost points.
 - When a test prediction is missing or invalid, the residual checks use any values that still let them verify the calculation.
-- A file built correctly from one of your own earlier files counts as right even when that earlier file has a mistake: for example, a Q3 panel joined from your Q2 table, Q4 features computed from your Q3 panel, Q6 splits taken from your Q4 file, and metrics computed from your prediction files. A mistake costs points once, where you made it. The same mistake repeated in a later file costs points in the first file only: an `rmse` saved without its square root in all three metrics files. UTC-midnight boundaries cost points only in the Q5 summary; the Q6 splits they give keep their points, and the feedback names the boundary.
-- The model's accuracy is not graded: it does not need to beat persistence.
+- A mistake carried into later files costs points once. For example, metrics computed correctly from your saved predictions still earn credit when a prediction is wrong.
+- The model can earn full credit even if persistence wins.
 
 ## Human review
 

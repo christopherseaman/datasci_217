@@ -17,7 +17,7 @@ jupyter:
 
 **10 points**
 
-A random split would let future weather into training. Keep only the eligible forecast rows and cut the fixed train, validation, and test periods by each row's target time.
+A forecast made at 23:00 belongs to the period containing its midnight target.
 
 ## 6.1 Setup
 
@@ -53,7 +53,7 @@ Y_COLUMNS = ["row_id", "target_air_temperature_c"]
 
 ## 6.2 Fixed Chronological Splits
 
-Keep the rows with `model_eligible` True, then assign each to train, validation, or test by its `target_timestamp_utc`. Write each local-midnight boundary in [`assignment.md`](assignment.md#split-boundaries) as a time zone aware `pd.Timestamp` (Lecture 09's "Time Zones" card). Keep rows with missing predictors; Q7's imputer handles them.
+Compare `target_timestamp_utc` with each [split boundary](assignment.md#split-boundaries) written as a `pd.Timestamp` at Chicago midnight (Lecture 09's "Time Zones" card). Keep every row with `model_eligible` True. Q7's imputer handles missing predictors.
 
 ```python
 # TODO: Filter the eligible rows and label each one train, validation, or test.
@@ -61,7 +61,7 @@ Keep the rows with `model_eligible` True, then assign each to train, validation,
 
 ## 6.3 Save X and y
 
-Sort each split by target time, then station, and save X and y from the same sorted rows so their `row_id` values line up.
+Sort each split by target time, then station. Take X and y from those same rows.
 
 ```python
 # TODO: Save q6_X_train.csv, q6_X_validation.csv, and q6_X_test.csv with X_COLUMNS.
@@ -87,10 +87,10 @@ SUMMARY_COLUMNS = ["split", "n_rows", "target_start", "target_end", "n_features"
 
 ## Check Your Work
 
-- [ ] Only eligible Q4 rows are in the splits.
-- [ ] The splits use target times and the exact local boundaries.
-- [ ] Each X and y pair lists the same `row_id` values in the same order.
-- [ ] X holds the identifiers and all 18 numeric predictors; `n_features` counts all 19 predictors.
+- [ ] The three row counts sum to the number of eligible Q4 rows.
+- [ ] Each split's first and last targets fall inside its Chicago boundaries.
+- [ ] Each X and y pair lists identical `row_id` values in order.
+- [ ] `n_features` counts the station and 18 numeric predictors.
 
 ```python
 display(utils.check_files([

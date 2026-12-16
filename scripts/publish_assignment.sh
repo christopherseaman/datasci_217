@@ -3,9 +3,9 @@
 #
 #   scripts/publish_assignment.sh 02 UCSF-DataSci/ds217-26f-02 [--dry-run] [--replace-history]
 #
-# The repository gets exactly what is in the assignment's source folder in assignments.json
-# (NN/assignment/, or 06/mid-term/ for the midterm): the README, scaffolds, data and .github/
-# workflow a student forks. The matching *_checks/ folder is course-side and never goes.
+# The repository gets the student files from the source folder in assignments.json
+# (NN/assignment/, or 06/mid-term/ for the midterm). Jupytext sources and the matching
+# *_checks/ folder stay in the course repository.
 # Files the target has and this folder does not are deleted, so the repository ends up
 # matching the source folder rather than accumulating leftovers.
 #
@@ -71,12 +71,33 @@ git clone --quiet "$URL" "$WORK/repo" 2>/dev/null || { echo "cannot clone $URL (
 
 # Mirror the folder into the checkout, keeping .git and dropping build clutter.
 rsync -a --delete --exclude '.git/' \
+      --exclude '.venv/' --exclude '.ipynb_checkpoints/' \
       --exclude '__pycache__/' --exclude '.pytest_cache/' --exclude '.ruff_cache/' \
       --exclude '_grader_selftest/' \
       "$SOURCE/" "$WORK/repo/"
 find "$WORK/repo" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
 
 cd "$WORK/repo"
+# Only unpair notebooks in this temporary checkout. Otherwise Jupytext can
+# recreate the Markdown sources when students save their notebooks.
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+for notebook in Path.cwd().glob("*.ipynb"):
+    source = notebook.with_suffix(".md")
+    if not source.is_file() or source.is_symlink() or notebook.is_symlink():
+        continue
+    if not source.read_text(encoding="utf-8").startswith("---\njupyter:\n  jupytext:\n"):
+        continue
+    data = json.loads(notebook.read_text(encoding="utf-8"))
+    pairing = data["metadata"].get("jupytext", {})
+    if pairing.pop("formats", None):
+        if not pairing:
+            del data["metadata"]["jupytext"]
+        notebook.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    source.unlink()
+PY
 git add -A
 # Matching content still needs a push when the point is to discard the old history.
 if git diff --cached --quiet && [ "$REPLACE_HISTORY" = no ]; then

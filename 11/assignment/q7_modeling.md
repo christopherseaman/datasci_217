@@ -17,11 +17,7 @@ jupyter:
 
 **12 points**
 
-Compare at least two candidates from the pinned scikit-learn. Fit on training rows and use validation performance to freeze one choice. A simple model is enough, and it does not need to beat persistence. Do not open any Q6 test file in this notebook.
-
-Choose settings that `json.dumps()` can save and that the same regressor accepts after `json.loads()` in Q8. Ridge and a random forest both work with ordinary numeric settings.
-
-[Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) and its [Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md) build the same kind of pipeline and compare it on a validation set.
+Which candidate does validation favor? Keep Q6 test files closed until Q8, even if persistence wins.
 
 ## 7.1 Setup
 
@@ -62,10 +58,10 @@ NUMERIC_FEATURES = FEATURE_COLUMNS[1:]
 
 ## 7.2 Pipeline and Model Choice
 
-- **Align the rows**. Use `row_id` to check each X and y pair. Only `target_air_temperature_c` supplies the outcome for fitting and scoring.
-- **Prepare the inputs**. Inside a `Pipeline`, use a `ColumnTransformer` to one-hot encode stations and fill numeric gaps with training medians. Adapt Lecture 10’s “A Pipeline with Mixed Columns” snippet.
-- **Compare candidates**. Fit two regressors or two settings of one regressor. Where supported, set `random_state=217` and `n_jobs=1`. Check with `get_params()`.
-- **Choose**. Display validation MAE for each candidate and persistence together. Explain your choice in a Markdown cell.
+1. Check that each X and y pair has matching `row_id` values. Use only `target_air_temperature_c` as the outcome.
+2. Adapt [Lecture 10’s “A Pipeline with Mixed Columns”](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md). Inside the `Pipeline`, use a `ColumnTransformer` to encode stations with `OneHotEncoder` and fill numeric gaps with training medians.
+3. Choose candidates from the supplied scikit-learn version, such as Ridge or a random forest. Use `get_params()` to check support for `random_state=217` and `n_jobs=1`. Set each supported parameter.
+4. Compare validation MAE as in [Lecture 10 Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md). Explain your choice in a Markdown cell below the table.
 
 ```python
 # TODO: Import and configure at least two candidates (two regressors or two settings).
@@ -75,7 +71,7 @@ NUMERIC_FEATURES = FEATURE_COLUMNS[1:]
 
 ## 7.3 Validation Predictions and Metrics
 
-The persistence prediction is the current `air_temperature_c_t`. Compute MAE, RMSE, and R2 for both models from the same unrounded validation rows.
+Persistence repeats `air_temperature_c_t`. Score both forecasts on identical validation rows using unrounded predictions for MAE, RMSE and R2.
 
 ```python
 PREDICTION_COLUMNS = [
@@ -96,7 +92,9 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 7.4 Frozen Specification and Permutation Importance
 
-Record the chosen regressor alone, without the rest of the pipeline. Take the module and class from your import line (`sklearn.linear_model` and `Ridge` for `from sklearn.linear_model import Ridge`). Save its settings from `get_params(deep=False)` as text with `json.dumps()` (Lecture 10; Lecture 07). Then run `permutation_importance` on the fitted pipeline with the validation rows, `scoring="neg_mean_absolute_error"`, `n_repeats=10`, and `random_state=217`, and save `result.importances_mean` as `mean_mae_increase` and `result.importances_std` as `std_mae_increase`. A positive value means shuffling that feature made MAE worse.
+Record only the chosen regressor's module, class and settings. For example, `from sklearn.linear_model import Ridge` gives `sklearn.linear_model` and `Ridge`. Save `get_params(deep=False)` with `json.dumps()` (Lectures 10 and 07). The regressor must accept those settings after `json.loads()` in Q8.
+
+Run `permutation_importance` on the fitted pipeline with the 19 validation predictors and target. Use `scoring="neg_mean_absolute_error"`, `n_repeats=10` and `random_state=217`. Save `result.importances_mean` and `result.importances_std` in the matching MAE columns. A positive `mean_mae_increase` indicates that shuffling the predictor raised MAE.
 
 ```python
 SPEC_COLUMNS = [
@@ -117,11 +115,10 @@ IMPORTANCE_COLUMNS = ["feature", "mean_mae_increase", "std_mae_increase"]
 
 ## Check Your Work
 
-- [ ] No test file or result was opened.
-- [ ] All preprocessing was fit on training rows, inside the pipeline.
-- [ ] The regressor is from the pinned scikit-learn, with `random_state=217` and `n_jobs=1` where it has them.
-- [ ] The comparison shows at least two fitted candidates and persistence on the same validation rows.
-- [ ] Permutation importance uses validation rows, MAE scoring, 10 repeats, and seed 217.
+- [ ] Only training rows contributed to preprocessing and fitting.
+- [ ] The MAE table includes persistence and at least two fitted candidates.
+- [ ] The saved settings match the choice explained in section 7.2.
+- [ ] Importance covers all 19 original predictors, including `station_name` once.
 
 ```python
 display(utils.check_files([

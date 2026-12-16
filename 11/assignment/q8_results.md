@@ -17,7 +17,7 @@ jupyter:
 
 **11 points**
 
-Your Q7 regressor, its settings, and the feature list are frozen. Rebuild the same pipeline, fit it on train plus validation, and evaluate the July to December 2024 test period once. The test results describe the final model; they are not another chance to tune it.
+Does the Q7 comparison hold from July through December 2024? Keep the chosen model and preprocessing fixed throughout this evaluation.
 
 ## 8.1 Setup
 
@@ -47,7 +47,9 @@ print(model_spec["estimator_class"], parameters)
 
 ## 8.2 Refit and Test Once
 
-Import the same regressor class as in Q7 and recreate it with the saved parameters. Put it in the same preprocessing pipeline and fit it on train plus validation (`pd.concat`). Then load the test X and y files, check that their `row_id` values line up, and predict the test rows once.
+Import the Q7 regressor and restore its saved parameters. Recover the predictor order from `feature_columns` with `.split("|")` (Demo 4, step 5). Refit the same pipeline on training and validation rows combined with `pd.concat`.
+
+After fitting, check the test `row_id` values and predict once. Calculate `model_error` as prediction minus actual temperature.
 
 ```python
 TEST_PREDICTION_COLUMNS = [
@@ -70,7 +72,7 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 8.3 Station Metrics
 
-Compute both models' metrics within each station over the same test rows (`groupby`, Lecture 08; Lecture 11 Demo 4, step 6).
+Use `groupby` (Lecture 08) to score both forecasts on each station's test rows, as in Demo 4, step 6.
 
 ```python
 STATION_METRIC_COLUMNS = ["model", "station_name", "n", "mae", "rmse", "r2"]
@@ -83,9 +85,9 @@ STATION_METRIC_COLUMNS = ["model", "station_name", "n", "mae", "rmse", "r2"]
 
 ## 8.4 Final Visualizations
 
-Create one readable multi-panel figure: a validation comparison of the baseline and the model, a test actual-versus-predicted view, and error by test month. The third view shows both forecasts' mean absolute error for each Chicago calendar month, July through December 2024.
+In one figure, compare both forecasts on validation, then show actual and predicted test temperatures. In the third panel, plot both forecasts' MAE by Chicago target month, July through December 2024.
 
-For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)` from Demo 1, step 4. Choose the plots, titles and units yourself.
+Demo 1, step 4 shows the optional `utils.figure_grid` and `utils.label_panel` helpers.
 
 ```python
 # TODO: Save the figure with plt.savefig("output/q8_final_visualizations.png").
@@ -96,11 +98,10 @@ For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label
 
 ## Check Your Work
 
-- [ ] The Q7 regressor, settings, and feature list stayed the same.
-- [ ] The final fit used train plus validation only.
-- [ ] The test rows were predicted once, and both models' metrics use the same rows.
-- [ ] Overall and station metrics include MAE, RMSE, and R2.
-- [ ] The figure has all three views, with titles and labeled axes.
+- [ ] The final fit used only training and validation rows with Q7 settings.
+- [ ] Both forecasts use the same test rows for MAE, RMSE and R2.
+- [ ] For each forecast, station counts sum to the overall test count.
+- [ ] All three panels have titles, axis labels and units.
 
 ```python
 display(utils.check_files([

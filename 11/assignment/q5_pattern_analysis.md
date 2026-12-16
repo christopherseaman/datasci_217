@@ -17,7 +17,7 @@ jupyter:
 
 **5 points**
 
-Explore only the training period: Q4 rows with `model_eligible` True whose target local time is before 2024-01-01 in `America/Chicago`. Use this same subset for the monthly summary, the correlations, and the figure; looking at later periods would leak them into your modeling choices.
+Which temperature patterns could guide a forecast? Restrict all three outputs to eligible Q4 rows with targets before January 1, 2024 in Chicago.
 
 ## 5.1 Setup
 
@@ -40,7 +40,7 @@ for column in ["cutoff_timestamp_utc", "target_timestamp_utc"]:
 
 ## 5.2 Monthly Station Summary
 
-Summarize the training targets by station and the target's local year and month. `n_observed` counts the target values; `std_air_temperature_c` is pandas' default `.std()`.
+Group training targets by station, Chicago year and month. Count target values in `n_observed` and use pandas' default `.std()` for `std_air_temperature_c`.
 
 ```python
 SUMMARY_COLUMNS = [
@@ -57,7 +57,7 @@ SUMMARY_COLUMNS = [
 
 ## 5.3 Current-Predictor Correlations
 
-Compute the Pearson correlation matrix of these seven columns (`.corr()`, Lecture 07) and save it with its row labels as the first column. A correlation describes the training period; it does not prove that a predictor will improve forecasts.
+Use `.corr()` for Pearson correlations among the seven predictors (Lecture 07). A strong association alone cannot establish whether a predictor improves forecasts.
 
 ```python
 CORRELATION_FEATURES = [
@@ -74,9 +74,7 @@ CORRELATION_FEATURES = [
 
 ## 5.4 Pattern Figure
 
-Plot the training targets by Chicago month and hour of the target in one labeled figure. The monthly summary and the values behind the hourly plot supply numbers for Q9.
-
-For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)` from Demo 1, step 4. Choose the plots, titles and units yourself.
+Show both monthly and hourly patterns in one labeled figure using Chicago target times. Demo 1, step 4 shows the optional `utils.figure_grid` and `utils.label_panel` helpers. Keep the monthly or hourly values handy for Q9.
 
 ```python
 # TODO: Save the figure with plt.savefig("output/q5_patterns.png").
@@ -87,10 +85,9 @@ For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label
 
 ## Check Your Work
 
-- [ ] Every calculation uses only eligible rows with targets before local 2024-01-01.
-- [ ] `n_observed` counts target values, not all panel rows.
-- [ ] The correlation file's row labels and columns are the seven predictors.
-- [ ] The figure shows the monthly and the local-hour patterns.
+- [ ] The monthly counts sum to the number of eligible training rows.
+- [ ] The correlation matrix has the same seven predictors on both axes.
+- [ ] Both plots show training targets with titles, axis labels and units.
 
 ```python
 display(utils.check_files([

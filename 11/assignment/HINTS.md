@@ -1,12 +1,10 @@
 # Hints and Troubleshooting
 
-Use these nudges after trying the question yourself. Most name a method and the lecture or demo step that teaches it.
-
 ## Paths and Handoffs
 
 - Run the notebooks from this assignment folder, the one that holds `data/` and `output/`, so the relative paths work.
-- Start each notebook by reading the files the previous one saved. Do not rely on variables from another notebook's kernel.
-- Before saving a CSV, select the column list from the checkpoint explicitly, as in `frame[COLUMNS].to_csv(path, index=False)` (Lecture 04). That drops accidental index columns and extras.
+- Each notebook starts with a fresh kernel. Read earlier results from the files in `output/`.
+- Select the checkpoint columns and save with `index=False` (Lecture 04). For Q5 correlations, keep the row labels in a column named `feature` (Lecture 07).
 - Read a saved UTC column back with `pd.to_datetime(frame[column], utc=True)` (Lecture 09) so it keeps its time zone.
 
 ## Q1: Release Audit and Coverage
@@ -72,7 +70,8 @@ Use these nudges after trying the question yourself. Most name a method and the 
 
 ## Q8: Test Once
 
-- Rebuild the regressor before reading any test file. Pass each setting you chose in Q7 from `parameters` by name, as Lecture 11 Demo 4, step 5 does.
+- Recover the predictor order from `feature_columns` with `str.split` and the separator `|` (Lecture 11 Demo 4, step 5).
+- Reuse Q7’s preprocessing and rebuild the regressor from `parameters` before reading the test files.
 - Put train and validation together with `pd.concat([...], ignore_index=True)` (Lecture 06), fit once, then predict the test rows.
 - Persistence uses the test rows' `air_temperature_c_t`; eligibility guarantees it exists.
 - Compute overall and station metrics from the saved prediction columns so they share the same rows (`groupby("station_name")`, Lecture 08). Write one function that returns the metric row, as Lecture 11 Demo 4's `metrics_for` does (Lecture 02).
@@ -82,6 +81,6 @@ Use these nudges after trying the question yourself. Most name a method and the 
 ## Q9: Report
 
 - Keep the six headings from the scaffold exactly, and replace every bracketed placeholder.
-- Copy the metrics from the Q9 notebook's results cell into the table; rounding to three decimals is fine.
+- Paste the Markdown table printed by `utils.metrics_table` over the whole template table. It rounds metrics to three decimals.
 - Keep the three image paths unchanged, and preview `report.md` in VS Code to see the images.
 - Length and style are not scored, and the model does not need to beat persistence.

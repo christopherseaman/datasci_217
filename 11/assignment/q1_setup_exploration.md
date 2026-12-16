@@ -17,13 +17,9 @@ jupyter:
 
 **5 points**
 
-Verify the frozen Chicago beach weather release and check each station's coverage. Use only training-period observations for the sensor plots.
-
-[`assignment.md`](assignment.md#q1-setup-and-exploration) defines each Q1 file. This notebook saves three of them.
+Which hours did each station record? Audit the full [Chicago release](assignment.md#q1-setup-and-exploration), then plot only training observations.
 
 ## 1.1 Setup
-
-Run this cell first. It prints the versions of Python and the packages in use, loads the manifest, and shows the first rows of the release.
 
 ```python
 # These are the same helpers used in the Lecture 11 demos.
@@ -59,7 +55,9 @@ weather.head()
 
 ## 1.2 Release Audit
 
-Measure each fact from the file itself rather than copying the manifest into both columns. Adapt Lecture 05's "Fingerprint the source file" snippet for the name, hash, and size. In the `column_names` row, write both lists of names joined with `|` in file order.
+Take `expected` from the manifest. For `observed`, measure the file name, hash and size using Lecture 05's "Fingerprint the source file" snippet. Read the dimensions and column names from `weather`.
+
+For `column_names`, compare `manifest["columns"]` with `weather.columns`. Join each list with `|` in file order. The CSV has no time zone, so compare the manifest's `source_timezone` with the `SOURCE_TIMEZONE` you use in section 1.3.
 
 ```python
 AUDIT_COLUMNS = ["check_name", "expected", "observed", "passed"]
@@ -77,7 +75,7 @@ AUDIT_CHECKS = [
 
 ## 1.3 Station Coverage
 
-Parse and localize the timestamps here only to count coverage; Q2 saves the cleaned table.
+Count valid timestamps across the full release, even when a sensor value is missing.
 
 ```python
 COVERAGE_COLUMNS = [
@@ -95,9 +93,9 @@ COVERAGE_COLUMNS = [
 
 ## 1.4 First Visualizations
 
-Use only localized observations before 2024-01-01 00:00 in Chicago for both plots. Create one figure with at least two labeled panels showing one sensor's distribution and a time-series preview for each station. A short slice or a daily summary is easier to read than every point.
+Use only observations before midnight in Chicago on January 1, 2024. Show one sensor's distribution beside a time series for each station. A short interval or daily averages can make both series easier to read.
 
-For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)` from Demo 1, step 4. Choose the plots, titles and units yourself.
+Demo 1, step 4 shows two optional helpers, `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)`.
 
 ```python
 # TODO: Build the figure and save it with plt.savefig("output/q1_visualizations.png").
@@ -108,10 +106,10 @@ For optional layout help, adapt `utils.figure_grid(rows, cols)` and `utils.label
 
 ## Check Your Work
 
-- [ ] The seven audit rows are in order, each observed value measured from the file, and each `passed` is True.
-- [ ] Coverage counts the valid localized hours over the full release window.
-- [ ] Both plots use only observations before local 2024-01-01. They have titles and labeled axes.
-- [ ] Each CSV's first line and line count match its checkpoint.
+- [ ] All seven checks pass in `AUDIT_CHECKS` order.
+- [ ] Each station's observed and missing hours add up to its expected hours.
+- [ ] Both panels show training data with titles, axis labels and units.
+- [ ] Each CSV matches its checkpoint header and line count.
 
 ```python
 display(utils.check_files([

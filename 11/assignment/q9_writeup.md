@@ -17,7 +17,7 @@ jupyter:
 
 **25 points, human review**
 
-Complete the root [`report.md`](report.md) using facts from your saved files. Concise, factual writing is welcome, and the model does not need to beat persistence. [CHECKS.md](CHECKS.md#human-review) says what earns full credit in each review category:
+Use your saved results to explain which forecast performed better. [CHECKS.md](CHECKS.md#human-review) gives the criteria for each category.
 
 | Category | Points |
 | --- | ---: |
@@ -29,24 +29,11 @@ Complete the root [`report.md`](report.md) using facts from your saved files. Co
 
 ## 9.1 Required Structure
 
-Keep exactly these level-two headings, in order:
-
-1. Executive Summary
-2. Data and Cleaning
-3. Patterns
-4. Forecast Design
-5. Model Results
-6. Limitations
-
-Keep the six-column metrics table, with columns `Evaluation set`, `Model`, `MAE`, `RMSE`, `R2`, and `n`, and fill its four rows: the two rows of `q7_validation_metrics.csv` labeled Validation, then the two rows of `q8_test_metrics.csv` labeled Test. Keep all three image embeds:
-
-- `![Release exploration](output/q1_visualizations.png)`
-- `![Training patterns](output/q5_patterns.png)`
-- `![Final model results](output/q8_final_visualizations.png)`
+Replace every bracketed prompt in the root [`report.md`](report.md). Preserve its six headings in order, three image embeds and six table columns. Use the two Q7 validation rows followed by the two Q8 test rows.
 
 ## 9.2 Your Results
 
-Use the saved tables below for your numbers. Check the hourly pattern against Q5 and compare both forecasts by Chicago month in the Q8 figure.
+Use the Q5 figure to check hourly patterns and the Q8 figure to compare forecasts by Chicago month.
 
 ```python
 # These are the same helpers used in the Lecture 11 demos.
@@ -77,29 +64,27 @@ display(test_metrics)
 display(station_metrics)
 ```
 
-The helper below formats the values you saved in Q7 and Q8. You can paste the printed Markdown over the whole table in `report.md`. Check the numbers and write your own comparisons and conclusions.
+You can paste the printed Markdown over the table in `report.md`. Verify the numbers and write your own conclusions.
 
 ```python
 print(utils.metrics_table("output/q7_validation_metrics.csv", "output/q8_test_metrics.csv"))
 ```
 
-Save `report.md`, then run this cell to preview your writing and figures together.
+Save `report.md`, then run this cell to preview the report.
 
 ```python
 utils.preview_report("report.md")
 ```
 
 > **Checkpoint: `report.md`**
-> First line `# Next-Hour Chicago Beach Air Temperature Forecast`, then the six headings from section 9.1.
+> First line `# Next-Hour Chicago Beach Air Temperature Forecast`, then the six original headings in order.
 
 ## Check Your Work
 
-- [ ] The six headings appear exactly and in order.
-- [ ] No bracketed placeholder from the scaffold remains.
-- [ ] The training patterns include numerical evidence and an interpretation of one correlation.
-- [ ] The station metrics and the monthly plot support the comparison across places and months.
-- [ ] The four table rows match `q7_validation_metrics.csv` and `q8_test_metrics.csv`.
-- [ ] All three images show when you preview `report.md` in VS Code.
-- [ ] The limitations are specific to this release and this evaluation design.
-- [ ] Q4 section 4.4 prints rows that show one lag and one target, and a Markdown cell in Q7 section 7.2 says which regressor you kept and why.
-- [ ] Every notebook was saved after **Run All**, so its outputs show.
+- [ ] The report preview shows all three figures and no bracketed prompts.
+- [ ] Training patterns include numbers and an interpretation of one correlation.
+- [ ] The results compare both forecasts overall, by station and by month.
+- [ ] Limitations refer to this release and evaluation design.
+- [ ] Section 4.4 shows one lag and one target against the panel.
+- [ ] Section 7.2 explains the model choice in a Markdown cell.
+- [ ] All nine notebooks show saved outputs after **Run All**.
