@@ -1,5 +1,7 @@
 """Downloads, charts and evidence checks specific to the NYC taxi notebooks."""
 
+import hashlib
+import json
 from pathlib import Path
 from shutil import copyfile
 from urllib.request import urlretrieve
@@ -11,6 +13,9 @@ import pandas as pd
 import project_utils as utils
 
 DATA_URL = "https://raw.githubusercontent.com/christopherseaman/datasci_217/main/11/demo/data"
+MANIFEST_SHA256 = "c97af7dec1b6b99ecb6a4660b645c3e1af71033aa3a4009dddea642c55ea0fc9"
+LAGUARDIA_SHA256 = "ea2c2c78d05b4a6532a2cb8ddac376df9b5499f667e1be52a96f7dcd69f036e5"
+MODEL_TABLE_SHA256 = "20339db0d49dc3ce14cd8bd85a3facf46597b2b64c0b993acfe8acb114e08eb2"
 
 
 def data_file(filename):
@@ -22,10 +27,61 @@ def data_file(filename):
     return path
 
 
+def _verify(path, checks):
+    """Count matching values or identify the first difference in a course file."""
+    for label, (observed, expected) in checks.items():
+        if observed != expected:
+            raise ValueError(
+                f"{path} has {label} {observed}, expected {expected}. "
+                f"Rename {path} and rerun from the top to download a fresh copy."
+            )
+    return len(checks)
+
+
+def _verify_file(path, sha256, byte_size=None):
+    checks = {}
+    if byte_size is not None:
+        checks["byte size"] = (path.stat().st_size, byte_size)
+    checks["SHA-256"] = (hashlib.sha256(path.read_bytes()).hexdigest(), sha256)
+    return _verify(path, checks)
+
+
+def load_verified_release(manifest_path):
+    """Verify the taxi release before returning its manifest, trips and hourly counts."""
+    passed = _verify_file(manifest_path, MANIFEST_SHA256)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    paths = {}
+    for key, artifact in manifest["artifacts"].items():
+        paths[key] = data_file(artifact["filename"])
+        passed += _verify_file(paths[key], artifact["sha256"], artifact["byte_size"])
+
+    events = pd.read_parquet(paths["sample"])
+    counts = pd.read_parquet(paths["panel"])
+    for name, path, frame in [("sample", paths["sample"], events), ("counts", paths["panel"], counts)]:
+        passed += _verify(path, {
+            "row count": (len(frame), manifest[f"{name}_rows"]),
+            "column names": (list(frame.columns), manifest[f"{name}_columns"]),
+        })
+    print(f"{passed} checks passed for {manifest['release_id']}.")
+    return manifest, events, counts
+
+
+def load_laguardia_trips():
+    """Verify the separate January 6 extract before loading all LaGuardia trips."""
+    path = data_file("yellow_taxi_2023_01_06_laguardia_trips.parquet")
+    _verify_file(path, LAGUARDIA_SHA256)
+    return pd.read_parquet(path)
+
+
 def checkpoint(filename):
     """Prefer the previous notebook's output, falling back to the published checkpoint."""
     path = Path("output") / filename
-    return path if path.exists() else data_file(filename)
+    if path.exists():
+        return path
+    path = data_file(filename)
+    if filename == "02_model_table.parquet":
+        _verify_file(path, MODEL_TABLE_SHA256)
+    return path
 
 
 def plot_cutoff(jfk, cutoff):

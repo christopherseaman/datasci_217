@@ -23,7 +23,6 @@ In class, run every cell from top to bottom.
 Use the checked table from Demo 2 when it is available. In a fresh runtime, download the course copy. Keep the `model_eligible` rows, which have a full week of history. January through April are for exploration and fitting, so `train` holds targets before local May 1. Write the boundary as local midnight and compare it with the UTC target times.
 
 ```python
-import hashlib
 from pathlib import Path
 from urllib.request import urlretrieve
 
@@ -43,9 +42,6 @@ from demo_utils import checkpoint, plot_split_counts
 output_dir = Path("output")
 output_dir.mkdir(exist_ok=True)
 model_path = checkpoint("02_model_table.parquet")
-if model_path.parent == Path("data"):
-    model_table_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    assert model_table_hash == "20339db0d49dc3ce14cd8bd85a3facf46597b2b64c0b993acfe8acb114e08eb2", "Course checkpoint differs from the release. Rename the cached file and rerun, or run Demo 2."
 model_table = pd.read_parquet(model_path)
 assert str(model_table["target_hour_utc"].dt.tz) == "UTC"
 eligible = model_table.loc[model_table["model_eligible"]].copy()

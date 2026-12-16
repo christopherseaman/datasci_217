@@ -25,9 +25,7 @@ permalink: /11/talking-points/
 
 ## 2. Verify the files before counting pickups
 
-- A readable file can still contain the wrong data. A fingerprint detects changes to its bytes.
-- The manifest lists expected file sizes, fingerprints, row counts and columns. Its own fingerprint comes from the course.
-- `hashlib.sha256()` computes the fingerprints. `Path.stat()` reports size, and `assert` stops a mismatched run.
+- `load_verified_release()` checks that the files match the intended release. Coverage still needs a separate check.
 
 ## 3. Which zones and hours do the files cover?
 

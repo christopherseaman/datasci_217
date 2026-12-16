@@ -37,7 +37,7 @@ Adapted from DataSci 223's lecture style guide (`../datasci_223/AGENTS.md`): con
 - Essential daily tools in the lecture; advanced variations, theory, and specialized tools in `BONUS.md`. The main path first, alternatives (such as `venv` or Conda beside uv) after it, labeled.
 - Core demos and the assignment need only this lecture and earlier ones, never only `BONUS.md`. An optional extension may use an instructor-approved BONUS topic if it links that prerequisite and supplies nothing the core route or assignment needs.
 - The lecture ends at its last demo break.
-- Lecture 11 is the exception: few or no new concepts; its demo fills most of the session with a project workflow like Assignment 11 (the final). The lecture frames that workflow and points back to the lectures that taught each skill, using the topic pattern only where it fits. Teach any skill the final needs in its earlier lecture.
+- Lecture 11 teaches project methodology and best practices, with few or no new technical concepts. Organize the lecture around project decisions. Brief references to the project and plots from the demos can illustrate those decisions. Keep implementation, analysis and interpretation in the demos, which fill most of the session and model Assignment 11 (the final). Point back to the earlier lectures that teach each skill the final requires.
 
 ### Topic pattern
 

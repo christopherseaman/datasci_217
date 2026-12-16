@@ -29,8 +29,6 @@ In class, run every cell from top to bottom.
 A **release** is a frozen set of files. The supplied `data_file` helper downloads missing inputs into `data/`. Keep the originals there and write results to `output/`.
 
 ```python
-import hashlib
-import json
 from pathlib import Path
 from urllib.request import urlretrieve
 
@@ -45,7 +43,7 @@ for source in ["demo/demo_utils.py", "assignment/project_utils.py"]:
         urlretrieve(f"{lecture_url}/{source}", filename)
 
 import project_utils as utils
-from demo_utils import data_file
+from demo_utils import data_file, load_verified_release, load_laguardia_trips
 
 output_dir = Path("output")
 output_dir.mkdir(exist_ok=True)
@@ -53,57 +51,17 @@ manifest_path = data_file("demo_release_manifest.json")
 print(manifest_path)
 ```
 
-**Expect:** `data/demo_release_manifest.json`. This file identifies the release and its inputs.
+**Expect:** `data/demo_release_manifest.json`. The **manifest** lists the release files, source and zone selection rule.
 
 ## 2. Verify the files before counting pickups
 
-The **manifest** records the source, zone selection rule, and file fingerprints. A **SHA-256 hash** is a fingerprint computed from a file's bytes. Check the manifest against its published hash and each listed file against its hash and size. The extra LaGuardia extract has its own hash in step 8.
+The supplied helper checks the release and loads the trip sample (`events`) and hourly counts (`counts`).
 
 ```python
-published_manifest_sha256 = "c97af7dec1b6b99ecb6a4660b645c3e1af71033aa3a4009dddea642c55ea0fc9"
-manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
-assert manifest_sha256 == published_manifest_sha256, "The manifest changed. Check demo_release_manifest.json."
-checks = [{
-    "check_name": "manifest_sha256",
-    "expected": published_manifest_sha256,
-    "observed": manifest_sha256,
-}]
-with open(manifest_path) as file:
-    manifest = json.load(file)
-for artifact_name, artifact in manifest["artifacts"].items():
-    path = data_file(artifact["filename"])
-    checks.append({
-        "check_name": f"{artifact_name}_sha256",
-        "expected": artifact["sha256"],
-        "observed": hashlib.sha256(path.read_bytes()).hexdigest(),
-    })
-    checks.append({
-        "check_name": f"{artifact_name}_byte_size",
-        "expected": artifact["byte_size"],
-        "observed": path.stat().st_size,
-    })
-for check in checks[1:]:
-    assert check["observed"] == check["expected"], check["check_name"]
-events = pd.read_parquet(data_file(manifest["artifacts"]["sample"]["filename"]))
-counts = pd.read_parquet(data_file(manifest["artifacts"]["panel"]["filename"]))
-for name, frame in [("sample", events), ("counts", counts)]:
-    checks.append({"check_name": f"{name}_row_count", "expected": manifest[f"{name}_rows"], "observed": len(frame)})
-    checks.append({
-        "check_name": f"{name}_column_names",
-        "expected": "|".join(manifest[f"{name}_columns"]),
-        "observed": "|".join(frame.columns),
-    })
-release_audit = pd.DataFrame(checks)
-release_audit["passed"] = release_audit["expected"] == release_audit["observed"]
-display(release_audit)
-
-assert release_audit["passed"].all(), "A release file changed"
-print("Verified release:", manifest["release_id"])
-print("Source:", manifest["attribution"])
-print("Official source files documented:", len(manifest["source_files"]))
+manifest, events, counts = load_verified_release(manifest_path)
 ```
 
-**Expect:** 11 checks pass, including the row counts and column names for both trip and count tables. If a check fails, rename the affected file in `data/` and rerun from the top.
+**Expect:** `11 checks passed for yellow-taxi-2023-h1-demo-v2.` If a check fails, rename the affected file in `data/` and rerun from the top.
 
 ## 3. Which zones and hours do the files cover?
 
@@ -205,7 +163,7 @@ print("Training zone-hours:", len(training_counts), "| median count:", training_
 
 ## 5. Which sampled records have a usable key?
 
-Providers supply the pickup times and zone IDs. **Measurement bias** is a systematic error in what gets recorded. A provider that routinely misses late-night trips could depress those counts even when every file passes its hash check.
+Providers supply the pickup times and zone IDs. **Measurement bias** is a systematic error in what gets recorded. A provider that routinely misses late-night trips could depress those counts even when all 11 checks pass.
 
 Parse the New York wall-clock times and flag unreadable or ambiguous times, including clock times skipped at daylight saving. For the sample audit, flag trips filed outside their pickup month and trips outside the selected zones. The full counts use pickup time across all six files, so a trip filed a month late can still count. `np.select()` assigns the first applicable reason so each excluded record counts once.
 
@@ -315,10 +273,7 @@ Check one zone and day before using the full counts as the forecast target. The 
 - **Check** both directions with an outer merge. An hour present on only one side must fail the comparison.
 
 ```python
-day_path = data_file("yellow_taxi_2023_01_06_laguardia_trips.parquet")
-day_sha256 = "ea2c2c78d05b4a6532a2cb8ddac376df9b5499f667e1be52a96f7dcd69f036e5"
-assert hashlib.sha256(day_path.read_bytes()).hexdigest() == day_sha256, "The LaGuardia extract changed"
-day_trips = pd.read_parquet(day_path)
+day_trips = load_laguardia_trips()
 day_local = pd.to_datetime(day_trips["pickup_datetime_local"], errors="coerce").dt.tz_localize(
     timezone, ambiguous="NaT", nonexistent="NaT"
 )

@@ -55,12 +55,12 @@ def project_workflow():
     ax.set(xlim=(-1.5, 10.5), ylim=(-0.8, 3.6))
     ax.set_axis_off()
     steps = [
-        (0, 2, "Question", "Target and benchmark"),
+        (0, 2, "Decision", "Who needs what evidence?"),
         (3, 2, "Coverage", "Who and when?"),
         (6, 2, "Clean and log", "Which values changed?"),
-        (9, 2, "Grid and features", "What was known?"),
-        (9, 0, "Explore training rows", "Which patterns recur?"),
-        (6, 0, "Validate and freeze", "Which model to keep?"),
+        (9, 2, "Deadline", "What was known in time?"),
+        (9, 0, "Explore training rows", "Which ideas merit a test?"),
+        (6, 0, "Compare and choose", "What will stay fixed?"),
         (3, 0, "Test once", "Same rows, both forecasts"),
         (0, 0, "Report", "How much and where?"),
     ]
@@ -115,7 +115,7 @@ def weekly_pattern(train):
     assert round(means.loc["Thu", 18], 1) == 344.1
     fig, ax = plt.subplots(figsize=(8, 3.4), layout="constrained")
     sns.heatmap(means, cmap="viridis", ax=ax, cbar_kws={"label": "Mean pickups per zone-hour"})
-    ax.set(title="Training rows: pickups peak on Thursday at 18:00 and are lowest before 06:00", xlabel="Target hour in New York", ylabel="")
+    ax.set(title="Which weekly patterns are worth testing?", xlabel="Target hour in New York", ylabel="")
     ax.tick_params(axis="both", labelrotation=0)
     save(fig, "taxi_weekly_pattern.png")
 
@@ -128,8 +128,8 @@ def coverage(table):
     fig, ax = plt.subplots(figsize=(8, 4), layout="constrained")
     ax.barh(zone_names.loc[absent.index], absent, color=[TEAL if zone == 138 else GRAY for zone in absent.index])
     ax.bar_label(ax.containers[0], padding=3)
-    fig.suptitle("LaGuardia has 247 hours with no recorded pickups")
-    ax.set(xlabel="Hours without a counts row out of 4,343 hours, January to June 2023")
+    fig.suptitle("Where does the release need a closer look?")
+    ax.set(xlabel="Hours with no pickup record out of 4,343 expected, January to June 2023")
     save(fig, "taxi_coverage.png")
 
 
@@ -217,7 +217,7 @@ def validation_candidates(X_train, y_train, X_validation, y_validation):
     ax.barh(labels, may_mae, color=[GRAY] * 4 + [TEAL])
     ax.bar_label(ax.containers[0], fmt="%.1f", padding=3)
     ax.invert_yaxis()
-    fig.suptitle("May: the random forest misses by 7.5 fewer pickups than the weekly rule")
+    fig.suptitle("Compare each candidate with the baseline on the same hours")
     ax.set(xlabel="May MAE (pickups per zone-hour), 8,928 rows", xlim=(0, 33))
     save(fig, "taxi_validation_candidates.png")
 
@@ -248,11 +248,11 @@ def hourly_error(june):
     fig, axes = plt.subplots(2, 1, figsize=(8, 5.6), sharex=True, layout="constrained")
     axes[0].plot(hours.index, hours["weekly_rule"], "--o", color="0.4", label="Weekly rule")
     axes[0].plot(hours.index, hours["forest"], "-o", color=TEAL, label="Random forest")
-    axes[0].set(title="June: both forecasts miss by the fewest pickups overnight", ylabel="MAE (pickups)")
+    axes[0].set(title="How large are the errors in pickups?", ylabel="MAE (pickups)")
     axes[0].legend(frameon=False)
     axes[1].plot(hours.index, hours["weekly_share"], "--o", color="0.4")
     axes[1].plot(hours.index, hours["share"], "-o", color=TEAL)
-    axes[1].set(title="At 03:00, those errors reach 48% and 37% of the mean count",
+    axes[1].set(title="How large are those errors relative to typical volume?",
                 ylabel="MAE as a percent\nof the mean count", xlabel="Target hour (New York)", xticks=range(0, 24, 3))
     save(fig, "taxi_hourly_error.png")
 
@@ -264,7 +264,7 @@ def jfk_week(june):
     ax.plot(week["local_time"], week["actual"], color="black", label="Recorded")
     ax.plot(week["local_time"], week["weekly_rule"], "--", color="0.5", label="Weekly rule")
     ax.plot(week["local_time"], week["forest"], color=TEAL, label="Random forest")
-    ax.set(title="JFK, June 1 to 7: on June 5 the weekly rule repeats Memorial Day's evening peak",
+    ax.set(title="Check individual forecasts against the original observations at JFK, June 1 to 7",
            xlabel="Target hour (New York)", ylabel="Pickups", ylim=(-20, 800))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
     ax.legend(frameon=False, ncols=3, loc="upper left")
