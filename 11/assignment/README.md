@@ -2,7 +2,7 @@
 
 ## Overview
 
-Can a model beat **persistence**, which predicts the same temperature one hour from now? Compare both forecasts wherever a station recorded both temperatures. Report how the comparison varies by station and month.
+Can a model beat **persistence**, which predicts the same temperature one hour from now? Compare forecasts where a station recorded both temperatures. Report how the comparison varies by station and month.
 
 Automated checks award **75 points** for the 25 CSVs and 3 figures in `output/` from Q1 through Q8. Human review awards **25 points** for `report.md`, figures and saved notebook evidence. [CHECKS.md](CHECKS.md) lists the points for each file and review category.
 
@@ -53,19 +53,21 @@ assignment/
 
 ## Tasks
 
-1. Read the [shared rules](assignment.md#shared-rules), [predictors](assignment.md#fixed-predictors) and [split boundaries](assignment.md#split-boundaries). Use [HINTS.md](HINTS.md) for help with individual questions.
+The [requirements](assignment.md) set the data quality standards, predictors, time splits and preprocessing. You choose how to clean and verify the data, which models to compare and how to show the results.
+
+1. Read the [shared rules](assignment.md#shared-rules) and the requirements for each question. [HINTS.md](HINTS.md) offers optional methods, model ideas and chart suggestions.
 2. Complete the notebooks in order. Each loads its inputs from disk. Save each file at its **Checkpoint** and verify its header and line count or open the PNG.
 3. Check the values before committing and syncing each notebook’s work. `Readable` only confirms that the file opens.
 
 | Question | Notebook | Decision and evidence | Lecture 11 taxi example | Points |
 | --- | --- | --- | --- | ---: |
 | Q1 | [`q1_setup_exploration.ipynb`](q1_setup_exploration.ipynb) | Which stations and hours does the release cover? Verify the source and plot training-period readings. | [Demo 1, steps 2 to 4][taxi1] | 5 |
-| Q2 | [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb) | Which readings survive the timestamp and sensor rules? Record the changes. | [Demo 1, steps 5 to 7][taxi1] | 10 |
-| Q3 | [`q3_data_wrangling.ipynb`](q3_data_wrangling.ipynb) | Where are the gaps in the hourly grid? Preserve absent sensor readings as missing. | [Demo 2, steps 2 and 3][taxi2] | 10 |
+| Q2 | [`q2_data_cleaning.ipynb`](q2_data_cleaning.ipynb) | Which rows and readings meet the [quality standards](assignment.md#q2-data-cleaning)? Account for the changes. | [Demo 1, steps 5 to 7][taxi1] | 10 |
+| Q3 | [`q3_data_wrangling.ipynb`](q3_data_wrangling.ipynb) | Does the panel cover every elapsed hour? Distinguish absent rows from missing readings. | [Demo 2, steps 2 and 3][taxi2] | 10 |
 | Q4 | [`q4_feature_engineering.ipynb`](q4_feature_engineering.ipynb) | At each cutoff, which predictors are available and which temperature is the target? | [Demo 2, steps 4 to 6][taxi2] | 12 |
 | Q5 | [`q5_pattern_analysis.ipynb`](q5_pattern_analysis.ipynb) | What monthly and hourly patterns appear before the fixed training cutoff? | [Demo 3, steps 1 to 4][taxi3] | 5 |
 | Q6 | [`q6_modeling_preparation.ipynb`](q6_modeling_preparation.ipynb) | Which eligible targets belong to each period? Save aligned predictor and outcome tables. | [Demo 3, steps 5 to 7][taxi3] | 10 |
-| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | Which candidate does validation favor? Compare at least two with persistence and record the selected settings. | [Demo 4, steps 1 to 4][taxi4] | 12 |
+| Q7 | [`q7_modeling.ipynb`](q7_modeling.ipynb) | Choose at least two candidates. Compare their validation MAE with persistence and justify your selection. | [Demo 4, steps 1 to 4][taxi4] | 12 |
 | Q8 | [`q8_results.ipynb`](q8_results.ipynb) | Test both fixed forecasts once on identical hours. How do errors differ by station and month? | [Demo 4, steps 5 to 7][taxi4] | 11 |
 | Q9 | [`q9_writeup.ipynb`](q9_writeup.ipynb) | Which forecast does the evidence support, for which stations and conditions? Complete `report.md`. | [Demo 4, step 8][taxi4] | 25, human review |
 

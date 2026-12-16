@@ -48,7 +48,7 @@ clean["measurement_timestamp_utc"] = pd.to_datetime(clean["measurement_timestamp
 
 ## 3.2 Complete Hourly Panel
 
-Convert both Chicago midnights (January 1, 2022 and January 1, 2025) to UTC. Build the hours with `pd.date_range(..., freq="h", inclusive="left")`. Cross both stations with those hours (`how="cross"`, Lecture 06). Use `indicator=True` in the left join to identify source rows, even when temperature is missing.
+The [panel](assignment.md#q3-data-wrangling) needs exactly one row per station per elapsed hour, including gaps. `source_observed` records whether Q2 supplied a row, even if that row lacks a temperature. Choose how to verify the panel.
 
 ```python
 PANEL_COLUMNS = [
@@ -56,8 +56,8 @@ PANEL_COLUMNS = [
     "source_observed", "hour", "day_of_week", "month",
 ]
 
-# TODO: Build the station-by-hour grid, join the cleaned rows, and add the local calendar columns.
-# TODO: Assert the panel has 2 times your Q1 expected_hours rows and no repeated station_name and measurement_timestamp_utc pair.
+# TODO: Build the complete panel with the cleaned readings and Chicago calendar fields.
+# TODO: Show how you verified full coverage and unique station and hour pairs.
 # TODO: Sort by UTC time, then station, and save output/q3_hourly_panel.csv.
 ```
 
@@ -66,7 +66,7 @@ PANEL_COLUMNS = [
 
 ## 3.3 Gap Summary
 
-A gap run spans consecutive hours without a source row at one station. Adapt Lecture 09's "Count Gap Runs per Patient" by grouping on station. The running count of observed hours (`cumsum()`) stays constant throughout each gap.
+A gap run spans consecutive hours without a source row at one station. How many separate gaps occurred, and how long was the longest?
 
 ```python
 SUMMARY_COLUMNS = [

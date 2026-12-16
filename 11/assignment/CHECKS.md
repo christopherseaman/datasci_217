@@ -41,7 +41,7 @@ Automated checks read 25 CSVs and 3 PNGs in `output/`. They compare values again
 - Numbers are compared as numbers, so `2`, `2.0`, and `2.00` are the same, and a value rounded to two decimals or more passes (percentages to one decimal). Counts must be exact.
 - Times are compared as instants: `2024-07-01 05:00:00+00:00`, `2024-07-01T05:00:00Z`, and `2024-07-01 00:00:00-05:00` are the same hour. In `q1_station_coverage.csv` and `q6_split_summary.csv`, a time written without an offset may be either UTC or Chicago local time.
 - `True`/`False`, `true`/`false`, `1`/`0`, and `yes`/`no` all read as booleans; an empty field, `NaN`, and `<NA>` all read as missing. Labels such as station names, `model`, `split`, `role`, and `result` may use any letter case.
-- Also accepted: `missing_pct` as a fraction instead of a percent, the population standard deviation (`ddof=0`) instead of the sample one, `q5_correlations.csv` saved with an unnamed first column, and your regressor's name, such as `Ridge`, in place of `student_model`.
+- You may use a fraction for `missing_pct`, population standard deviation (`ddof=0`) or an unnamed first column in `q5_correlations.csv`. Your regressor’s name can replace `student_model`.
 - Repeated column names are accepted when their values agree. Conflicting copies fail the affected value check rather than silently choosing one.
 - Where rows and values earn separate points, the value checks use matching rows if at least half are present. Extra months in the Q5 monthly summary and extra rows in either Q8 metrics file cost points.
 - When a test prediction is missing or invalid, the residual checks use any values that still let them verify the calculation.
@@ -50,14 +50,14 @@ Automated checks read 25 CSVs and 3 PNGs in `output/`. They compare values again
 
 ## Human review
 
-Human review reads `report.md` and the notebooks, 5 points for each category:
+Reviewers use `report.md`, the figures and saved notebook outputs together. Each category is worth 5 points. Different cleaning methods, candidate choices and chart types can earn full credit.
 
 | Category | Full credit (5) |
 | --- | --- |
-| Data and cleaning decisions | The release audit result and each station's coverage from your Q1 files; the UTC conversion and why the ambiguous fall-back rows are rejected; the sensor rules and why invalid values become missing rather than filled; the complete panel that keeps gaps visible; each with a reason that comes from this data; a Q1 figure whose labeled panels show a sensor distribution and each station's time series |
-| Training patterns | One or two training patterns with numbers from the Q5 monthly summary or the hourly values behind the figure. Interpret one Q5 correlation as an association. Show both monthly and hourly patterns with titles and labeled axes. |
-| Forecast design and model choice | The next-hour target, the past-only predictors, the persistence baseline, the preprocessing fit inside the pipeline on training rows, and the split by target time, each with its reason; section 4.4 prints rows that show one lag and one target matching the panel; section 7.2 shows validation MAE for persistence and at least two candidates, then explains the choice |
-| Model results tied to evidence | The four table rows match your Q7 and Q8 metric files; the model compared with persistence on validation and test using the table's numbers; one station difference from `q8_station_metrics.csv` and whether the comparison holds each test month. Show all three labeled views and keep the Q7 choice fixed. |
-| Summary, limitations, and reproducibility | The summary states the question, the data, the model, and one test result; the limitations are specific to this release and design (two stations, sensor gaps, one test period); every notebook runs top to bottom with its outputs saved |
+| Data and cleaning decisions | Use your audit, coverage and checks to explain which observations you could trust. Distinguish missing readings from hours without a station record. |
+| Training patterns | Support a pattern with numbers from the training data and a readable figure. Interpret one correlation and explain its limits. |
+| Forecast design and model choice | Show why the forecast uses only information available at the cutoff. Justify your choice using validation MAE for at least two candidates and persistence. |
+| Model results tied to evidence | Use the saved metrics and figures to compare the fixed forecasts on validation and test. Explain how the test comparison varies by station and month. |
+| Summary, limitations, and reproducibility | Answer the question in °C and explain a specific limit on that conclusion. The saved notebooks and outputs let another analyst trace the result. |
 
-Missing or unclear parts earn 2 to 4. A category whose `report.md` section still holds its bracketed placeholder earns 0.
+Partial work earns 2 to 4 points according to the accuracy of the reasoning and the evidence supporting it. A category earns 0 only when it has no substantive evidence. A leftover template prompt alone costs no points.

@@ -53,7 +53,7 @@ Y_COLUMNS = ["row_id", "target_air_temperature_c"]
 
 ## 6.2 Fixed Chronological Splits
 
-Compare `target_timestamp_utc` with each [split boundary](assignment.md#split-boundaries) written as a `pd.Timestamp` at Chicago midnight (Lecture 09's "Time Zones" card). Keep every row with `model_eligible` True. Q7's imputer handles missing predictors.
+Assign eligible rows by `target_timestamp_utc` using the [Chicago midnight boundaries](assignment.md#split-boundaries). Keep every eligible row even if other predictors are missing. Q7’s pipeline handles those gaps.
 
 ```python
 # TODO: Filter the eligible rows and label each one train, validation, or test.

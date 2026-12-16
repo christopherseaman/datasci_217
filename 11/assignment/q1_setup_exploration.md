@@ -75,7 +75,7 @@ AUDIT_CHECKS = [
 
 ## 1.3 Station Coverage
 
-Count valid timestamps across the full release, even when a sensor value is missing.
+Count coverage across the full release. An observed hour has a station record whose Chicago time identifies one UTC instant. A missing sensor value leaves that record intact.
 
 ```python
 COVERAGE_COLUMNS = [
@@ -83,8 +83,8 @@ COVERAGE_COLUMNS = [
     "coverage_pct", "first_timestamp", "last_timestamp",
 ]
 
-# TODO: Localize with ambiguous="NaT" and nonexistent="NaT", then count each station's valid hours.
-# TODO: Count the expected elapsed UTC hours from local 2022-01-01 up to local 2025-01-01.
+# TODO: Determine the expected and observed hours for each station over the release window.
+# TODO: Report the missing hours, percentage observed and first and last valid timestamps.
 # TODO: Save output/q1_station_coverage.csv, one row per station.
 ```
 
@@ -93,12 +93,12 @@ COVERAGE_COLUMNS = [
 
 ## 1.4 First Visualizations
 
-Use only observations before midnight in Chicago on January 1, 2024. Show one sensor's distribution beside a time series for each station. A short interval or daily averages can make both series easier to read.
+Choose a sensor and a display that shows its distribution and how readings vary over time at each station. Use at least two panels and only observations before midnight in Chicago on January 1, 2024.
 
 Demo 1, step 4 shows two optional helpers, `utils.figure_grid(rows, cols)` and `utils.label_panel(ax, title, xlabel, ylabel)`.
 
 ```python
-# TODO: Build the figure and save it with plt.savefig("output/q1_visualizations.png").
+# TODO: Save your labeled figure to output/q1_visualizations.png.
 ```
 
 > **Checkpoint: `output/q1_visualizations.png`**
@@ -108,7 +108,7 @@ Demo 1, step 4 shows two optional helpers, `utils.figure_grid(rows, cols)` and `
 
 - [ ] All seven checks pass in `AUDIT_CHECKS` order.
 - [ ] Each station's observed and missing hours add up to its expected hours.
-- [ ] Both panels show training data with titles, axis labels and units.
+- [ ] The figure shows training data with titles, axis labels and units.
 - [ ] Each CSV matches its checkpoint header and line count.
 
 ```python

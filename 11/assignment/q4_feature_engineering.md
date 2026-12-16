@@ -40,9 +40,9 @@ panel = panel.sort_values(["station_name", "measurement_timestamp_utc"])
 
 ## 4.2 Forecast Rows and Features
 
-Follow the [Q4 column rules](assignment.md#q4-feature-engineering). Group by station before each `shift` and `rolling` (Lecture 09). Use an unshifted window covering the cutoff and 23 preceding rows. With `min_periods=1`, the mean uses any available readings in that window.
+Follow the [Q4 column rules](assignment.md#q4-feature-engineering) within each station. The daily mean includes any available readings at the cutoff and during the preceding 23 hours.
 
-Apply sine and cosine to Lecture 10's angle `2 * np.pi * value / cycle_length`. Use 360 for cutoff wind direction and 24 for the target's Chicago hour. For the target's Chicago day of year, subtract 1 and use 366 every year.
+Use Lecture 10’s “Cyclic Time Features” card for the sine and cosine pairs. The cycles cover 360 degrees for wind direction and 24 hours for the target’s Chicago hour. For the target’s Chicago day of year, subtract 1 and use a cycle of 366 days every year.
 
 ```python
 FEATURE_COLUMNS = [
@@ -83,10 +83,10 @@ MANIFEST_COLUMNS = [
 
 ## 4.4 Timing Checks
 
-Print one station's rows around a gap. Compare one lag and one target with the corresponding Q3 panel temperatures.
+Show how a lag and the target for one station line up with the Q3 temperatures around a gap.
 
 ```python
-# TODO: Print a few rows that show one exact lag, one exact next-hour target, and the manifest offsets.
+# TODO: Display the rows supporting your timing check and the manifest offsets.
 # TODO: Assert that row_id is unique and every manifest latest_offset_hours is at most 0.
 ```
 

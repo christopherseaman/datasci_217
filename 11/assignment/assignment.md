@@ -8,7 +8,7 @@ For each weather station and cutoff hour, predict the air temperature in degrees
 (station_name, cutoff_timestamp_utc) -> air temperature at cutoff + 1 hour
 ```
 
-The source timestamp is Chicago wall-clock time with no time zone written on it. Parse it, then localize it to `America/Chicago` so ambiguous and nonexistent times become `NaT`. Convert the accepted values to UTC (Lecture 09's "Flag Clock-Change Timestamps" snippet). Use UTC for the panel, sorting, features, targets, and splits, so one hour always means one elapsed hour.
+The source clock shows local time in `America/Chicago`. A valid timestamp identifies exactly one UTC instant. Ambiguous or nonexistent local times fail this standard. Use UTC for elapsed hours and Chicago time for calendar features and split boundaries.
 
 ## Frozen Source
 
@@ -16,7 +16,7 @@ The source timestamp is Chicago wall-clock time with no time zone written on it.
 - SHA-256: `7209cddd9b80e9475f9af17169b935e1ac2ef4a7a32fb72963ad0566b3474139`
 - Rows: 50,895
 - Stations: Foster Weather Station and Oak Street Weather Station
-- Period: local 2022-01-01 00:00 up to local 2025-01-01 00:00
+- The release begins at Chicago midnight on January 1, 2022 and excludes midnight on January 1, 2025.
 - Provenance and release facts: `data/release_manifest.json`
 
 Do not use live downloads or external data.
@@ -26,16 +26,17 @@ Do not use live downloads or external data.
 - Save every CSV in `output/` with `index=False` (only `q5_correlations.csv` keeps its row labels), with the columns listed in its first line. Select the column list explicitly before saving so no extra index or column slips in.
 - A column whose name ends in `_utc` holds UTC times with their offset, such as `2024-07-01 05:00:00+00:00`; pandas writes that form for a UTC column.
 - Follow the sort order at each checkpoint. Grading matches rows by key.
-- The persistence baseline predicts that the next hour equals the current `air_temperature_c_t` (Lecture 10).
-- MAE is the primary metric. Also report RMSE (the square root of the mean squared error, so it is in °C like MAE) and R2, calculated from unrounded predictions.
-- Choose a regressor from the pinned scikit-learn. Use settings that `json.dumps()` can save and that the same regressor accepts after `json.loads()` in Q8.
-- Use an sklearn `Pipeline` whose `ColumnTransformer` one-hot encodes `station_name` and fills the numeric predictors with the training median. Adapt Lecture 10's "A Pipeline with Mixed Columns" snippet. Other preprocessing steps, such as `StandardScaler`, are allowed. Fit the pipeline on the fitting rows only.
-- Set `random_state=217` and `n_jobs=1` when the chosen estimator has those parameters.
-- Do not tune on test results. The model does not need to beat persistence.
+- Choose how to meet the Q2 and Q3 standards and verify the resulting tables. Lectures 05, 06 and 09 cover cleaning, joins and time zones.
+- Choose the chart types and layout for each required comparison. Give each view a title, readable labels and units where applicable.
+- Persistence predicts the current `air_temperature_c_t` for the next hour. Score every forecast on the same eligible rows within each period.
+- Use validation **mean absolute error (MAE)** in °C to choose your model. Report MAE, RMSE and R2 for both forecasts using unrounded predictions. RMSE is the square root of mean squared error.
+- Use the supplied scikit-learn version. Set `random_state=217` and `n_jobs=1` wherever a candidate supports them. Choose settings you can save as JSON and reload in Q8.
+- Use a `Pipeline` with a `ColumnTransformer` that encodes `station_name` with one indicator per station and fills numeric gaps with each predictor’s median. Additional preprocessing such as scaling is optional. Fit preprocessing and the regressor together on training rows in Q7 and on training plus validation rows in Q8.
+- Keep your choice fixed during testing. You can earn full credit even if persistence wins.
 
 ## Fixed Predictors
 
-Q4, Q6, and Q7 use these 19 predictors in this order:
+Use these 19 predictors in this order for the feature manifest, model inputs and saved specification.
 
 ```text
 station_name
@@ -87,19 +88,26 @@ Use the seven checks in the notebook’s `AUDIT_CHECKS` order. Compare each mani
 > **Checkpoint: `output/q1_station_coverage.csv`**
 > First line `station_name,expected_hours,observed_hours,missing_hours,coverage_pct,first_timestamp,last_timestamp`; 3 lines.
 
-One row per station. `expected_hours` counts the elapsed UTC hours from local 2022-01-01 00:00 up to local 2025-01-01 00:00. `observed_hours` counts the station's rows whose timestamp localizes without becoming `NaT`. `missing_hours` is the difference, `coverage_pct` is observed over expected times 100, and `first_timestamp` and `last_timestamp` are the station's earliest and latest valid times, written as Chicago or UTC times. Leave `coverage_pct` unrounded.
+Report one row per station for the full release. Count every elapsed hour in the release window as expected. An hour is observed when the station has a valid timestamp, even if a sensor reading is missing.
+
+Report the difference as `missing_hours` and the unrounded percentage of expected hours observed as `coverage_pct`. Give the earliest and latest valid timestamps in Chicago time or UTC.
 
 > **Checkpoint: `output/q1_visualizations.png`**
 > A PNG image.
 
-Use only observations before local 2024-01-01 for both plots. Make one figure with at least two labeled panels showing one sensor's distribution and a time-series preview for each station. A short slice or daily summary reads better than every point. The release audit and station coverage still use the full release.
+Use only observations before January 1, 2024 in Chicago. Show a sensor’s distribution and its variation over time at each station in one figure with at least two panels.
 
 ## Q2: Data Cleaning
 
 > **Checkpoint: `output/q2_cleaned_observations.csv`**
 > First line `station_name,measurement_timestamp,air_temperature_c,wet_bulb_temperature_c,relative_humidity_pct,rain_intensity_mm_per_hour,interval_rain_mm,total_rain_mm,precipitation_type_code,wind_direction_deg,wind_speed_mps,maximum_wind_speed_mps,barometric_pressure_hpa,solar_radiation_w_m2,battery_voltage_v,measurement_timestamp_utc`; the 50,895 release rows less the `rows_rejected` count in your `q2_cleaning_audit.csv`, plus the header. Sort by `measurement_timestamp_utc`, then `station_name`.
 
-Reject a row only when its station is not one of the two release stations or its timestamp cannot become one UTC instant. In this release, the rows this rule removes are ambiguous fall-back hours (01:00 on a November clock change), which the required localization turns into `NaT`. Keep every other row, but set a sensor value to missing when it breaks its rule:
+The cleaned table must meet these standards.
+
+- Every source row with a release station and an unambiguous, valid timestamp appears exactly once. Reject only rows that fail this key requirement.
+- `measurement_timestamp` retains the original text or the corresponding Chicago time. `measurement_timestamp_utc` identifies the same instant in UTC.
+- Each sensor retains its valid readings and existing gaps. Unreadable values and readings outside the inclusive limits below become missing. Other fields in that row stay usable.
+- The only numeric correction applies to solar radiation. Readings from −20 up to but excluding 0 become 0.
 
 | Column | Valid values |
 | --- | --- |
@@ -114,10 +122,8 @@ Reject a row only when its station is not one of the two release stations or its
 | `wind_speed_mps` | 0 through 75 |
 | `maximum_wind_speed_mps` | 0 through 100 |
 | `barometric_pressure_hpa` | 850 through 1100 |
-| `solar_radiation_w_m2` | -20 through 1500; then change values from -20 up to but not including 0 to 0 |
+| `solar_radiation_w_m2` | -20 through 1500 before the correction |
 | `battery_voltage_v` | 0 through 20 |
-
-Bounds are inclusive (`.between(low, high)`). Turn unreadable sensor values into missing with `pd.to_numeric(..., errors="coerce")` before applying the rules. Do not fill, interpolate, or clip. The solar near-zero correction is the only value replaced by another number. `measurement_timestamp` may stay as the source text or hold the localized Chicago time; `measurement_timestamp_utc` holds the UTC time.
 
 > **Checkpoint: `output/q2_cleaning_audit.csv`**
 > First line `rule,affected_values,result`; 16 lines, one row per rule below.
@@ -140,19 +146,24 @@ One row per station and sensor column (2 stations times the 13 sensor columns fr
 > **Checkpoint: `output/q3_hourly_panel.csv`**
 > First line `station_name,measurement_timestamp_utc,air_temperature_c,wet_bulb_temperature_c,relative_humidity_pct,rain_intensity_mm_per_hour,interval_rain_mm,total_rain_mm,precipitation_type_code,wind_direction_deg,wind_speed_mps,maximum_wind_speed_mps,barometric_pressure_hpa,solar_radiation_w_m2,battery_voltage_v,source_observed,hour,day_of_week,month`; 2 times the `expected_hours` in your `q1_station_coverage.csv`, plus the header. Sort by `measurement_timestamp_utc`, then `station_name`.
 
-Build every station crossed with every elapsed UTC hour from local 2022-01-01 00:00 up to local 2025-01-01 00:00 (`pd.date_range(..., freq="h", inclusive="left")` and `pd.merge(..., how="cross")`, Lecture 11 Demo 2, step 2, and Lecture 06), then left-join the cleaned observations onto that grid by station and UTC hour. An hour with no source row keeps every sensor column missing; do not fill it. `source_observed` is True exactly where a cleaned source row exists (`indicator=True`, Lecture 06). `hour`, `day_of_week` (Monday is 0), and `month` come from the row's time converted to `America/Chicago`.
+- The panel has exactly one row per station per elapsed UTC hour across the [release window](#frozen-source).
+- Where Q2 has a row, `source_observed` is True and all 13 sensor fields match Q2, including any missing readings.
+- Where Q2 has no row, `source_observed` is False and all 13 sensor fields are missing.
+- `hour`, `day_of_week` (Monday is 0) and `month` describe the Chicago time of each row, including gaps.
+
+Show how you verified coverage and key uniqueness in section 3.2. Choose checks that would reveal missing or duplicate hours.
 
 > **Checkpoint: `output/q3_panel_summary.csv`**
 > First line `station_name,expected_hours,observed_hours,missing_hours,gap_runs,longest_gap_hours`; 3 lines.
 
-One row per station, counted from the panel. A gap run is one or more consecutive hours with `source_observed` False; `gap_runs` counts the runs and `longest_gap_hours` is the longest run's length (Lecture 09's "Count Gap Runs per Patient" snippet).
+Report coverage for each station from the panel. A **gap run** is an uninterrupted stretch of hours with `source_observed` False at one station. Report the number of runs and the longest duration in hours.
 
 ## Q4: Feature Engineering
 
 > **Checkpoint: `output/q4_features.csv`**
 > First line `row_id,station_name,cutoff_timestamp_utc,target_timestamp_utc,target_air_temperature_c,model_eligible,air_temperature_c_t,relative_humidity_pct_t,interval_rain_mm_t,wind_speed_mps_t,maximum_wind_speed_mps_t,barometric_pressure_hpa_t,solar_radiation_w_m2_t,wind_direction_sin_t,wind_direction_cos_t,air_temperature_lag_1h_c,air_temperature_lag_24h_c,air_temperature_lag_168h_c,air_temperature_mean_past_24h_c,air_temperature_change_1h_c,target_hour_sin,target_hour_cos,target_day_of_year_sin,target_day_of_year_cos`; the same line count as `q3_hourly_panel.csv`: one row per panel row, eligible or not. Sort by `cutoff_timestamp_utc`, then `station_name`.
 
-Each panel row is a cutoff: `cutoff_timestamp_utc` is its `measurement_timestamp_utc`. Sort the panel by station and time, then compute every feature within station with `groupby("station_name")` (Lecture 09):
+Each panel row’s `measurement_timestamp_utc` becomes its `cutoff_timestamp_utc`. All history and targets belong to that same station.
 
 | Column | Rule |
 | --- | --- |
@@ -162,14 +173,13 @@ Each panel row is a cutoff: `cutoff_timestamp_utc` is its `measurement_timestamp
 | The seven columns from `air_temperature_c_t` through `solar_radiation_w_m2_t` | Copy each cutoff reading from the panel column named before `_t` |
 | `wind_direction_sin_t`, `wind_direction_cos_t` | Sine and cosine of the wind direction on a 360-degree cycle (Lecture 10's "Cyclic Time Features" card) |
 | `air_temperature_lag_1h_c`, `_lag_24h_c`, `_lag_168h_c` | Air temperature 1, 24, and 168 rows earlier (a lag, Lecture 09's "Lagged Features" card) |
-| `air_temperature_mean_past_24h_c` | The mean of the cutoff row and the 23 rows before it, ignoring missing values. Use a grouped `rolling` mean with `min_periods=1` and no shift (Lecture 09's "Past-Only Panel Features" card). |
+| `air_temperature_mean_past_24h_c` | Mean of the available temperatures at the cutoff and 23 preceding hours. One reading suffices. The mean is missing if all 24 are missing. |
 | `air_temperature_change_1h_c` | `air_temperature_c_t` minus `air_temperature_lag_1h_c` |
 | `target_hour_sin`, `target_hour_cos` | Sine and cosine of the target's `America/Chicago` hour (0 to 23) on a 24-hour cycle |
 | `target_day_of_year_sin`, `target_day_of_year_cos` | Sine and cosine of the target's `America/Chicago` day of the year minus 1, on a 366-day cycle every year |
 | `row_id` | The lowercase station name with each run of spaces replaced by `_`, then `_`, then the cutoff's UTC hour as `YYYYMMDDHH`, such as `oak_street_weather_station_2024070105` |
 
-Keep ineligible rows in this file. Modeling in Q6 uses only the eligible ones, and the pipeline's imputer fills their missing predictors.
-At the cutoff, the current temperature determines whether persistence can forecast. The next reading determines whether either forecast can be scored.
+Keep ineligible rows in this file. At the cutoff, the current temperature determines whether persistence can forecast. The next reading determines whether either forecast can be scored.
 
 > **Checkpoint: `output/q4_feature_manifest.csv`**
 > First line `feature_name,source,earliest_offset_hours,latest_offset_hours,role`; 20 lines, one per fixed predictor.
@@ -214,7 +224,10 @@ Sort each split by `target_timestamp_utc`, then `station_name`, and save X and y
 
 ## Q7: Modeling
 
-Fit at least two candidates on the training rows, display each candidate's validation MAE beside persistence, and use the validation rows to freeze one final pipeline. Do not open any test file in this phase. [Lecture 10](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md) and its [Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md) show the pipeline and validation pattern.
+Choose at least two distinct candidates yourself. These can be different regressors or different settings of one regressor. Persistence is a separate benchmark.
+
+- In section 7.2, show validation MAE for every candidate and persistence on the same rows. Explain which fitted candidate you selected and why. Keep the test files closed until Q8.
+- Save predictions and metrics for persistence and the selected candidate only. Even if persistence wins, carry the selected candidate forward for comparison in Q8.
 
 > **Checkpoint: `output/q7_validation_predictions.csv`**
 > First line `row_id,station_name,target_timestamp_utc,actual,persistence_prediction,model_prediction`; the same line count as `q6_X_validation.csv`.
@@ -227,7 +240,9 @@ Fit at least two candidates on the training rows, display each candidate's valid
 > **Checkpoint: `output/q7_model_spec.csv`**
 > First line `estimator_module,estimator_class,parameters_json,feature_columns,random_state`; 2 lines.
 
-One row: the module you imported the regressor from and its class name (`sklearn.linear_model` and `Ridge` for `from sklearn.linear_model import Ridge`), its settings from `model.get_params(deep=False)` (Lecture 10) written as text with `json.dumps()` (Lecture 07), the 19 fixed predictors joined with `|`, and `217`. Record the regressor itself, not the whole pipeline.
+Record the selected regressor’s import module and class name. Save its settings from `get_params(deep=False)` as a JSON object in `parameters_json`. Join the 19 fixed predictor names with `|` in `feature_columns`.
+
+The CSV’s `random_state` column always holds the project seed, `217`. Include `random_state` and `n_jobs` in the regressor settings only when it supports them.
 
 > **Checkpoint: `output/q7_permutation_importance.csv`**
 > First line `feature,mean_mae_increase,std_mae_increase`; 20 lines, one per fixed predictor.
@@ -236,7 +251,7 @@ Run `permutation_importance` on the fitted pipeline with the validation predicto
 
 ## Q8: Results
 
-Keep the Q7 choice: build the same regressor with the parameters in `q7_model_spec.csv`, put it in the same pipeline, fit it on train plus validation, and predict the test rows once.
+Rebuild the Q7 pipeline from your chosen preprocessing and the settings in `q7_model_spec.csv`. Refit on training plus validation rows. Evaluate the selected model and persistence once on identical test rows.
 
 > **Checkpoint: `output/q8_test_predictions.csv`**
 > First line `row_id,station_name,target_timestamp_utc,actual,persistence_prediction,model_prediction,model_error,model_absolute_error`; the same line count as `q6_X_test.csv`.
@@ -252,7 +267,7 @@ Keep the Q7 choice: build the same regressor with the parameters in `q7_model_sp
 > **Checkpoint: `output/q8_final_visualizations.png`**
 > A PNG image.
 
-One multi-panel figure: a validation comparison of the baseline and the model, a test actual-versus-predicted view, and error by test month. The third view shows both forecasts' mean absolute error for each Chicago calendar month, July through December 2024.
+Use one figure with three views. Compare both forecasts on validation, show predicted and recorded test temperatures, and compare both forecasts’ MAE by month. Use the target’s Chicago month from July through December 2024.
 
 ## Q9: Writeup
 
@@ -261,4 +276,4 @@ One multi-panel figure: a validation comparison of the baseline and the model, a
 
 Replace all prompts in `report.md`. Keep the headings in order and preserve the three image paths. Q9 formats the four rows of validation and test metrics from your saved files.
 
-The [rubric](CHECKS.md#human-review) assigns 25 human-review points across the report, figures and saved notebooks. Include the timing evidence from section 4.4 and the model comparison and rationale from section 7.2.
+The [rubric](CHECKS.md#human-review) assigns 25 human-review points across the report, figures and saved notebooks. Leave the timing check in section 4.4 and the candidate comparison and rationale in section 7.2. The report can refer to that evidence without repeating it.

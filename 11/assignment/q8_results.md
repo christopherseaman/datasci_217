@@ -47,7 +47,7 @@ print(model_spec["estimator_class"], parameters)
 
 ## 8.2 Refit and Test Once
 
-Import the Q7 regressor and restore its saved parameters. Recover the predictor order from `feature_columns` with `.split("|")` (Demo 4, step 5). Refit the same pipeline on training and validation rows combined with `pd.concat`.
+Rebuild the Q7 pipeline with the saved regressor settings and predictor order. Refit on training and validation rows together.
 
 After fitting, check the test `row_id` values and predict once. Calculate `model_error` as prediction minus actual temperature.
 
@@ -72,7 +72,7 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 8.3 Station Metrics
 
-Use `groupby` (Lecture 08) to score both forecasts on each station's test rows, as in Demo 4, step 6.
+Compare both forecasts on each station’s test rows using the same metrics as the overall comparison.
 
 ```python
 STATION_METRIC_COLUMNS = ["model", "station_name", "n", "mae", "rmse", "r2"]
@@ -85,12 +85,14 @@ STATION_METRIC_COLUMNS = ["model", "station_name", "n", "mae", "rmse", "r2"]
 
 ## 8.4 Final Visualizations
 
-In one figure, compare both forecasts on validation, then show actual and predicted test temperatures. In the third panel, plot both forecasts' MAE by Chicago target month, July through December 2024.
+Choose the charts and layout for one figure. Include these three views.
 
-Demo 1, step 4 shows the optional `utils.figure_grid` and `utils.label_panel` helpers.
+- Compare the selected model with persistence on validation.
+- Show predicted and recorded temperatures on the test rows.
+- Compare both forecasts’ MAE by Chicago target month from July through December 2024.
 
 ```python
-# TODO: Save the figure with plt.savefig("output/q8_final_visualizations.png").
+# TODO: Save your labeled figure to output/q8_final_visualizations.png.
 ```
 
 > **Checkpoint: `output/q8_final_visualizations.png`**

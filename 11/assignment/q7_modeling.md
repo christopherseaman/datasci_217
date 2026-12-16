@@ -17,7 +17,7 @@ jupyter:
 
 **12 points**
 
-Which candidate does validation favor? Keep Q6 test files closed until Q8, even if persistence wins.
+Choose at least two candidates. You can compare different regressors or different settings of one regressor. Persistence is an additional benchmark. Keep the test files closed until Q8.
 
 ## 7.1 Setup
 
@@ -58,20 +58,20 @@ NUMERIC_FEATURES = FEATURE_COLUMNS[1:]
 
 ## 7.2 Pipeline and Model Choice
 
-1. Check that each X and y pair has matching `row_id` values. Use only `target_air_temperature_c` as the outcome.
-2. Adapt [Lecture 10’s “A Pipeline with Mixed Columns”](https://github.com/christopherseaman/datasci_217/blob/main/10/README.md). Inside the `Pipeline`, use a `ColumnTransformer` to encode stations with `OneHotEncoder` and fill numeric gaps with training medians.
-3. Choose candidates from the supplied scikit-learn version, such as Ridge or a random forest. Use `get_params()` to check support for `random_state=217` and `n_jobs=1`. Set each supported parameter.
-4. Compare validation MAE as in [Lecture 10 Demo 2](https://github.com/christopherseaman/datasci_217/blob/main/10/demo/demo2_sklearn_prediction.md). Explain your choice in a Markdown cell below the table.
+Check that X and y agree on `row_id`. Each candidate predicts `target_air_temperature_c` from the 19 fixed predictors.
+
+Follow the [shared rules](assignment.md#shared-rules) for preprocessing and settings. Fit each full pipeline on training rows only. Use the same validation rows for every comparison.
+
+In a Markdown cell below the comparison, use the validation MAEs to justify your choice of fitted candidate. Keep that choice for Q8 even if persistence has the lowest MAE.
 
 ```python
-# TODO: Import and configure at least two candidates (two regressors or two settings).
-# TODO: Build the preprocessing and Pipeline, and fit each candidate on training rows.
-# TODO: Display one table of validation MAE for each candidate and for persistence.
+# TODO: Configure and fit your candidates using the required preprocessing.
+# TODO: Display one table identifying each candidate and persistence with their validation MAEs.
 ```
 
 ## 7.3 Validation Predictions and Metrics
 
-Persistence repeats `air_temperature_c_t`. Score both forecasts on identical validation rows using unrounded predictions for MAE, RMSE and R2.
+The comparison of all candidates stays in section 7.2. Save only persistence and the selected candidate. Use unrounded predictions for MAE, RMSE and R2.
 
 ```python
 PREDICTION_COLUMNS = [
@@ -92,9 +92,9 @@ METRIC_COLUMNS = ["model", "mae", "rmse", "r2", "n"]
 
 ## 7.4 Frozen Specification and Permutation Importance
 
-Record only the chosen regressor's module, class and settings. For example, `from sklearn.linear_model import Ridge` gives `sklearn.linear_model` and `Ridge`. Save `get_params(deep=False)` with `json.dumps()` (Lectures 10 and 07). The regressor must accept those settings after `json.loads()` in Q8.
+Record the selected regressor’s module, class and settings in the [model specification](assignment.md#q7-modeling). Q8 must be able to rebuild the regressor from those settings.
 
-Run `permutation_importance` on the fitted pipeline with the 19 validation predictors and target. Use `scoring="neg_mean_absolute_error"`, `n_repeats=10` and `random_state=217`. Save `result.importances_mean` and `result.importances_std` in the matching MAE columns. A positive `mean_mae_increase` indicates that shuffling the predictor raised MAE.
+Use `permutation_importance` on the selected pipeline with the validation rows and Q7’s scoring settings. Report the mean and standard deviation of the MAE increase for each original predictor.
 
 ```python
 SPEC_COLUMNS = [

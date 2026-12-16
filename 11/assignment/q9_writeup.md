@@ -17,7 +17,7 @@ jupyter:
 
 **25 points, human review**
 
-Use your saved results to explain which forecast performed better. [CHECKS.md](CHECKS.md#human-review) gives the criteria for each category.
+How large was the difference between forecasts, and where did it hold? The [rubric](CHECKS.md#human-review) considers the report, figures and notebook evidence together.
 
 | Category | Points |
 | --- | ---: |
@@ -33,7 +33,7 @@ Replace every bracketed prompt in the root [`report.md`](report.md). Preserve it
 
 ## 9.2 Your Results
 
-Use the Q5 figure to check hourly patterns and the Q8 figure to compare forecasts by Chicago month.
+Use the tables and figures to support your claims. The timing check and model choice stay in sections 4.4 and 7.2.
 
 ```python
 # These are the same helpers used in the Lecture 11 demos.
@@ -81,10 +81,7 @@ utils.preview_report("report.md")
 
 ## Check Your Work
 
-- [ ] The report preview shows all three figures and no bracketed prompts.
-- [ ] Training patterns include numbers and an interpretation of one correlation.
-- [ ] The results compare both forecasts overall, by station and by month.
-- [ ] Limitations refer to this release and evaluation design.
-- [ ] Section 4.4 shows one lag and one target against the panel.
-- [ ] Section 7.2 explains the model choice in a Markdown cell.
-- [ ] All nine notebooks show saved outputs after **Run All**.
+- [ ] A reader can trace each numerical claim to a saved result.
+- [ ] My conclusion accounts for differences across stations and months and identifies a specific limitation.
+- [ ] The preview shows the four metric rows and three figures with all prompts replaced.
+- [ ] The saved outputs include the timing check and validation comparison, along with my selection rationale.

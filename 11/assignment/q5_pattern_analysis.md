@@ -57,7 +57,7 @@ SUMMARY_COLUMNS = [
 
 ## 5.3 Current-Predictor Correlations
 
-Use `.corr()` for Pearson correlations among the seven predictors (Lecture 07). A strong association alone cannot establish whether a predictor improves forecasts.
+Compute the Pearson correlations among the seven predictors (Lecture 07). What can you infer from one of these relationships?
 
 ```python
 CORRELATION_FEATURES = [
@@ -74,10 +74,10 @@ CORRELATION_FEATURES = [
 
 ## 5.4 Pattern Figure
 
-Show both monthly and hourly patterns in one labeled figure using Chicago target times. Demo 1, step 4 shows the optional `utils.figure_grid` and `utils.label_panel` helpers. Keep the monthly or hourly values handy for Q9.
+Choose how to show monthly and hourly patterns in one figure using Chicago target times. Keep the numbers behind a pattern you can explain in Q9.
 
 ```python
-# TODO: Save the figure with plt.savefig("output/q5_patterns.png").
+# TODO: Save your labeled figure to output/q5_patterns.png.
 ```
 
 > **Checkpoint: `output/q5_patterns.png`**
@@ -87,7 +87,7 @@ Show both monthly and hourly patterns in one labeled figure using Chicago target
 
 - [ ] The monthly counts sum to the number of eligible training rows.
 - [ ] The correlation matrix has the same seven predictors on both axes.
-- [ ] Both plots show training targets with titles, axis labels and units.
+- [ ] The figure shows both patterns in the training targets with titles, axis labels and units.
 
 ```python
 display(utils.check_files([

@@ -17,7 +17,7 @@ jupyter:
 
 **10 points**
 
-Keep valid temperatures even when the same station reports invalid humidity.
+Which observations can you keep? Choose how to apply and verify the [data quality standards](assignment.md#q2-data-cleaning).
 
 ## 2.1 Setup
 
@@ -45,22 +45,20 @@ SENSOR_COLUMNS = RELEASE_COLUMNS[2:]
 
 ## 2.2 Valid Station-Time Keys
 
-Parse the Chicago timestamps and localize with `ambiguous="NaT"` and `nonexistent="NaT"`. Reject only unknown stations or `NaT` times. Here, the repeated autumn hour makes some timestamps ambiguous. Convert the remaining times to UTC.
+Keep each row whose station belongs to the release and whose Chicago time identifies exactly one UTC instant. Account for every excluded row in the audit.
 
 ```python
-# TODO: Localize, reject invalid keys, and add measurement_timestamp_utc to the kept rows.
+# TODO: Identify valid station and time pairs and record measurement_timestamp_utc.
 ```
 
 ## 2.3 Sensor Rules
 
-Convert unreadable values to missing with `pd.to_numeric(..., errors="coerce")`. Apply the [13 sensor rules](assignment.md#q2-data-cleaning) using Lecture 05's "Validation rules" card and Demo 1, step 6. Count each rule's changes before replacing invalid values with missing data.
-
-Solar readings outside `-20` to 1500 become missing. Only readings from `-20` up to but excluding 0 become 0.
+Each retained row keeps its valid measurements and original gaps. Invalid readings become missing. The solar correction is the only exception. The [sensor table](assignment.md#q2-data-cleaning) gives the limits for all 13 fields.
 
 ```python
 OUTPUT_COLUMNS = RELEASE_COLUMNS + ["measurement_timestamp_utc"]
 
-# TODO: Apply each sensor rule and record how many values it changed.
+# TODO: Clean the sensor fields and verify the results against the limits.
 # TODO: Sort by UTC time, then station, and save output/q2_cleaned_observations.csv.
 ```
 
@@ -69,15 +67,13 @@ OUTPUT_COLUMNS = RELEASE_COLUMNS + ["measurement_timestamp_utc"]
 
 ## 2.4 Audit and Missingness
 
-Give each `rule` a short, unique description. For `result`, use `rows_rejected` for invalid keys, `set_missing` for each sensor and `set_to_zero` for the solar correction. Count changes in `affected_values`, including zero for unchanged rules. Exclude values already missing.
-
-Calculate each sensor's missing percentage using that station's cleaned row count.
+The audit counts what changed. The missingness table counts everything missing after cleaning, including earlier gaps. Use each station’s retained rows as its denominator.
 
 ```python
 AUDIT_COLUMNS = ["rule", "affected_values", "result"]
 MISSINGNESS_COLUMNS = ["station_name", "column_name", "missing_count", "missing_pct"]
 
-# TODO: Save output/q2_cleaning_audit.csv, one row per rule.
+# TODO: Save output/q2_cleaning_audit.csv with your rule descriptions and Q2's result labels.
 # TODO: Save output/q2_missingness.csv, one row per station and sensor column.
 ```
 
@@ -90,7 +86,8 @@ MISSINGNESS_COLUMNS = ["station_name", "column_name", "missing_count", "missing_
 ## Check Your Work
 
 - [ ] Cleaned rows plus rejected rows equal the release total.
-- [ ] Sensor rules never remove rows, fill gaps, interpolate or clip values.
+- [ ] Each sensor meets its limits without losing valid readings in other fields.
+- [ ] The audit excludes existing gaps from the number of new missing values.
 - [ ] The audit includes all 15 rules, even those with zero changes.
 
 ```python

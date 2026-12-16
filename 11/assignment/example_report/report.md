@@ -1,14 +1,14 @@
 # Next-Hour Chicago Beach Air Temperature Forecast: Example Structure
 
-> The numbers below illustrate the format using fictional data.
+> This abbreviated example uses fictional numbers. The [rubric](../CHECKS.md#human-review) describes the evidence for full credit.
 
 ## Executive Summary
 
-Does Ridge improve on repeating the current temperature one hour ahead? Across 100 test forecasts at two stations, Ridge reduced mean absolute error by 0.05 °C.
+Does the selected model improve on repeating the current temperature one hour ahead? Across 100 test forecasts at two stations, the model reduced mean absolute error by 0.05 °C.
 
 ## Data and Cleaning
 
-One station recorded 98 of 100 expected hours and the other recorded 95. Keeping the seven empty hours in the grid prevented lags from skipping gaps.
+In a sample of 100 training hours, one station recorded 98 hours and the other recorded 95. Keeping the seven gaps in the grid prevented lags from skipping hours.
 
 ## Patterns
 
@@ -16,7 +16,7 @@ Training temperatures averaged 14 °C at noon and 10 °C at midnight. Temperatur
 
 ## Forecast Design
 
-Persistence repeated each station’s current reading. Ridge used the same reading alongside earlier measurements and calendar features. The pipeline learned replacement medians from training data so later readings could not influence validation.
+Persistence repeated each station’s current reading. The model used the same reading alongside earlier measurements and calendar features. The pipeline learned replacement medians from training data so later readings could not influence validation.
 
 ## Model Results
 
@@ -27,7 +27,7 @@ Persistence repeated each station’s current reading. Ridge used the same readi
 | Test | persistence_baseline | 1.34 | 1.88 | 0.79 | 100 |
 | Test | student_model | 1.29 | 1.82 | 0.80 | 100 |
 
-Ridge reduced MAE by 0.12 °C on validation and 0.05 °C on test. Its test improvement averaged 0.10 °C at one station. The forecasts tied at the other station. The monthly comparison favored Ridge in four of six months.
+The model reduced MAE by 0.12 °C on validation and 0.05 °C on test. Its test improvement averaged 0.10 °C at one station. The forecasts tied at the other station. The monthly comparison favored the model in four of six months.
 
 ## Limitations
 
