@@ -50,13 +50,11 @@ A major topic (`#`) usually has these parts, in order. A subsection uses only wh
 
 Adapt intros and examples from the course sources rather than inventing them: McKinney (`work/mckinney_content/`, summarized in `work/mckinney_topics_summary.md`), `work/tlcl_topics.md` and `work/missing_semester_topics.md` for shell and developer tools, and last year's slides and narration in `work/lectures_bkp/` (different lecture numbering).
 
-The instructor can provide these books by Edward Tufte for guidance on data visualization.
+Ask the instructor for access to these Edward Tufte books through Dropbox.
 
 - _The Visual Display of Quantitative Information_
 - _Envisioning Information_
 - _Seeing with Fresh Eyes_
-
-Check `work/tufte/` for local copies and `work/tufte/Dropbox.md` for the private folder link. Keep the books and link out of Git and published course materials.
 
 ### Where material belongs
 
