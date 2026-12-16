@@ -73,10 +73,12 @@ A **candidate claim** is a statement the evidence could support or overturn. “
 
 ## New York City taxi pickups in class
 
-The four demos use yellow taxi records from the NYC Taxi and Limousine Commission for January through June 2023. A trip sample lets us test cleaning rules. Hourly forecasts for 12 zones use counts from the full release.
+The [NYC Taxi and Limousine Commission](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) publishes monthly trip records. Each yellow taxi trip counts as one **pickup**, even when several passengers share the ride. The **pickup zone** is the area where the trip began.
 
-- **Demos 1 and 2**: Check coverage, apply cleaning rules and build one row per zone and hour.
-- **Demos 3 and 4**: Explore training patterns, compare forecasts and write a brief for dispatch.
+The 12 zones with the most recorded pickups in January 2023 include 10 Manhattan zones, JFK Airport and LaGuardia Airport. At midnight, for example, dispatch needs a forecast of pickups from midnight to 1 a.m. for each zone.
+
+- **Demos 1 and 2** use a trip sample to check cleaning rules. A separate file contains hourly totals from the full January through June 2023 records. It omits hours when a zone has no recorded pickups.
+- **Demos 3 and 4** compare the selected model with the weekly rule. January through April supply training data, May guides model selection and June tests both forecasts.
 
 ## Chicago beach weather on the final
 
@@ -98,7 +100,7 @@ The final gives you an analysis plan and asks you to apply familiar methods.
 
 ![Hours without a pickup record in each of the 12 taxi zones](media/taxi_coverage.png)
 
-**Coverage** describes who or what appears in the records, where and when. Compare expected and observed coverage across the full release. Narrow the claim if important groups or periods are missing.
+**Coverage** describes who or what appears in the records, where and when. Compare expected and observed hours for each zone across the full release. Narrow the claim if important groups or periods are missing. Explore pickup patterns only in training data.
 
 - **Selection bias**: Busy zones may differ systematically from the rest of the city.
 - **Measurement bias**: A provider that misses late trips systematically understates nighttime activity.
@@ -112,10 +114,10 @@ Preserve the original files. Record the provider, release version and sharing te
 
 ## Reuse existing tools and standards
 
-- An analyst built a **REDCap import tool** before discovering [PyCap](https://redcap-tools.github.io/PyCap/), a Python package that imports and exports REDCap records.
-- **File organization**: A research team adapted the BIDS neuroimaging standard to organize audio and video.
+- An analyst built a tool to **import study records** into [REDCap](https://www.project-redcap.org/), a platform for research surveys and databases. [PyCap](https://redcap-tools.github.io/PyCap/) already handled those imports and exports in Python.
+- A research team adapted the **file naming and folder structure** of [BIDS](https://bids-specification.readthedocs.io/en/stable/), a neuroimaging standard, to organize audio and video.
 
-Check existing tools against project requirements, including security restrictions, before building a custom solution. [BIDS specification](https://bids-specification.readthedocs.io/en/stable/)
+Check existing tools against project requirements, including security restrictions, before building a custom solution.
 
 ![Too busy for wheels: check whether a solution already exists before hauling the load by hand.](media/reinvent_the_wheel.png)
 
@@ -147,10 +149,10 @@ Check a few cases by hand before automating a repeated or costly task. Compare t
 
 The **unit of analysis** is what one observation represents. The source records individual trips. Dispatch needs a count for every zone and hour, including quiet hours.
 
-| Source with an absent hour | What to preserve | What remains unknown |
+| When does the source create a record? | What to preserve if an hour has no record | What remains unknown |
 | --- | --- | --- |
-| Trip log | Zero recorded pickups and a flag for the absent record | Whether the provider missed trips |
-| Scheduled sensor | A missing reading and the same flag | The temperature at that hour |
+| A trip log records each pickup | Zero recorded pickups and a flag for the absent record | Whether the provider missed trips |
+| A sensor should report every hour | A missing reading and the same flag | The temperature at that hour |
 
 ## When a check changes the plan
 
@@ -172,7 +174,7 @@ The **unit of analysis** is what one observation represents. The source records 
 
 The **cutoff** is when the forecast is due. An event can happen before the cutoff and reach the analyst afterward. Using information unavailable at the cutoff causes **leakage**.
 
-On January 8, midnight in New York is 05:00 UTC. If the previous hour’s total arrives at 00:10 local time, the midnight forecast needs an earlier count.
+The JFK example assumes the previous hour’s count arrives by midnight in New York (05:00 UTC on January 8). Monthly files cannot verify that timing. If the count arrives at 00:10 local time, the midnight forecast needs an earlier count.
 
 - [Lecture 09](../09/README.md), time windows. [Lecture 10](../10/README.md), forecast inputs.
 - Source: [scikit-learn, Data leakage](https://scikit-learn.org/stable/common_pitfalls.html)
@@ -196,7 +198,7 @@ Agree on the time boundaries and eligible observations up front. Assign each for
 
 ![Heatmap of mean training pickups by weekday and New York hour](media/taxi_weekly_pattern.png)
 
-Explore values on training rows only. Check whether a pattern holds within groups before assuming one rule fits everyone.
+The heatmap averages training counts across all 12 zones. Check whether the weekend pattern holds within each zone before choosing one rule for all.
 
 ![Pairplot of 2,000 training rows showing pickups against counts 1, 24 and 168 hours earlier](media/taxi_pairplot.png)
 
@@ -211,9 +213,9 @@ _Your capstone is not Pokémon for obscure ML: you don't have to catch 'em all._
 
 ![Bar chart of May MAE for the weekly rule, two Ridge fits and the random forest](media/taxi_validation_candidates.png)
 
-Set a **stopping rule** before comparing candidates. For dispatch, stop after scoring the planned candidates on the same validation hours. Select the one with the lowest MAE.
+Set a **stopping rule** before comparing candidates. Fit preprocessing and models on training rows alone. For dispatch, stop after scoring the planned candidates on the same validation hours. Select the fitted model with the lowest validation MAE.
 
-**Freeze the choice** by saving the inputs, preparation rules, model settings and reason for choosing them. Report the comparison even if the baseline wins.
+**Freeze the choice** by saving the inputs, preparation rules, model settings and reason for choosing them. Keep the baseline in the test comparison even if it wins on validation.
 
 - [Lecture 10](../10/README.md), baselines and model selection.
 - Source: [Forecasting: Principles and Practice 5.2](https://otexts.com/fpp3/toolbox.html#sec-simple-methods)
@@ -228,7 +230,7 @@ Make a rule reusable when several analyses must apply it consistently. A shared 
 
 # Test once and check where the result holds
 
-The demos and final assume instant reporting, model selection and refitting. In a live system, work backward from the first forecast deadline to allow time for all three.
+Refit the chosen pipeline once on training and validation rows together, keeping the saved settings. The demos and final assume instant reporting, model selection and refitting. In a live system, work backward from the first forecast deadline to allow time for all three.
 
 ![Two line charts of June error by New York hour, in pickups and as a percent of the mean count](media/taxi_hourly_error.png)
 
