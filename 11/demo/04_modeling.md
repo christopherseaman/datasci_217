@@ -16,7 +16,7 @@ jupyter:
 
 Dispatch wants the size of the difference between the weekly rule and the selected model. May chooses the model. June tests both forecasts on the same hours.
 
-Run the cells from top to bottom. Pause at the May comparison (step 2), the June scores (5), the error plots by zone and time (6) and the report (8).
+In class, run every cell from top to bottom.
 
 ## 1. Open the training and validation files
 
@@ -278,6 +278,7 @@ Reuse the June predictions for every comparison. A **gain** is the weekly ruleâ€
 - **Zone**: Which places have the largest errors in pickups?
 - **Local hour**: When is the error large relative to the mean count?
 - **Week**: Does the advantage hold throughout June?
+- **Day**: Which dates warrant a closer look?
 
 ### Compare the 12 zones
 
@@ -374,9 +375,22 @@ print("Weeks where the forest has the lower MAE:", (june_weeks["gain"] > 0).sum(
 
 **Expect:** the forest has lower MAE in all five weeks. The first covers four days (1,152 rows), the last five (1,440 rows). The label July 2 marks the week ending Sunday. Only June hours contribute.
 
+### Which days have the largest weekly rule errors?
+
+A weekly average can hide a difficult day. Group the same errors by local date and rank the days by the weekly ruleâ€™s MAE.
+
+```python
+june_days = slice_table(june_rows.set_index("local_time").resample("D"))
+display(june_days.nlargest(5, "weekly_rule_mae").round(1))
+plot_daily_errors(june_days)
+print("Days where the forest has the lower MAE:", (june_days["gain"] > 0).sum(), "of", len(june_days))
+```
+
+**Expect:** the forest has lower MAE on all 30 days. The weekly rule misses by 76.4 pickups on June 5, a week after Memorial Day. It misses by 52.9 on Juneteenth and 42.6 one week later. One June cannot establish a recurring holiday effect. Testing a new holiday predictor would require a fresh evaluation period.
+
 ## 7. What should the report show? One week at JFK
 
-Show both forecasts against the recorded count for one zone and one week. JFK has the largest June MAE. June 5 illustrates what happens when the weekly rule repeats a holiday.
+JFK has the largest forest MAE, and June 5 has the largest daily MAE for the weekly rule. Plot the first week at JFK to see what the weekly rule repeated on June 5.
 
 ```python
 jfk_week = june_rows[june_rows["pickup_zone_id"] == 132].iloc[:168]
@@ -483,16 +497,3 @@ utils.preview_report(report_path)
 **Expect:** `output/04_dispatch_brief.md` and four figures in the same folder. The helper keeps any existing report edits. If you change an analysis, revise the written claims and numbers yourself.
 
 For a handoff, include the release identifier, environment files, notebooks in run order, `demo_utils.py` and `project_utils.py`. Restart each kernel and run the four notebooks in order in a fresh folder. Check the report against the rebuilt tables and open the figures from the copy you plan to share.
-
-## Independent practice: Which dates explain the largest misses?
-
-Dispatch asks why the weekly rule struggled in June. Reuse the saved test predictions. A holiday feature suggested by these results would need a new evaluation period.
-
-```python
-june_days = slice_table(june_rows.set_index("local_time").resample("D"))
-display(june_days.nlargest(5, "weekly_rule_mae").round(1))
-plot_daily_errors(june_days)
-print("Days where the forest has the lower MAE:", (june_days["gain"] > 0).sum(), "of", len(june_days))
-```
-
-**Expect:** the forest has lower MAE on all 30 days. The weekly rule misses by 76.4 pickups on June 5, a week after Memorial Day. It misses by 52.9 on Juneteenth and 42.6 one week later. These dates suggest an explanation. One June cannot establish a recurring holiday effect.

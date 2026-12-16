@@ -22,7 +22,7 @@ Dispatch planners need a brief comparing two forecasts for the next hour in each
 
 The January to June 2023 release covers 12 New York taxi zones. Test cleaning rules on the trip sample. Verify the hourly totals with one complete day from one zone.
 
-Run the cells from top to bottom. Pause at the coverage chart (step 3), cleaning audit (7) and hourly comparison (8).
+In class, run every cell from top to bottom.
 
 ## 1. Get the frozen release
 

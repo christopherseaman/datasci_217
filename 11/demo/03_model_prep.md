@@ -16,7 +16,7 @@ jupyter:
 
 Does the weekly rule capture the differences between zones and hours? Use training counts to check the pattern before saving matching predictors and outcomes for each period.
 
-Run the cells from top to bottom. Pause at the lag correlations (step 3), midnight differences by zone (4) and split boundaries (5).
+In class, run every cell from top to bottom.
 
 ## 1. Which rows can guide our choices?
 
@@ -89,6 +89,33 @@ plt.show()
 **Expect:** `48 rows` and a heatmap with one row per zone and one column per training month. JFK Airport (132) averages 207.6 pickups per hour in January and 240.8 in April. January has 576 rows per zone because the first eligible hour is January 8. For training periods spanning multiple years, group by local year and month together.
 
 Zone-month means span 119.2 to 240.8 pickups per hour. No zone moves more than 44.2 between months. The zone ID therefore stays a model input, and recent counts can carry the slower monthly drift.
+
+### Should dispatch exclude unusually busy hours?
+
+Midtown Center recorded 663 pickups in one March hour. How unusual is that? Flag training counts above the upper fence, Q3 plus 1.5 times the interquartile range.
+
+```python
+q1 = train["pickup_count"].quantile(0.25)
+q3 = train["pickup_count"].quantile(0.75)
+upper_fence = q3 + 1.5 * (q3 - q1)
+high = train["pickup_count"] > upper_fence
+print(f"Q1 {q1:.0f}, Q3 {q3:.0f}, upper fence {upper_fence:.1f}")
+print(f"Rows above the fence: {high.sum()} ({high.mean():.1%})")
+display(train.loc[high, "pickup_zone_id"].value_counts().head(3))
+
+ax = train["pickup_count"].plot.hist(bins=50)
+ax.axvline(upper_fence, color="black", linestyle="--")
+ax.set(title="Pickups per zone-hour, training rows", xlabel="pickup_count", ylabel="rows")
+plt.show()
+```
+
+**Expect:**
+
+- `Q1 45, Q3 238, upper fence 527.5`, then `Rows above the fence: 123 (0.4%)`.
+- A count table led by zone 161 (Midtown Center) with 96 rows, then 132 with 11.
+- A histogram with a tall bar near 0 (overnight hours), a second hump near 200, and a long right tail past the dashed fence.
+
+Check the source before excluding a peak. The release gives no evidence of an error, so all 123 flagged hours stay in the correlations and model fits.
 
 ## 3. Which earlier count tracks the target?
 
@@ -232,30 +259,3 @@ assert split_summary["n_rows"].sum() == len(eligible)
 ```
 
 **Expect:** three rows with 9 features each. Training targets run from `2023-01-08 05:00` to `2023-05-01 03:00` UTC, validation to `2023-06-01 03:00`, and test to `2023-07-01 03:00`. The first validation hour follows the last training hour. The test period starts immediately after validation.
-
-## Independent practice: Should dispatch exclude unusually busy hours?
-
-Flag training counts above the upper fence, Q3 plus 1.5 times the interquartile range.
-
-```python
-q1 = train["pickup_count"].quantile(0.25)
-q3 = train["pickup_count"].quantile(0.75)
-upper_fence = q3 + 1.5 * (q3 - q1)
-high = train["pickup_count"] > upper_fence
-print(f"Q1 {q1:.0f}, Q3 {q3:.0f}, upper fence {upper_fence:.1f}")
-print(f"Rows above the fence: {high.sum()} ({high.mean():.1%})")
-display(train.loc[high, "pickup_zone_id"].value_counts().head(3))
-
-ax = train["pickup_count"].plot.hist(bins=50)
-ax.axvline(upper_fence, color="black", linestyle="--")
-ax.set(title="Pickups per zone-hour, training rows", xlabel="pickup_count", ylabel="rows")
-plt.show()
-```
-
-**Expect:**
-
-- `Q1 45, Q3 238, upper fence 527.5`, then `Rows above the fence: 123 (0.4%)`.
-- A count table led by zone 161 (Midtown Center) with 96 rows, then 132 with 11.
-- A histogram with a tall bar near 0 (overnight hours), a second hump near 200, and a long right tail past the dashed fence.
-
-Zone 161 accounts for 96 of the 123 flagged rows. Check the source or operating context before changing high counts. This pass keeps the busy hours because a large count alone gives no evidence of a recording error.

@@ -16,7 +16,7 @@ jupyter:
 
 Dispatch needs one forecast per zone for the hour about to start. Test a one-hour predictor on a single LaGuardia hour before making the full forecast table.
 
-Run the cells from top to bottom. Compare the two shifts (steps 1 and 3), then check the JFK cutoff (4 and 6).
+In class, run every cell from top to bottom.
 
 The supplied cell downloads the manifest and counts when missing. The manifest lists all 12 zones expected on the grid.
 

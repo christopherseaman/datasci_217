@@ -131,6 +131,12 @@ permalink: /11/talking-points/
 - Average pickups vary more across zones than across training months within a zone. That supports keeping zone ID.
 - `groupby()` and `agg()` summarize each month. `pivot()` arranges zone means for a heatmap with one color scale.
 
+### Should dispatch exclude unusually busy hours?
+
+- Extreme values deserve investigation before removal. Dropping real peaks would make the forecasting task easier.
+- Midtown accounts for 96 of 123 flagged hours. All 123 stay in the analysis because the source gives no evidence of recording errors.
+- `quantile()` supplies quartiles for the upper fence. `value_counts()` identifies which zones contribute the flagged observations.
+
 ## 3. Which earlier count tracks the target?
 
 - A recurring relationship suggests a benchmark. Only forecast errors establish its accuracy.
@@ -166,12 +172,6 @@ permalink: /11/talking-points/
 - Counts and date ranges catch different mistakes. Correct totals can hide a misplaced boundary.
 - Training starts after a week of history. Validation and test each begin immediately after the preceding period.
 - `min()` and `max()` identify the first and last targets. `sum()` checks that the splits cover every eligible row.
-
-## Independent practice. Should dispatch exclude unusually busy hours?
-
-- Extreme values deserve investigation before removal. Dropping real peaks would make the forecasting task easier.
-- Midtown accounts for most flagged hours. Those hours stay because the source gives no evidence of recording errors.
-- `quantile()` supplies quartiles for the upper fence. `value_counts()` identifies which zones contribute the flagged observations.
 
 # Demo 4. Which forecast is more accurate, by how much, and where?
 
@@ -233,6 +233,12 @@ permalink: /11/talking-points/
 - The first June week covers four days and the last covers five. Both forecasts face the same hours.
 - `resample("W")` groups local target times into weeks ending Sunday. The table pairs row counts with each MAE.
 
+### Which days have the largest weekly rule errors?
+
+- A pattern discovered during testing can motivate a new predictor. Evaluating that idea requires a fresh period.
+- The weekly rule’s largest daily MAE was 76.4 pickups on June 5, one week after Memorial Day.
+- `resample("D")` groups errors by local date. `nlargest()` ranks days and `plot_daily_errors()` marks holiday timing.
+
 ## 7. What should the report show? One week at JFK
 
 - A time plot can reveal a failure that a single error score cannot explain.
@@ -262,12 +268,6 @@ permalink: /11/talking-points/
 - A second analyst needs the inputs, environment and run order behind a report.
 - The taxi brief travels with four figures. A fresh run from the same release checks for hidden notebook state.
 - `prepare_brief()` places the report beside its figures. `preview_report()` renders the saved text and images together.
-
-## Independent practice. Which dates explain the largest misses?
-
-- A pattern discovered during testing can motivate a new predictor. Evaluating that idea requires a fresh period.
-- The weekly rule can repeat a holiday peak on an ordinary day. The June misses suggest checking holiday timing.
-- `resample("D")` groups errors by day. `plot_daily_errors()` marks Juneteenth and June 5, one week after Memorial Day.
 
 # Optional Demo 5. Where should dispatch review the forecast first?
 
