@@ -50,6 +50,14 @@ A major topic (`#`) usually has these parts, in order. A subsection uses only wh
 
 Adapt intros and examples from the course sources rather than inventing them: McKinney (`work/mckinney_content/`, summarized in `work/mckinney_topics_summary.md`), `work/tlcl_topics.md` and `work/missing_semester_topics.md` for shell and developer tools, and last year's slides and narration in `work/lectures_bkp/` (different lecture numbering).
 
+The instructor can provide these books by Edward Tufte for guidance on data visualization.
+
+- _The Visual Display of Quantitative Information_
+- _Envisioning Information_
+- _Seeing with Fresh Eyes_
+
+Check `work/tufte/` for local copies and `work/tufte/Dropbox.md` for the private folder link. Keep the books and link out of Git and published course materials.
+
 ### Where material belongs
 
 - Lecture: concepts, visuals, reference cards, short single-concept snippets; no full demo walkthroughs.
@@ -137,7 +145,8 @@ Demo breaks:
 
 Images and comics:
 
-- The link text is the caption (Notion caption and site `figcaption`); never a separate italic caption paragraph. One line: what it shows or the point, not a restatement of the prose. No source citations such as `Screenshots: VS Code documentation`.
+- Caption comics in the image link text. Other images need no separate caption unless the instructor requests one. Give informative images descriptive alt text for accessibility. Notion and the course site also display that text as a caption.
+- Cite the source of a book figure in its image link text. Avoid separate italic caption paragraphs and routine screenshot credits.
 - Comics are local images between topics, captioned `xkcd NNNN: Title. The joke or point.`, as in the example above.
 - Find and fetch comics with shark-repellent's `xkcd.py` (`X=https://raw.githubusercontent.com/christopherseaman/shark-repellent/main/xkcd/xkcd.py`): `uv run $X index` once, then `uv run $X search TERMS --root .` marks comics already used, `uv run $X used --root .` flags any shared across lectures, and `uv run $X fetch NNNN --outdir NN/media` saves `xkcd_NNNN.png`. Before adding one, run `uv run "$X" used --root ../datasci_223` too. Search both courses’ published sources for the ID and title. For legacy files named by topic, check their captions and filenames against `../datasci_223/refs/all_xkcd.csv` and inspect the image when its identity is unclear.
 

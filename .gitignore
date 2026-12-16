@@ -67,6 +67,7 @@ scratch/
 
 # Reference books kept locally; not for redistribution
 work/tufte/
+/refs/Tufte-*.pdf
 .checks/
 
 # Private student identities and LMS roster exports
